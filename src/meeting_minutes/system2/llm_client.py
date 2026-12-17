@@ -60,6 +60,60 @@ def _calculate_cost(provider: str, model: str, input_tokens: int, output_tokens:
     return (input_tokens + output_tokens) / 1000 * rate
 
 
+# Models on which forced tool use (``tool_choice`` of type ``tool`` / ``any``)
+# returns a 400 ("not supported for this model"). On these we send
+# ``tool_choice: auto`` plus an explicit instruction to call the tool.
+_NO_FORCED_TOOL_CHOICE_PREFIXES: tuple[str, ...] = (
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-fable-5-1",
+    "claude-fable-5-2",
+    "claude-mythos-5-1",
+    "claude-mythos-5-2",
+)
+
+
+def _supports_forced_tool_choice(model: str) -> bool:
+    """Whether the Anthropic model accepts a forced ``tool_choice``."""
+    return not model.startswith(_NO_FORCED_TOOL_CHOICE_PREFIXES)
+
+
+def _is_forced_tool_choice_error(exc: Exception) -> bool:
+    msg = str(exc)
+    return "tool_choice" in msg and "not supported" in msg
+
+
+def _anthropic_text(content) -> str:
+    """Concatenate the text of ``type == "text"`` blocks, skipping thinking blocks."""
+    return "".join(
+        getattr(block, "text", "") or ""
+        for block in (content or [])
+        if getattr(block, "type", None) == "text"
+    )
+
+
+def _parse_json_object(text: str) -> dict | None:
+    """Parse a JSON object from model text, tolerating markdown fences. None if absent."""
+    import json
+
+    t = (text or "").strip()
+    if not t:
+        return None
+    if t.startswith("```"):
+        t = "\n".join(l for l in t.split("\n") if not l.strip().startswith("```"))
+    try:
+        data = json.loads(t)
+    except json.JSONDecodeError:
+        lo, hi = t.find("{"), t.rfind("}")
+        if lo == -1 or hi <= lo:
+            return None
+        try:
+            data = json.loads(t[lo : hi + 1])
+        except json.JSONDecodeError:
+            return None
+    return data if isinstance(data, dict) else None
+
+
 _ARRAY_TO_DICT_KEYS: dict[str, list[str]] = {
     "participants": ["name", "role", "sentiment"],
     "discussion_points": ["topic", "summary", "participants", "sentiment"],
@@ -410,7 +464,9 @@ class LLMClient:
         async with client.messages.stream(**kwargs) as stream:
             response = await stream.get_final_message()
 
-        text = response.content[0].text if response.content else ""
+        # With thinking on (always on for Claude Opus 5.5), content[0] may be a
+        # ThinkingBlock, so collect only the text blocks.
+        text = _anthropic_text(response.content)
         input_tokens = response.usage.input_tokens
         output_tokens = response.usage.output_tokens
 
@@ -526,21 +582,48 @@ class LLMClient:
         client = anthropic.AsyncAnthropic(api_key=api_key)
 
         start = time.time()
-        kwargs: dict = dict(
-            model=model,
-            max_tokens=self._config.max_output_tokens,
-            system=system_prompt if system_prompt else "You are a helpful assistant.",
-            messages=[{"role": "user", "content": prompt}],
-            tools=[tool_definition],
-            tool_choice={"type": "tool", "name": tool_definition["name"]},
-        )
-        if not model.startswith("claude-opus"):
-            kwargs["temperature"] = self._config.temperature
+        tool_name = tool_definition["name"]
+        base_system = system_prompt if system_prompt else "You are a helpful assistant."
 
-        # Stream to bypass the SDK's non-streaming 10-minute timeout guard
-        # (see _call_anthropic for details).
-        async with client.messages.stream(**kwargs) as stream:
-            response = await stream.get_final_message()
+        def _build_kwargs(forced: bool) -> dict:
+            kwargs: dict = dict(
+                model=model,
+                max_tokens=self._config.max_output_tokens,
+                messages=[{"role": "user", "content": prompt}],
+                tools=[tool_definition],
+            )
+            if forced:
+                kwargs["system"] = base_system
+                kwargs["tool_choice"] = {"type": "tool", "name": tool_name}
+            else:
+                # Newer models reject forced tool_choice; let the model choose
+                # (at most one call) and steer it to the tool from the prompt.
+                kwargs["system"] = (
+                    f"{base_system}\n\n"
+                    f"Deliver your answer by calling the `{tool_name}` tool exactly "
+                    f"once with the complete result. Do not answer in plain text."
+                )
+                kwargs["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
+            if not model.startswith("claude-opus"):
+                kwargs["temperature"] = self._config.temperature
+            return kwargs
+
+        async def _stream(kwargs: dict):
+            # Stream to bypass the SDK's non-streaming 10-minute timeout guard
+            # (see _call_anthropic for details).
+            async with client.messages.stream(**kwargs) as stream:
+                return await stream.get_final_message()
+
+        forced = _supports_forced_tool_choice(model)
+        try:
+            response = await _stream(_build_kwargs(forced))
+        except anthropic.BadRequestError as exc:
+            # A model not in our list that also rejects forced tool use:
+            # retry once with auto instead of failing over to the fallback.
+            if not (forced and _is_forced_tool_choice_error(exc)):
+                raise
+            logger.info("Model %s rejects forced tool_choice — retrying with auto", model)
+            response = await _stream(_build_kwargs(False))
         elapsed = time.time() - start
 
         # Extract structured data from tool_use block
@@ -553,7 +636,15 @@ class LLMClient:
                 preamble_text += block.text
 
         if structured_data is None:
-            raise RuntimeError("LLM did not return a tool_use block")
+            # With tool_choice=auto the model may answer with JSON text instead.
+            structured_data = _parse_json_object(preamble_text)
+            if structured_data is not None:
+                structured_data = _normalize_structured_response(structured_data)
+        if structured_data is None:
+            raise RuntimeError(
+                f"LLM did not return a {tool_name} tool_use block "
+                f"(stop_reason={getattr(response, 'stop_reason', None)})"
+            )
 
         input_tokens = response.usage.input_tokens
         output_tokens = response.usage.output_tokens
@@ -779,28 +870,14 @@ class LLMClient:
         elapsed = time.time() - start
         cost = _calculate_cost(provider, model, input_tokens, output_tokens)
 
-        # Parse JSON from response — strip markdown fences if present
-        json_text = text.strip()
-        if json_text.startswith("```"):
-            # Remove markdown code fences
-            lines = json_text.split("\n")
-            # Drop first line (```json) and last line (```)
-            lines = [l for l in lines if not l.strip().startswith("```")]
-            json_text = "\n".join(lines)
-
-        try:
-            structured_data = json.loads(json_text)
-        except json.JSONDecodeError:
-            logger.warning("Failed to parse JSON from %s/%s response, returning as text", provider, model)
-            return LLMResponse(
-                text=text,
-                provider=provider,
-                model=model,
-                input_tokens=input_tokens,
-                output_tokens=output_tokens,
-                cost_usd=cost,
-                processing_time_seconds=elapsed,
-                structured_data=None,
+        structured_data = _parse_json_object(text)
+        if structured_data is None:
+            # Raise so the retry loop (and then the fallback provider) gets a
+            # chance, instead of handing callers a response with no data.
+            logger.warning("Failed to parse JSON from %s/%s response", provider, model)
+            raise RuntimeError(
+                f"{provider}/{model} did not return a parseable JSON object "
+                f"({len(text or '')} chars of text)"
             )
 
         structured_data = _normalize_structured_response(structured_data)
