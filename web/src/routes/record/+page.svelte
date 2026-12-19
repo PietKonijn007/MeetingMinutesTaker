@@ -61,6 +61,9 @@
   let recElapsed = $state(0);
   let recLevel = $state(0);
   let recMeetingId = $state(null);
+  // Seconds until an automatic stop because of silence; null = no warning.
+  let recStopsIn = $state(null);
+  let draftTimer = null;
   // Invite / participant data pasted before the recording has a meeting ID.
   // Applied as soon as recording starts.
   let pendingInvites = $state([]);
@@ -216,6 +219,14 @@
 
         // Update recording state (don't override during transitions)
         if (data.recording && !startingRecording && !stoppingRecording && !cancellingRecording) {
+          // Ended without this page asking for it: silence, full disk or a
+          // server restart. What was typed is already saved with the meeting.
+          const endedByItself = recState === 'recording' && data.recording.state !== 'recording';
+          if (endedByItself) {
+            resetForm();
+            addToast('Recording was stopped automatically. Processing in background...', 'info');
+          }
+          recStopsIn = data.recording.stops_in ?? null;
           recState = data.recording.state || 'idle';
           recElapsed = data.recording.elapsed_seconds || 0;
           recLevel = data.recording.audio_level || 0;
@@ -425,38 +436,68 @@
     preflightModal = null;
   }
 
+  // Everything typed, as the server stores it. Empty fields are sent too, so
+  // text that was saved earlier and then deleted is cleared.
+  function formData() {
+    const body = {
+      title: meetingTitle.trim(),
+      notes: meetingNotes.trim(),
+      speakers: speakerNames.trim(),
+      speakers_complete: speakersComplete,
+      instructions: customInstructions.trim(),
+      meeting_type: selectedMeetingType || '',
+    };
+    if (languageChangedWhileRecording) body.language = selectedLanguage || 'auto';
+    return body;
+  }
+
+  function resetForm() {
+    clearTimeout(draftTimer);
+    recState = 'idle';
+    recMeetingId = null;
+    recElapsed = 0;
+    recStopsIn = null;
+    levelHistory = new Array(24).fill(0);
+    languageChangedWhileRecording = false;
+    meetingTitle = '';
+    appliedInvites = [];
+    pendingInvites = [];
+    meetingNotes = '';
+    speakerNames = '';
+    speakersComplete = true;
+    customInstructions = '';
+    selectedMeetingType = '';
+    clearForm();
+  }
+
+  // Save what is typed while recording, so it isn't lost when the recording
+  // ends without the Stop button.
+  $effect(() => {
+    const id = recMeetingId;
+    const body = formData();
+    if (!hydrated || !id || recState !== 'recording') return;
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => {
+      api.saveRecordingDraft(id, body).catch(() => {}); // sent again on Stop
+    }, 1000);
+  });
+
+  async function keepRecording() {
+    try {
+      await api.keepRecording();
+      recStopsIn = null;
+    } catch (e) {
+      addToast(`Failed to keep recording: ${e.message}`, 'error');
+    }
+  }
+
   async function stopRecording() {
     stoppingRecording = true;
     try {
-      const body = {};
-      if (meetingTitle.trim()) body.title = meetingTitle.trim();
-      if (meetingNotes.trim()) body.notes = meetingNotes.trim();
-      if (speakerNames.trim()) {
-        body.speakers = speakerNames.trim();
-        // Only meaningful when the user actually typed names — without
-        // names there's no count to anchor pyannote to.
-        body.speakers_complete = speakersComplete;
-      }
-      if (customInstructions.trim()) body.instructions = customInstructions.trim();
-      if (selectedMeetingType) body.meeting_type = selectedMeetingType;
-      if (languageChangedWhileRecording) body.language = selectedLanguage || 'auto';
-      await api.stopRecording(body);
-      languageChangedWhileRecording = false;
+      clearTimeout(draftTimer);
+      await api.stopRecording(formData());
       // Recording slot is now free — reset local state immediately
-      recState = 'idle';
-      recMeetingId = null;
-      recElapsed = 0;
-      levelHistory = new Array(24).fill(0);
-      // Clear notes for next recording
-      meetingTitle = '';
-      appliedInvites = [];
-      pendingInvites = [];
-      meetingNotes = '';
-      speakerNames = '';
-      speakersComplete = true;
-      customInstructions = '';
-      selectedMeetingType = '';
-      clearForm();
+      resetForm();
       addToast('Recording stopped. Processing in background...', 'info');
     } catch (e) {
       addToast(`Failed to stop recording: ${e.message}`, 'error');
@@ -470,19 +511,7 @@
     try {
       await api.cancelRecording();
       // Same local cleanup as stop — but no pipeline job, no meeting record.
-      recState = 'idle';
-      recMeetingId = null;
-      recElapsed = 0;
-      levelHistory = new Array(24).fill(0);
-      meetingTitle = '';
-      appliedInvites = [];
-      pendingInvites = [];
-      meetingNotes = '';
-      speakerNames = '';
-      speakersComplete = true;
-      customInstructions = '';
-      selectedMeetingType = '';
-      clearForm();
+      resetForm();
       addToast('Recording cancelled. Audio discarded.', 'info');
     } catch (e) {
       addToast(`Failed to cancel recording: ${e.message}`, 'error');
@@ -807,6 +836,20 @@
       <div class="text-5xl font-mono font-bold text-[var(--text-primary)] mb-8">
         {formatElapsed(recElapsed)}
       </div>
+
+      {#if recStopsIn != null}
+        <div role="alert" class="w-full flex items-center justify-between gap-4 mb-6 px-4 py-3 rounded-lg border border-yellow-500/50 bg-yellow-500/10">
+          <p class="text-sm text-[var(--text-primary)]">
+            It's been quiet for a while. Recording stops in {recStopsIn > 60 ? `${Math.ceil(recStopsIn / 60)} minutes` : 'less than a minute'}.
+          </p>
+          <button
+            onclick={keepRecording}
+            class="shrink-0 px-3 py-1.5 rounded-lg text-sm font-medium bg-[var(--accent)] text-white hover:opacity-90"
+          >
+            Keep recording
+          </button>
+        </div>
+      {/if}
 
       <!-- Audio level visualization — real levels from mic -->
       <div class="flex items-end justify-center gap-1 h-16 mb-8">

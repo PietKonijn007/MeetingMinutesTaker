@@ -126,6 +126,20 @@ class PipelineSupervisor:
             logger.info("%s", exc)
         except Exception as exc:  # noqa: BLE001 - outcome is on the job row
             logger.error("Pipeline run failed for %s: %s", job.meeting_id, exc)
+        await asyncio.to_thread(self._postpone_if_untouched, job.meeting_id)
+
+    def _postpone_if_untouched(self, meeting_id: str) -> None:
+        """A run normally records its outcome. If it ended before it could even
+        claim the job, wait a little instead of starting it again nonstop."""
+        with self._factory() as session:
+            job = jobs.get_job(session, meeting_id)
+            due = jobs.as_utc(job.next_attempt_at) if job is not None else None
+            if job is None or job.status not in (
+                JobStatus.QUEUED.value, JobStatus.RETRY_WAIT.value
+            ) or (due is not None and due > jobs._now()):
+                return
+            job.next_attempt_at = jobs._now() + timedelta(minutes=1)
+            session.commit()
 
     def _scan(self, config: AppConfig, busy: bool) -> tuple[_NextJob | None, float]:
         """Database half of a check; runs in a worker thread."""
@@ -148,6 +162,7 @@ class PipelineSupervisor:
                 )
             }
             reset_interrupted(session, exclude=live)
+            self._recover_recordings(config, session, recording)
             adopted = jobs.adopt_orphans(
                 session,
                 Path(config.data_dir).expanduser(),
@@ -171,6 +186,34 @@ class PipelineSupervisor:
                         row.meeting_id, from_stage, not get_stages(session, row.meeting_id)
                     )
             return chosen, self._delay(config, session, recording is not None)
+
+    @staticmethod
+    def _recover_recordings(config: AppConfig, session: Session, recording: str | None) -> None:
+        """Save and queue recordings that were cut off by a crash."""
+        from meeting_minutes.notifications import notify_recording
+        from meeting_minutes.system1.safety_copy import recover_interrupted
+        from meeting_minutes.system3.db import MeetingORM
+
+        for found in recover_interrupted(
+            Path(config.data_dir).expanduser() / "recordings",
+            config.pipeline.adopt_unfinished_days,
+            exclude=recording,
+        ):
+            if session.get(MeetingORM, found.meeting_id) is None:
+                session.add(MeetingORM(
+                    meeting_id=found.meeting_id, status="recording", created_at=found.started_at
+                ))
+                session.commit()
+            jobs.enqueue(session, found.meeting_id)
+            minutes = max(1, round(found.seconds / 60))
+            logger.warning(
+                "Recovered an interrupted recording: %s (%d min)", found.meeting_id, minutes
+            )
+            notify_recording(
+                found.meeting_id, "Recording recovered",
+                f"{minutes} min of an interrupted recording was saved and is being processed.",
+                config=config.notifications,
+            )
 
     @staticmethod
     def _delay(config: AppConfig, session: Session, recording: bool) -> float:

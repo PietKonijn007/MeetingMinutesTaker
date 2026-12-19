@@ -280,6 +280,8 @@ Every meeting flows through a seven-stage pipeline: `capture` â†’ `transcribe` â
 
 - Run `mm status <meeting_id>` to see the current stage table.
 - Run `mm resume <meeting_id>` to re-run from the first non-succeeded stage; pass `--from-stage=<stage>` to override the starting point or `--all` to resume every meeting with a failed stage.
+- **Safe recordings:** audio is saved to disk every 5 seconds while recording, together with the notes you type. If the server or the computer crashes, the recording is recovered and processed at the next start. Restarting or upgrading the server during a meeting saves the recording first.
+- **Forgotten recordings:** after 15 minutes of silence the recording stops and is processed (`recording.stop_after_silence_minutes`, 0 = never). You get a warning 2 minutes before, with a **Keep recording** button on the Record page.
 - **Automatic recovery:** while the server runs, queued meetings are saved in the `pipeline_jobs` table and processed one at a time. If the server crashes, restarts, or the laptop sleeps, unfinished meetings continue from the last completed stage without any action from you. An interrupted transcription starts that stage again.
 - **Retries:** temporary failures (e.g. no network) are retried after 1, 5 and 15 minutes. Problems only you can fix, such as a missing API key, are reported straight away. Retries wait while you are recording.
 - **Stuck jobs:** transcription runs in its own process. If it makes no progress for 10 minutes, it is stopped and retried. If only speaker identification hangs, the meeting continues without speaker names; add them later with `mm rediarize`.
@@ -528,7 +530,7 @@ pipeline:
 recording:
   audio_device: "Meeting Capture"
   sample_rate: 16000
-  auto_stop_silence_minutes: 5
+  stop_after_silence_minutes: 15   # 0 = never
 
 transcription:
   primary_engine: whisper            # whisper | whisper-cpp

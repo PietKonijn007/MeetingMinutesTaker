@@ -77,6 +77,7 @@ async def ws_recording(websocket: WebSocket):
                     "meeting_id": meeting_id,
                     "elapsed_seconds": elapsed,
                     "audio_level": audio_level,
+                    "stops_in": _current_recording.get("stops_in"),
                 },
                 "pipelines": pipelines,
             }

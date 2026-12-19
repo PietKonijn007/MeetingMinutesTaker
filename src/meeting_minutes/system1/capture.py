@@ -15,6 +15,7 @@ from typing import Any, Callable
 
 from meeting_minutes.config import AppConfig, RecordingConfig
 from meeting_minutes.models import AudioRecordingResult
+from meeting_minutes.system1.safety_copy import SafetyCopy, write_flac
 
 logger = logging.getLogger(__name__)
 
@@ -259,6 +260,21 @@ def auto_select_capture_device() -> str | None:
         return None
 
 
+# Loudness (RMS) of half a second that counts as sound: about -50 dBFS. Quiet
+# rooms sit around -60, normal speech well above -40.
+SOUND_RMS = 10 ** (-50 / 20)
+
+
+def _has_sound(audio, sample_rate: int) -> bool:
+    import numpy as np
+
+    samples = audio.reshape(-1)
+    window = max(1, sample_rate // 2)
+    usable = len(samples) // window * window
+    blocks = samples[:usable].reshape(-1, window) if usable else samples.reshape(1, -1)
+    return bool(np.sqrt(np.mean(np.square(blocks), axis=1)).max() > SOUND_RMS)
+
+
 class AudioCaptureEngine:
     """Record audio from configured audio device and save to FLAC."""
 
@@ -286,8 +302,15 @@ class AudioCaptureEngine:
         self._frames_lock = threading.Lock()  # protects _frames_list
         self._frames_list: list = []
         self._actual_sample_rate: int = config.sample_rate
-        self._autosave_timer: threading.Timer | None = None
-        self._autosave_interval = 300  # 5 minutes
+        # Safety copy + silence tracking, both fed by one background thread
+        self._autosave_interval = 5.0
+        self._autosave_thread: threading.Thread | None = None
+        self._autosave_stop = threading.Event()
+        self._safety_copy: SafetyCopy | None = None
+        self._frames_saved = 0
+        self._silent_seconds = 0.0
+        self._last_audio_at = 0.0
+        self._stopped = True
 
         # DSK-1 watchdog state
         self._watchdog_thread: threading.Thread | None = None
@@ -308,6 +331,9 @@ class AudioCaptureEngine:
             # 10-minute circular buffer
             capacity = self._config.sample_rate * 60 * 10
             self._buffer = CircularAudioBuffer(capacity)
+            self._frames_saved = 0
+            self._silent_seconds = 0.0
+            self._stopped = False
             self._recording = True
 
         self._output_dir.mkdir(parents=True, exist_ok=True)
@@ -423,25 +449,60 @@ class AudioCaptureEngine:
                 raise RuntimeError(f"Failed to open audio stream: {exc}") from exc
 
     def _start_autosave(self) -> None:
-        """Start periodic auto-save to prevent data loss on crash."""
-        def _autosave():
-            if not self._recording:
-                return
-            self._do_autosave()
-            # Schedule next auto-save
-            self._autosave_timer = threading.Timer(self._autosave_interval, _autosave)
-            self._autosave_timer.daemon = True
-            self._autosave_timer.start()
+        """Keep a crash-proof copy on disk and track how long it's been quiet."""
+        self._last_audio_at = time.monotonic()
+        self._autosave_stop.clear()
 
-        self._autosave_timer = threading.Timer(self._autosave_interval, _autosave)
-        self._autosave_timer.daemon = True
-        self._autosave_timer.start()
+        def _loop() -> None:
+            while not self._autosave_stop.wait(self._autosave_interval):
+                self._save_new_audio()
+
+        self._autosave_thread = threading.Thread(
+            target=_loop, name="mm-safety-copy", daemon=True
+        )
+        self._autosave_thread.start()
 
     def _stop_autosave(self) -> None:
-        """Cancel the auto-save timer."""
-        if self._autosave_timer is not None:
-            self._autosave_timer.cancel()
-            self._autosave_timer = None
+        self._autosave_stop.set()
+        if self._autosave_thread is not None:
+            self._autosave_thread.join(timeout=10)
+            self._autosave_thread = None
+
+    def _save_new_audio(self) -> None:
+        """Append what was recorded since the last call to the safety copy."""
+        import numpy as np
+
+        with self._frames_lock:
+            new = self._frames_list[self._frames_saved:]
+        now = time.monotonic()
+        if not new:
+            # A disconnected device delivers nothing at all: that's silence too.
+            self._silent_seconds += now - self._last_audio_at
+            self._last_audio_at = now
+            return
+        self._last_audio_at = now
+        audio = np.concatenate(new, axis=0)
+        if _has_sound(audio, self._actual_sample_rate):
+            self._silent_seconds = 0.0
+        else:
+            self._silent_seconds += len(audio) / self._actual_sample_rate
+        try:
+            if self._safety_copy is None:
+                self._safety_copy = SafetyCopy(
+                    self._output_dir, self._meeting_id, self._actual_sample_rate
+                )
+            self._safety_copy.append(audio)
+            self._frames_saved += len(new)
+        except Exception as exc:  # noqa: BLE001 - the recording itself goes on
+            logger.warning("Could not write the safety copy: %s", exc)
+
+    def silent_seconds(self) -> float:
+        """How long nothing audible has been recorded."""
+        return self._silent_seconds
+
+    def reset_silence(self) -> None:
+        """Start counting again (the user chose to keep recording)."""
+        self._silent_seconds = 0.0
 
     # ------------------------------------------------------------------
     # DSK-1 watchdog
@@ -533,35 +594,18 @@ class AudioCaptureEngine:
         self._watchdog_stop.set()
         # Don't join — thread may be blocked on a shutil call. It's a daemon.
 
-    def _do_autosave(self) -> None:
-        """Save current audio data to a temporary recovery file."""
-        try:
-            import numpy as np
-            import soundfile as sf
-
-            with self._frames_lock:
-                if not self._frames_list:
-                    return
-                audio_data = np.concatenate(self._frames_list, axis=0)
-
-            sample_rate = self._actual_sample_rate
-            autosave_file = self._output_dir / f"{self._meeting_id}_autosave.flac"
-            sf.write(str(autosave_file), audio_data, sample_rate)
-            duration = len(audio_data) / sample_rate
-            logger.info("Audio auto-saved %.0fs to %s", duration, autosave_file.name)
-        except Exception as e:
-            logger.warning("Audio auto-save failed: %s", e)
-
     def stop(self) -> AudioRecordingResult:
         """Stop recording. Write FLAC file. Return metadata."""
         import time as _time
 
         with self._lock:
-            if not self._recording:
+            # Not ``_recording``: the disk watchdog clears that to end the
+            # capture, and the audio still has to be saved then.
+            if self._stopped:
                 raise RuntimeError("Not recording")
+            self._stopped = True
             self._recording = False  # callback checks this flag first
 
-        self._stop_autosave()
         self._stop_watchdog()
         end_time = datetime.now(timezone.utc)
         logger.info("Stopping audio stream...")
@@ -585,6 +629,10 @@ class AudioCaptureEngine:
         if not self._stream_factory:
             _time.sleep(0.05)
 
+        self._stop_autosave()
+        # The last seconds too, in case writing the final file fails.
+        self._save_new_audio()
+
         logger.info("Audio stream closed. Writing audio file...")
 
         # 3. Now safe to access _frames_list — callback is stopped.
@@ -606,19 +654,17 @@ class AudioCaptureEngine:
         logger.info("Audio: %d samples, %.1fs at %dHz", len(audio_data), len(audio_data)/sample_rate, sample_rate)
 
         audio_file = self._output_dir / f"{self._meeting_id}.flac"
+        copy, self._safety_copy = self._safety_copy, None
         try:
-            import soundfile as sf  # lazy import
-
-            sf.write(str(audio_file), audio_data, sample_rate)
+            write_flac(audio_file, audio_data, sample_rate)
         except Exception as exc:
+            if copy is not None:
+                copy.keep()
             raise RuntimeError(f"Failed to write audio file: {exc}") from exc
+        if copy is not None:
+            copy.discard()
 
         logger.info("Audio saved: %s (%.0f KB)", audio_file.name, audio_file.stat().st_size / 1024)
-
-        # Clean up autosave file now that the real file is saved
-        autosave_file = self._output_dir / f"{self._meeting_id}_autosave.flac"
-        if autosave_file.exists():
-            autosave_file.unlink()
 
         duration = (end_time - self._start_time).total_seconds()
 

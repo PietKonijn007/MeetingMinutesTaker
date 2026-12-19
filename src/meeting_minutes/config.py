@@ -13,7 +13,11 @@ class RecordingConfig(BaseModel):
     audio_device: str = "auto"
     sample_rate: int = 16000
     format: str = "flac"
-    auto_stop_silence_minutes: int = 5
+    # Stop and process a recording after this much silence; 0 = never. A warning
+    # comes 2 minutes earlier. (Replaces ``auto_stop_silence_minutes``, which
+    # never worked; its old value is ignored on purpose, because the default of
+    # 5 minutes would cut off meetings during a break.)
+    stop_after_silence_minutes: int = Field(default=15, ge=0)
 
 
 class TranscriptionConfig(BaseModel):
