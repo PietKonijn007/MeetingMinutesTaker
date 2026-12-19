@@ -260,6 +260,7 @@ The built-in MCP server lets AI agents (Claude Code, Cursor, Windsurf, etc.) que
 | `list_meetings` | Browse meetings with type/date filters |
 | `get_meeting` | Full detail: minutes, attendees, action items, decisions |
 | `search` | Full-text search with inline filters (`type:standup after:2026-01-01`) |
+| `semantic_search` | Find passages by meaning, with person / type / date / kind filters (local embedding model) |
 | `list_action_items` | Open/overdue items, filterable by owner/status |
 | `update_action_item` | Change status, owner, or due date |
 | `get_transcript` | Full transcript with speakers and timestamps; long ones come in parts (`part`) |

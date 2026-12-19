@@ -81,6 +81,10 @@ def remove_leftovers(session) -> int:
     return len(vectors) + len(meetings)
 
 
+def _action_text(description: str, owner: str | None) -> str:
+    return f"[Action for {owner}] {description}" if owner else description
+
+
 class EmbeddingEngine:
     """Generate and store embeddings for meeting chunks."""
 
@@ -181,9 +185,7 @@ class EmbeddingEngine:
                     if (ai.get("proposal_state") or "proposed") != "confirmed":
                         continue
                     owner = ai.get("owner")
-                    text = ai["description"]
-                    if owner:
-                        text = f"[Action for {owner}] {text}"
+                    text = _action_text(ai["description"], owner)
                     chunks.append({
                         "meeting_id": meeting_id,
                         "chunk_type": "action_item",
@@ -360,58 +362,116 @@ class EmbeddingEngine:
             session.commit()
             return 0
 
-        now = datetime.now(timezone.utc)
-
-        # Store chunks + vectors
-        import struct
-        vec_insert_ok = 0
-        vec_insert_failed = 0
-        last_vec_error: str | None = None
-
-        for chunk_data, vector in zip(chunks, vectors):
-            chunk_orm = EmbeddingChunkORM(
-                meeting_id=chunk_data["meeting_id"],
-                chunk_type=chunk_data["chunk_type"],
-                speaker=chunk_data.get("speaker"),
-                text=chunk_data["text"],
-                meeting_date=chunk_data.get("meeting_date"),
-                meeting_type=chunk_data.get("meeting_type"),
-                owner=chunk_data.get("owner"),
-                created_at=now,
-            )
-            session.add(chunk_orm)
-            session.flush()  # Get the auto-generated chunk_id
-
-            # Insert vector into sqlite-vec virtual table
-            vec_bytes = struct.pack(f"{len(vector)}f", *vector)
-            try:
-                # SQLite reuses chunk ids. A vector left under this id by an
-                # older version would block the insert and answer for this text.
-                session.execute(
-                    sql_text("DELETE FROM embedding_vectors WHERE chunk_id = :cid"),
-                    {"cid": chunk_orm.chunk_id},
-                )
-                session.execute(sql_text(
-                    "INSERT INTO embedding_vectors (chunk_id, embedding) VALUES (:cid, vec_f32(:vec))"
-                ), {"cid": chunk_orm.chunk_id, "vec": vec_bytes})
-                vec_insert_ok += 1
-            except Exception as exc:
-                vec_insert_failed += 1
-                last_vec_error = str(exc)
-
+        failed, last_error = self._store_chunks(session, chunks, vectors)
         session.commit()
 
-        if vec_insert_failed > 0:
+        if failed:
             logger.error(
                 "Vector insertion failed for %d/%d chunks in meeting %s. Last error: %s. "
                 "Semantic search will be degraded for this meeting. Is sqlite-vec loaded? "
                 "Try: .venv/bin/python -c 'import sqlite_vec; print(sqlite_vec.__file__)'",
-                vec_insert_failed, len(chunks), meeting_id, last_vec_error,
+                failed, len(chunks), meeting_id, last_error,
             )
         else:
-            logger.info("Indexed %d chunks (%d vectors) for meeting %s", len(chunks), vec_insert_ok, meeting_id)
+            logger.info("Indexed %d chunks for meeting %s", len(chunks), meeting_id)
 
         return len(chunks)
+
+    @staticmethod
+    def _store_chunks(
+        session, chunks: list[dict[str, Any]], vectors: list[list[float]]
+    ) -> tuple[int, str | None]:
+        """Insert chunks with their vectors. Returns (failed vectors, last error).
+        The caller commits."""
+        import struct
+        from sqlalchemy import text as sql_text
+        from meeting_minutes.system3.db import EmbeddingChunkORM
+
+        now = datetime.now(timezone.utc)
+        failed, last_error = 0, None
+        for chunk_data, vector in zip(chunks, vectors):
+            chunk_orm = EmbeddingChunkORM(created_at=now, **chunk_data)
+            session.add(chunk_orm)
+            session.flush()  # Get the auto-generated chunk_id
+            try:
+                # SQLite reuses chunk ids. A vector left under this id by an
+                # older version would block the insert and answer for this text.
+                _delete_vectors(session, [chunk_orm.chunk_id])
+                session.execute(
+                    sql_text(
+                        "INSERT INTO embedding_vectors (chunk_id, embedding) "
+                        "VALUES (:cid, vec_f32(:vec))"
+                    ),
+                    {"cid": chunk_orm.chunk_id, "vec": struct.pack(f"{len(vector)}f", *vector)},
+                )
+            except Exception as exc:  # noqa: BLE001 - reported by the caller
+                failed += 1
+                last_error = str(exc)
+        return failed, last_error
+
+    def sync_confirmed_actions(self, session) -> int:
+        """Make the indexed action items match the confirmed ones.
+
+        Actions are confirmed, edited or rejected after a meeting was indexed.
+        Comparing is one cheap query each, so this runs before every search
+        rather than after every click. Returns the number of changes.
+        """
+        from meeting_minutes.system3.db import ActionItemORM, EmbeddingChunkORM, MeetingORM
+
+        # Leave meetings alone that were never indexed: an entry here would
+        # make ``mm embed`` believe they are done.
+        indexed = session.query(EmbeddingChunkORM.meeting_id).filter(
+            EmbeddingChunkORM.chunk_type != "action_item"
+        )
+        rows = (
+            session.query(ActionItemORM, MeetingORM)
+            .join(MeetingORM, ActionItemORM.meeting_id == MeetingORM.meeting_id)
+            .filter(
+                ActionItemORM.proposal_state == "confirmed",
+                ActionItemORM.description.isnot(None),
+                ActionItemORM.meeting_id.in_(indexed),
+            )
+        )
+        missing = [
+            {
+                "meeting_id": meeting.meeting_id,
+                "chunk_type": "action_item",
+                "speaker": None,
+                "text": _action_text(item.description, item.owner),
+                "meeting_date": meeting.date.strftime("%Y-%m-%d") if meeting.date else None,
+                "meeting_type": meeting.meeting_type,
+                "owner": item.owner,
+            }
+            for item, meeting in rows
+        ]
+        outdated: list[int] = []
+        stored = session.query(
+            EmbeddingChunkORM.chunk_id, EmbeddingChunkORM.meeting_id, EmbeddingChunkORM.text
+        ).filter(EmbeddingChunkORM.chunk_type == "action_item")
+        wanted: dict[tuple[str, str], list[dict]] = {}
+        for chunk in missing:
+            wanted.setdefault((chunk["meeting_id"], chunk["text"]), []).append(chunk)
+        for chunk_id, meeting_id, chunk_text in stored:
+            same = wanted.get((meeting_id, chunk_text))
+            if same:
+                same.pop()
+            else:
+                outdated.append(chunk_id)
+        missing = [chunk for same in wanted.values() for chunk in same]
+        if not missing and not outdated:
+            return 0
+
+        vectors = self.embed_texts([c["text"] for c in missing])
+        if outdated:
+            _delete_vectors(session, outdated)
+            session.query(EmbeddingChunkORM).filter(
+                EmbeddingChunkORM.chunk_id.in_(outdated)
+            ).delete(synchronize_session=False)
+        failed, error = self._store_chunks(session, missing, vectors)
+        session.commit()
+        if failed:
+            logger.warning("Could not index %d confirmed action(s): %s", failed, error)
+        return len(missing) + len(outdated)
 
     # ------------------------------------------------------------------
     # Semantic search
@@ -426,93 +486,101 @@ class EmbeddingEngine:
         after_date: str | None = None,
         before_date: str | None = None,
         chunk_types: list[str] | None = None,
+        meeting_type: str | None = None,
+        include_attended: bool = False,
     ) -> list[dict[str, Any]]:
-        """Semantic search over embedded chunks. Returns ranked results with metadata."""
+        """Passages closest in meaning to ``query``, best first.
+
+        ``person`` keeps passages that mention, belong to or were spoken by that
+        person; with ``include_attended`` also any passage from a meeting they
+        attended. Dates are ``YYYY-MM-DD`` and inclusive.
+        """
         import struct
-        from sqlalchemy import text as sql_text
-
-        from meeting_minutes.system3.db import EmbeddingChunkORM
-
-        query_vec = self.embed_query(query)
-        vec_bytes = struct.pack(f"{len(query_vec)}f", *query_vec)
-
-        # sqlite-vec KNN query: find nearest chunks
-        # We fetch much more than limit to allow aggressive post-filtering
-        fetch_limit = max(limit * 10, 100)
-
-        chunk_ids: list[int] = []
-        distances: dict[int, float] = {}
-        used_vec_search = False
+        from sqlalchemy import func, or_, text as sql_text
+        from meeting_minutes.system3.db import EmbeddingChunkORM, MeetingORM, PersonORM
 
         try:
+            self.sync_confirmed_actions(session)
+        except Exception as exc:  # noqa: BLE001 - search what is there
+            session.rollback()
+            logger.warning("Could not refresh confirmed actions in the index: %s", exc)
+
+        # Filter first, then rank: filtering the nearest N afterwards would miss
+        # matches whenever many other passages are closer.
+        chunk = EmbeddingChunkORM
+        candidates = session.query(chunk.chunk_id).filter(
+            chunk.meeting_id.in_(session.query(MeetingORM.meeting_id))
+        )
+        if person:
+            needle = person.strip().lower()
+            matches = [
+                func.lower(column).contains(needle, autoescape=True)
+                for column in (chunk.text, chunk.owner, chunk.speaker)
+            ]
+            if include_attended:
+                matches.append(chunk.meeting_id.in_(
+                    session.query(MeetingORM.meeting_id).filter(MeetingORM.attendees.any(
+                        func.lower(PersonORM.name).contains(needle, autoescape=True)
+                    ))
+                ))
+            candidates = candidates.filter(or_(*matches))
+        day = func.substr(chunk.meeting_date, 1, 10)
+        if after_date:
+            candidates = candidates.filter(or_(chunk.meeting_date.is_(None), day >= after_date[:10]))
+        if before_date:
+            candidates = candidates.filter(or_(chunk.meeting_date.is_(None), day <= before_date[:10]))
+        if chunk_types:
+            candidates = candidates.filter(chunk.chunk_type.in_(chunk_types))
+        if meeting_type:
+            candidates = candidates.filter(chunk.meeting_type == meeting_type)
+        allowed = [row[0] for row in candidates]
+        if not allowed:
+            return []
+
+        distances: dict[int, float] = {}
+        try:
+            query_vec = self.embed_query(query)
             rows = session.execute(sql_text(
                 "SELECT chunk_id, distance FROM embedding_vectors "
                 "WHERE embedding MATCH vec_f32(:qvec) AND k = :lim "
+                "AND chunk_id IN (SELECT value FROM json_each(:allowed)) "
                 "ORDER BY distance"
-            ), {"qvec": vec_bytes, "lim": fetch_limit}).fetchall()
-            chunk_ids = [r[0] for r in rows]
-            distances = {r[0]: r[1] for r in rows}
-            used_vec_search = True
+            ), {
+                "qvec": struct.pack(f"{len(query_vec)}f", *query_vec),
+                "lim": limit,
+                "allowed": json.dumps(allowed),
+            })
+            distances = {chunk_id: distance for chunk_id, distance in rows}
         except Exception as exc:
             logger.error(
                 "sqlite-vec search failed (extension not loaded or vectors not indexed?): %s — falling back to keyword search",
                 exc,
             )
 
-        # Fallback: if vector search returned nothing, do a LIKE keyword search
-        if not chunk_ids:
-            logger.warning(
-                "Vector search returned no results (%s). Falling back to keyword search.",
-                "vec search ok" if used_vec_search else "vec search failed",
-            )
-            # Simple keyword fallback: any chunk whose text contains words from the query
+        if not distances:
+            # Simple keyword fallback: any passage that contains a longer word
+            # of the question.
             keywords = [w for w in query.lower().split() if len(w) > 3]
-            if keywords:
-                q = session.query(EmbeddingChunkORM)
-                from sqlalchemy import or_, func
-                q = q.filter(or_(*[func.lower(EmbeddingChunkORM.text).contains(k) for k in keywords]))
-                chunk_orms_fallback = q.limit(limit * 3).all()
-                for c in chunk_orms_fallback:
-                    chunk_ids.append(c.chunk_id)
-                    distances[c.chunk_id] = 0.5  # arbitrary distance for fallback results
+            if not keywords:
+                return []
+            found = candidates.filter(
+                or_(*[func.lower(chunk.text).contains(k, autoescape=True) for k in keywords])
+            ).limit(limit)
+            distances = {row[0]: 0.5 for row in found}  # arbitrary: no ranking
 
-        if not chunk_ids:
-            return []
-
-        chunk_orms = session.query(EmbeddingChunkORM).filter(
-            EmbeddingChunkORM.chunk_id.in_(chunk_ids)
-        ).all()
-
-        # Build results with filtering
-        results = []
-        for chunk in chunk_orms:
-            # Apply metadata filters
-            if person:
-                p_lower = person.lower()
-                text_match = p_lower in (chunk.text or "").lower()
-                owner_match = p_lower in (chunk.owner or "").lower()
-                speaker_match = p_lower in (chunk.speaker or "").lower()
-                if not (text_match or owner_match or speaker_match):
-                    continue
-            if after_date and chunk.meeting_date and chunk.meeting_date < after_date:
-                continue
-            if before_date and chunk.meeting_date and chunk.meeting_date > before_date:
-                continue
-            if chunk_types and chunk.chunk_type not in chunk_types:
-                continue
-
-            results.append({
-                "chunk_id": chunk.chunk_id,
-                "meeting_id": chunk.meeting_id,
-                "chunk_type": chunk.chunk_type,
-                "speaker": chunk.speaker,
-                "text": chunk.text,
-                "meeting_date": chunk.meeting_date,
-                "meeting_type": chunk.meeting_type,
-                "owner": chunk.owner,
-                "distance": distances.get(chunk.chunk_id, 999),
-            })
-
-        # Sort by distance (lower = closer match)
+        results = [
+            {
+                "chunk_id": c.chunk_id,
+                "meeting_id": c.meeting_id,
+                "chunk_type": c.chunk_type,
+                "speaker": c.speaker,
+                "text": c.text,
+                "meeting_date": c.meeting_date,
+                "meeting_type": c.meeting_type,
+                "owner": c.owner,
+                "distance": distances[c.chunk_id],
+            }
+            for c in session.query(chunk).filter(chunk.chunk_id.in_(list(distances)))
+        ]
         results.sort(key=lambda r: r["distance"])
-        return results[:limit]
+        return results
