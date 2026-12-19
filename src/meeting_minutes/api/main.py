@@ -179,12 +179,19 @@ if _web_build.is_dir():
 
     # SPA catch-all: any GET that doesn't match /api/* returns index.html
     _index_html = _web_build / "index.html"
+    _NO_CACHE = {"Cache-Control": "no-cache"}
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa_fallback(full_path: str):
         # If a real file exists in build dir (e.g. robots.txt), serve it
         requested = _web_build / full_path
         if requested.is_file() and ".." not in full_path:
-            return FileResponse(str(requested))
-        # Otherwise serve index.html for client-side routing
-        return FileResponse(str(_index_html))
+            return FileResponse(
+                str(requested), headers=_NO_CACHE if requested.suffix == ".html" else None
+            )
+        # Otherwise serve index.html for client-side routing. The page must be
+        # revalidated on every load: it names this build's fingerprinted
+        # /_app/immutable/* files, and a cached copy from before a rebuild
+        # loads the old app (e.g. typing /record into the address bar showed
+        # an outdated Record page while in-app navigation showed the new one).
+        return FileResponse(str(_index_html), headers=_NO_CACHE)

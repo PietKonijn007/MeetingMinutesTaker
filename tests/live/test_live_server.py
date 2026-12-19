@@ -258,3 +258,11 @@ def test_invite_screenshot_is_read(client):
     names = {p["name"] for p in data["attendees"]} | {(data["organizer"] or {}).get("name")}
     assert {"Sofia Mendez", "Olivia Grant", "Daniel Okafor"} <= names
     assert "Xy7Pq2" not in json.dumps(data) and "teams.microsoft.com" not in json.dumps(data)
+
+
+@pytest.mark.parametrize("route", ["/", "/record", "/settings", "/index.html"])
+def test_app_page_is_never_served_stale(route):
+    """The page names this build's JS files; browsers must revalidate it."""
+    r = httpx.get(BASE + route, timeout=30)
+    assert r.status_code == 200
+    assert "no-cache" in r.headers.get("cache-control", "")
