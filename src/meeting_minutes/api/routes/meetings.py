@@ -26,6 +26,7 @@ from meeting_minutes.api.schemas import (
     MinutesResponse,
     PaginatedResponse,
     PersonResponse,
+    RetranscribeRequest,
     TalkTimeAnalyticsResponse,
     TranscriptResponse,
 )
@@ -256,6 +257,9 @@ def _meeting_to_detail(m: MeetingORM) -> MeetingDetail:
     external_notes_error: str | None = None
     regen_status: str | None = None
     regen_error: str | None = None
+    meeting_language: str | None = None
+    transcript_language: str | None = None
+    language_low_confidence = False
     try:
         from meeting_minutes import external_notes as _ext
         from meeting_minutes.config import ConfigLoader as _ConfigLoader
@@ -267,6 +271,14 @@ def _meeting_to_detail(m: MeetingORM) -> MeetingDetail:
         external_notes_error = _sidecar.get("external_notes_error") or None
         regen_status = _sidecar.get("regen_status") or None
         regen_error = _sidecar.get("regen_error") or None
+        from meeting_minutes.language import normalize_language as _norm_lang
+        meeting_language = _norm_lang(_sidecar.get("language"))
+        _tj = _data_dir / "transcripts" / f"{m.meeting_id}.json"
+        if _tj.exists():
+            import json as _jsonlib
+            _meta = _jsonlib.loads(_tj.read_text(encoding="utf-8")).get("metadata", {})
+            transcript_language = _meta.get("language")
+            language_low_confidence = bool(_meta.get("language_low_confidence"))
     except Exception:
         pass
 
@@ -291,6 +303,9 @@ def _meeting_to_detail(m: MeetingORM) -> MeetingDetail:
         external_notes_error=external_notes_error,
         regen_status=regen_status,
         regen_error=regen_error,
+        language=meeting_language,
+        transcript_language=transcript_language,
+        language_low_confidence=language_low_confidence,
     )
 
 
@@ -1376,6 +1391,65 @@ async def change_meeting_type(
         "status": "accepted",
         "meeting_id": meeting_id,
         "meeting_type": new_type,
+        "regen_status": regen.STATUS_PROCESSING,
+    }
+
+
+@router.post("/{meeting_id}/retranscribe", status_code=202)
+async def retranscribe_meeting(
+    meeting_id: str,
+    body: RetranscribeRequest,
+    config: Annotated[AppConfig, Depends(get_config)],
+    storage: Annotated[StorageEngine, Depends(get_storage)],
+):
+    """Transcribe the meeting's audio again in a chosen language.
+
+    Fixes meetings recorded with the wrong language (or a bad auto-detect).
+    The old transcript is backed up, then the audio is transcribed again, and
+    the minutes are regenerated from the new text — all in the background,
+    reported through ``regen_status`` like the other regeneration flows.
+    """
+    from meeting_minutes import external_notes as ext
+    from meeting_minutes import regen
+    from meeting_minutes.language import normalize_language
+
+    m = storage.get_meeting(meeting_id)
+    if m is None:
+        raise HTTPException(status_code=404, detail=f"No meeting with ID {meeting_id}")
+
+    data_dir = Path(config.data_dir).expanduser()
+    recordings = data_dir / "recordings"
+    if not any(
+        (recordings / f"{meeting_id}{ext_}").exists()
+        for ext_ in (".flac", ".wav", ".mp3", ".m4a", ".ogg")
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="The audio file for this meeting is gone, so it cannot be transcribed again",
+        )
+
+    sidecar = ext.load_notes_sidecar(data_dir, meeting_id)
+    if sidecar.get("regen_status") == regen.STATUS_PROCESSING:
+        raise HTTPException(
+            status_code=409,
+            detail="A regeneration is already in progress for this meeting",
+        )
+
+    language = normalize_language(body.language)
+    sidecar["language"] = language
+    sidecar["regen_status"] = regen.STATUS_PROCESSING
+    sidecar.pop("regen_error", None)
+    ext.write_notes_sidecar(data_dir, meeting_id, sidecar)
+
+    regen.schedule_background_regen(
+        config,
+        meeting_id,
+        retranscribe={"language": language, "model": body.model or None},
+    )
+    return {
+        "status": "accepted",
+        "meeting_id": meeting_id,
+        "language": language,
         "regen_status": regen.STATUS_PROCESSING,
     }
 

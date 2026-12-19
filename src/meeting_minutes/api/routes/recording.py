@@ -76,7 +76,9 @@ def start_recording(
         if body.audio_device:
             rec_config.audio_device = body.audio_device
 
-        language = body.language if body.language else None
+        from meeting_minutes.language import normalize_language, set_meeting_language
+
+        language = normalize_language(body.language)
 
         data_dir = Path(config.data_dir).expanduser()
         recordings_dir = data_dir / "recordings"
@@ -113,6 +115,14 @@ def start_recording(
             _current_recording["start_time"] = time.time()
             _current_recording["engine"] = engine
             _current_recording["language"] = language
+
+        # Persist the choice with the meeting so the pipeline (possibly in a
+        # later process) transcribes in this language. Written on every start,
+        # including "auto" (None), so a stale value can never leak across.
+        try:
+            set_meeting_language(data_dir, meeting_id, language)
+        except OSError as exc:
+            logger.warning("Could not save language for %s: %s", meeting_id, exc)
 
         # Create a stub MeetingORM row so attachments can be linked
         # during recording. The pipeline's upsert_meeting will fill in
@@ -181,12 +191,16 @@ async def stop_recording(
     # transcript and to apply the user's template override (if any).
     user_meeting_type = (body.meeting_type or "").strip() or None
     user_title = (body.title or "").strip() or None
-    if body.notes or body.speakers or body.instructions or user_meeting_type or user_title:
-        import json as _json
+    stop_language = (body.language or "").strip() or None
+    if (
+        body.notes or body.speakers or body.instructions
+        or user_meeting_type or user_title or stop_language
+    ):
+        from meeting_minutes.language import normalize_language, update_sidecar
+
         data_dir = Path(config.data_dir).expanduser()
-        notes_dir = data_dir / "notes"
-        notes_dir.mkdir(parents=True, exist_ok=True)
-        notes_file = notes_dir / f"{meeting_id}.json"
+        # Merge into the existing sidecar: it already holds the language chosen
+        # at start, and overwriting it would silently drop that choice.
         notes_data = {}
         if body.notes:
             notes_data["notes"] = body.notes
@@ -203,14 +217,18 @@ async def stop_recording(
             notes_data["meeting_type"] = user_meeting_type
         if user_title:
             notes_data["title"] = user_title
-        notes_file.write_text(_json.dumps(notes_data, indent=2), encoding="utf-8")
+        if stop_language:
+            # Lets the user correct the language at stop time ("auto" clears it).
+            notes_data["language"] = normalize_language(stop_language)
+        update_sidecar(data_dir, meeting_id, **notes_data)
         logger.info(
-            "Saved user notes for meeting %s (%d chars, %d speakers, type=%s, title=%s)",
+            "Saved user notes for meeting %s (%d chars, %d speakers, type=%s, title=%s, language=%s)",
             meeting_id,
             len(body.notes or ""),
             len(notes_data.get("speakers", [])),
             user_meeting_type or "auto",
             user_title or "auto",
+            stop_language or "unchanged",
         )
 
     # Create pipeline job entry — starts as "queued" until the worker picks it up

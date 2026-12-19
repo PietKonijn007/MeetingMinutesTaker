@@ -21,6 +21,15 @@ class TranscriptionConfig(BaseModel):
     whisper_model: str = "medium"   # tiny, base, small, medium, large-v3, distil-*
     language: str = "auto"
     custom_vocabulary: str | None = None
+    # Skip silence before decoding (Silero VAD). Prevents Whisper from looping
+    # on silent/noisy stretches of long recordings, and is ~2-3x faster.
+    vad_filter: bool = True
+    # Feeding each segment's text into the next helps continuity but lets one
+    # hallucinated phrase repeat for minutes. Off by default for that reason.
+    condition_on_previous_text: bool = False
+    # Model used instead of an English-only one (distil-*, *.en) whenever the
+    # meeting's language is not explicitly English. See meeting_minutes.language.
+    multilingual_model: str = "large-v3"  # or "large-v3-turbo": faster, but needs a download
 
 
 class PyannoteAIConfig(BaseModel):
@@ -152,6 +161,11 @@ class GenerationConfig(BaseModel):
     # Maximum number of previous meetings whose open action items get injected
     # into the prompt for acknowledgement-based closure. Keeps prompts small.
     prior_actions_lookback_meetings: int = 5
+    # Language of the generated minutes. None keeps the previous behaviour (the
+    # LLM chooses, usually English). An ISO code ("en", "fr") forces that
+    # language; "transcript" writes the minutes in the meeting's own language.
+    # A meeting can override it via "output_language" in its notes sidecar.
+    output_language: str | None = None
 
 
 class StorageConfig(BaseModel):

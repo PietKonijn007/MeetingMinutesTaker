@@ -20,6 +20,10 @@
   let languages = $state([]);
   let selectedDevice = $state('');
   let selectedLanguage = $state('auto');
+  // True only if the user changes the language while a recording is running.
+  // Without this, a page reload mid-recording would reset the dropdown to
+  // "auto" and silently override the language picked at start.
+  let languageChangedWhileRecording = $state(false);
   let startingRecording = $state(false);
   let stoppingRecording = $state(false);
   let cancellingRecording = $state(false);
@@ -387,7 +391,9 @@
       }
       if (customInstructions.trim()) body.instructions = customInstructions.trim();
       if (selectedMeetingType) body.meeting_type = selectedMeetingType;
+      if (languageChangedWhileRecording) body.language = selectedLanguage || 'auto';
       await api.stopRecording(body);
+      languageChangedWhileRecording = false;
       // Recording slot is now free — reset local state immediately
       recState = 'idle';
       recMeetingId = null;
@@ -732,7 +738,7 @@
             {/each}
           </select>
           <p class="mt-1.5 text-xs text-[var(--text-muted)]">
-            Auto-detect works well for single-language meetings. Select a specific language for better accuracy.
+            Pick the language people speak for the best accuracy. Auto-detect can guess wrong, especially when a meeting opens with a few words of English.
           </p>
         </div>
       </div>
@@ -765,6 +771,28 @@
 
       <!-- Live note-taking area -->
       <div class="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-4 mb-6">
+        <!-- Spoken language: can be corrected until the recording is stopped -->
+        <div class="mb-3">
+          <label for="rec-language" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+            Spoken language
+          </label>
+          <select
+            id="rec-language"
+            bind:value={selectedLanguage}
+            onchange={() => (languageChangedWhileRecording = true)}
+            class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
+                   text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
+                   focus:border-transparent"
+          >
+            {#each languages as lang}
+              <option value={lang.code}>{lang.name}</option>
+            {/each}
+          </select>
+          <p class="text-xs text-[var(--text-muted)] mt-1">
+            Transcription happens after you stop, so you can still change this now if you picked the wrong language.
+          </p>
+        </div>
+
         <!-- Meeting title -->
         <div class="mb-3">
           <label for="meeting-title" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">

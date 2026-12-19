@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from meeting_minutes.config import TranscriptionConfig
+from meeting_minutes.language import normalize_language, resolve_model
 from meeting_minutes.models import TranscriptSegment, TranscriptionResult, WordTimestamp
 
 logger = logging.getLogger(__name__)
@@ -73,8 +74,32 @@ class BaseTranscriptionEngine(abc.ABC):
         self._config = config
 
     @abc.abstractmethod
-    def transcribe(self, audio_path: Path) -> TranscriptionResult:
-        """Transcribe audio file. Returns segments with timestamps."""
+    def transcribe(
+        self, audio_path: Path, language: str | None = None
+    ) -> TranscriptionResult:
+        """Transcribe audio file. Returns segments with timestamps.
+
+        ``language`` overrides ``config.language`` for this call only (ISO
+        code, or None/"auto" to fall back to the config value / auto-detect).
+        """
+
+    def _requested_language(self, language: str | None) -> tuple[str | None, str]:
+        """Return (language or None for auto, source) for one call."""
+        explicit = normalize_language(language)
+        if explicit:
+            return explicit, "user"
+        configured = normalize_language(self._config.language)
+        if configured:
+            return configured, "config"
+        return None, "auto"
+
+    def _model_name_for(self, language: str | None) -> str:
+        """Configured model, swapped for a multilingual one if needed."""
+        return resolve_model(
+            self._config.whisper_model,
+            language,
+            getattr(self._config, "multilingual_model", "large-v3"),
+        )
 
     @abc.abstractmethod
     def detect_language(self, audio_path: Path) -> str:
@@ -97,6 +122,8 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
     def __init__(self, config: TranscriptionConfig) -> None:
         super().__init__(config)
         self._model = None
+        # Name of the model held in ``_model``. None means "injected, use as is".
+        self._model_name: str | None = None
 
     @staticmethod
     def _ensure_cache_dir():
@@ -110,16 +137,17 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
                 f"Or set HF_HOME to a writable path in your .env file."
             )
 
-    def _load_model(self):
-        if self._model is not None:
+    def _load_model(self, model_name: str | None = None):
+        model_name = model_name or self._config.whisper_model
+        if self._model is not None and self._model_name in (None, model_name):
             return self._model
+        # A different model was requested (e.g. multilingual for French audio).
+        self._model = None
 
         self._ensure_cache_dir()
 
         try:
             from faster_whisper import WhisperModel  # lazy import
-
-            model_name = self._config.whisper_model
 
             # Resolve distil model names to HuggingFace repos
             if model_name in DISTIL_MODEL_MAP:
@@ -142,6 +170,7 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
 
             load_time = time.time() - t0
             logger.info("Model loaded in %.1fs", load_time)
+            self._model_name = model_name
 
         except ImportError as exc:
             raise RuntimeError(
@@ -157,20 +186,23 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
                     device="cpu",
                     compute_type="int8",
                 )
+                self._model_name = model_name
                 logger.info("Model loaded on CPU fallback")
             except Exception as cpu_exc:
                 raise RuntimeError(f"Failed to load Whisper model: {cpu_exc}") from cpu_exc
 
         return self._model
 
-    def transcribe(self, audio_path: Path) -> TranscriptionResult:
+    def transcribe(
+        self, audio_path: Path, language: str | None = None
+    ) -> TranscriptionResult:
         """Transcribe audio file. Returns segments with word-level timestamps."""
         if not audio_path.exists():
             raise FileNotFoundError(f"Audio file not found: {audio_path}")
 
-        model = self._load_model()
-
-        language = None if self._config.language == "auto" else self._config.language
+        language, language_source = self._requested_language(language)
+        model_name = self._model_name_for(language)
+        model = self._load_model(model_name)
 
         initial_prompt = None
         if self._config.custom_vocabulary:
@@ -182,12 +214,29 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
             language=language,
             word_timestamps=True,
             initial_prompt=initial_prompt,
+            vad_filter=getattr(self._config, "vad_filter", True),
+            condition_on_previous_text=getattr(
+                self._config, "condition_on_previous_text", False
+            ),
+        )
+        total_audio = getattr(info, "duration", None)
+        logger.info(
+            "Transcribing %s with %s (language=%s, audio=%ss)",
+            audio_path.name, model_name, language or "auto",
+            int(total_audio) if isinstance(total_audio, (int, float)) else "?",
         )
 
         segments: list[TranscriptSegment] = []
         full_text_parts: list[str] = []
+        next_progress = 300.0  # log every 5 minutes of audio
 
         for i, seg in enumerate(segments_gen):
+            if seg.end >= next_progress:
+                logger.info(
+                    "Transcription progress: %d:%02d of audio done (%.0fs elapsed)",
+                    int(seg.end // 60), int(seg.end % 60), time.time() - start,
+                )
+                next_progress = seg.end + 300.0
             words: list[WordTimestamp] = []
             if seg.words:
                 for w in seg.words:
@@ -212,7 +261,13 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
             full_text_parts.append(seg.text.strip())
 
         full_text = " ".join(full_text_parts)
-        detected_language = info.language if hasattr(info, "language") else (language or "en")
+        detected_language = language or (
+            info.language if hasattr(info, "language") else "en"
+        )
+        probability = getattr(info, "language_probability", None)
+        if language_source != "auto" or not isinstance(probability, (int, float)):
+            # A language the user chose has no detection confidence to report.
+            probability = None
         processing_time = time.time() - start
 
         return TranscriptionResult(
@@ -220,14 +275,17 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
             segments=segments,
             full_text=full_text,
             language=detected_language,
+            language_probability=probability,
+            language_source=language_source,
             transcription_engine="faster-whisper",
-            transcription_model=self._config.whisper_model,
+            transcription_model=model_name,
             processing_time_seconds=processing_time,
         )
 
     def detect_language(self, audio_path: Path) -> str:
         """Detect language of audio file."""
-        model = self._load_model()
+        # Never detect with an English-only model: it always answers "en".
+        model = self._load_model(self._model_name_for(None))
         _, info = model.transcribe(str(audio_path), language=None)
         return info.language if hasattr(info, "language") else "en"
 
@@ -242,10 +300,13 @@ class WhisperCppEngine(BaseTranscriptionEngine):
     def __init__(self, config: TranscriptionConfig) -> None:
         super().__init__(config)
         self._model = None
+        self._model_name: str | None = None
 
-    def _load_model(self):
-        if self._model is not None:
+    def _load_model(self, model_name: str | None = None):
+        model_name = model_name or self._config.whisper_model
+        if self._model is not None and self._model_name in (None, model_name):
             return self._model
+        self._model = None
 
         try:
             from pywhispercpp.model import Model  # lazy import
@@ -254,7 +315,6 @@ class WhisperCppEngine(BaseTranscriptionEngine):
                 "pywhispercpp is not installed. Run: pip install pywhispercpp"
             ) from exc
 
-        model_name = self._config.whisper_model
         # whisper.cpp uses simpler model names (no distil prefix needed)
         # Map our names to whisper.cpp model sizes
         cpp_model_map = {
@@ -269,20 +329,23 @@ class WhisperCppEngine(BaseTranscriptionEngine):
         t0 = time.time()
 
         self._model = Model(resolved)
+        self._model_name = model_name
 
         load_time = time.time() - t0
         logger.info("whisper.cpp model loaded in %.1fs", load_time)
 
         return self._model
 
-    def transcribe(self, audio_path: Path) -> TranscriptionResult:
+    def transcribe(
+        self, audio_path: Path, language: str | None = None
+    ) -> TranscriptionResult:
         """Transcribe audio file using whisper.cpp."""
         if not audio_path.exists():
             raise FileNotFoundError(f"Audio file not found: {audio_path}")
 
-        model = self._load_model()
-
-        language = None if self._config.language == "auto" else self._config.language
+        language, language_source = self._requested_language(language)
+        model_name = self._model_name_for(language)
+        model = self._load_model(model_name)
 
         start = time.time()
 
@@ -319,8 +382,9 @@ class WhisperCppEngine(BaseTranscriptionEngine):
             segments=segments,
             full_text=full_text,
             language=language or "en",
+            language_source=language_source,
             transcription_engine="whisper-cpp",
-            transcription_model=self._config.whisper_model,
+            transcription_model=model_name,
             processing_time_seconds=processing_time,
         )
 

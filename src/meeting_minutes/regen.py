@@ -57,7 +57,11 @@ def set_status(
     ext.write_notes_sidecar(data_dir, meeting_id, data)
 
 
-async def run_background_regen(config: AppConfig, meeting_id: str) -> None:
+async def run_background_regen(
+    config: AppConfig,
+    meeting_id: str,
+    retranscribe: dict | None = None,
+) -> None:
     """Reprocess minutes with the (already-updated) sidecar / transcript.
 
     Runs as an ``asyncio.create_task``; must never raise. Any failure is
@@ -82,6 +86,15 @@ async def run_background_regen(config: AppConfig, meeting_id: str) -> None:
     data_dir = Path(config.data_dir).expanduser()
     try:
         orchestrator = PipelineOrchestrator(config)
+        if retranscribe is not None:
+            # Transcribe the audio again first (``language`` / ``model`` keys);
+            # the reprocess below then rebuilds minutes from the new transcript.
+            await orchestrator.retranscribe(
+                meeting_id,
+                language=retranscribe.get("language"),
+                model=retranscribe.get("model"),
+                regenerate=False,
+            )
         await orchestrator.reprocess(meeting_id)
 
         # Replay the verbatim ``## External notes`` paste if the user had one.
@@ -117,9 +130,12 @@ async def run_background_regen(config: AppConfig, meeting_id: str) -> None:
 def schedule_background_regen(
     config: AppConfig,
     meeting_id: str,
+    retranscribe: dict | None = None,
 ) -> asyncio.Task:
     """Fire-and-forget wrapper around :func:`run_background_regen`.
 
     Returns the task so tests can await it; production callers ignore it.
     """
-    return asyncio.create_task(run_background_regen(config, meeting_id))
+    return asyncio.create_task(
+        run_background_regen(config, meeting_id, retranscribe=retranscribe)
+    )

@@ -163,6 +163,17 @@ class MeetingDetail(BaseModel):
     # null → "processing" → "ready" | "error".
     regen_status: str | None = None
     regen_error: str | None = None
+    # Transcription language: the user's choice (null = auto-detect) and what
+    # the transcript ended up with. ``language_low_confidence`` is true when
+    # auto-detect was unsure, so the UI can offer "Re-transcribe in…".
+    language: str | None = None
+    transcript_language: str | None = None
+    language_low_confidence: bool = False
+
+
+class RetranscribeRequest(BaseModel):
+    language: str  # ISO code ("fr"); "auto" means detect again
+    model: str | None = None  # optional Whisper model override for this run
 
 
 class MeetingUpdate(BaseModel):
@@ -328,6 +339,9 @@ class RecordingStopRequest(BaseModel):
     # this verbatim and skips the LLM-generated title. Leave null/empty to
     # let the LLM come up with one from the transcript.
     title: str | None = None
+    # Correct the transcription language at stop time (ISO code, or "auto").
+    # Omit to keep the language chosen when the recording started.
+    language: str | None = None
 
 
 class RecordingStartResponse(BaseModel):

@@ -417,6 +417,7 @@ def delete_cmd(
 def record_start_cmd(
     planned_minutes: Optional[int] = typer.Option(None, "--planned-minutes", help="Expected recording length for disk preflight."),
     force: bool = typer.Option(False, "--force", help="Ignore red-tier preflight refusal."),
+    language: Optional[str] = typer.Option(None, "--language", "-l", help="Spoken language, ISO code (fr, nl, de, ...). Omit to auto-detect."),
 ):
     """Start recording a meeting."""
     from meeting_minutes.config import ConfigLoader
@@ -451,6 +452,11 @@ def record_start_cmd(
         meeting_id = engine.start()
         console.print(f"[green]Recording started. Meeting ID: {meeting_id}[/green]")
         console.print("Run [bold]mm record stop[/bold] to stop recording.")
+
+        from meeting_minutes.language import normalize_language, set_meeting_language
+        lang = normalize_language(language)
+        set_meeting_language(Path(config.data_dir).expanduser(), meeting_id, lang)
+        console.print(f"Transcription language: {lang or 'auto-detect'}")
 
         # Save state for stop command
         write_recording_state(meeting_id)
@@ -846,6 +852,45 @@ def rediarize_cmd(
             console.print(f"[green]Meeting {meeting_id} re-diarized.[/green]")
         except Exception as exc:
             err_console.print(f"[red]Re-diarize failed: {exc}[/red]")
+            raise typer.Exit(code=1)
+
+    asyncio.run(_run())
+
+
+# ---------------------------------------------------------------------------
+# mm retranscribe
+# ---------------------------------------------------------------------------
+
+
+@app.command("retranscribe")
+def retranscribe_cmd(
+    meeting_id: str = typer.Argument(..., help="Meeting ID"),
+    language: str = typer.Option(..., "--language", "-l", help="Spoken language, ISO code (fr, nl, de, ...) or 'auto'."),
+    model: Optional[str] = typer.Option(None, "--model", "-m", help="Whisper model for this run (default: configured model, or a multilingual one for non-English)."),
+    skip_regenerate: bool = typer.Option(False, "--skip-regenerate", help="Only redo the transcript; keep the existing minutes."),
+):
+    """Transcribe a meeting's audio again, e.g. in the correct language.
+
+    The old transcript is backed up under data/transcripts/backup/. The
+    language is remembered for the meeting. Minutes are regenerated from the
+    new transcript unless --skip-regenerate is given.
+    """
+    config = _load_config()
+
+    async def _run():
+        from meeting_minutes.pipeline import PipelineOrchestrator
+
+        orchestrator = PipelineOrchestrator(config)
+        try:
+            await orchestrator.retranscribe(
+                meeting_id,
+                language=language,
+                model=model,
+                regenerate=not skip_regenerate,
+            )
+            console.print(f"[green]Meeting {meeting_id} re-transcribed.[/green]")
+        except Exception as exc:
+            err_console.print(f"[red]Re-transcribe failed: {exc}[/red]")
             raise typer.Exit(code=1)
 
     asyncio.run(_run())

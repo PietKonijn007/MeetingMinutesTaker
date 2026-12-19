@@ -97,6 +97,11 @@ class TranscriptMetadata(BaseModel):
     duration_seconds: float
     platform: str | None = None
     language: str
+    # Optional, added with per-meeting language support. Older transcripts
+    # simply lack these keys.
+    language_probability: float | None = None  # detector confidence (auto only)
+    language_source: str | None = None  # "user" | "auto" | "config"
+    language_low_confidence: bool = False
     transcription_engine: str
     transcription_model: str
     audio_file: str
@@ -345,6 +350,8 @@ class TranscriptionResult(BaseModel):
     segments: list[TranscriptSegment]
     full_text: str
     language: str
+    language_probability: float | None = None
+    language_source: str | None = None
     transcription_engine: str
     transcription_model: str
     processing_time_seconds: float
