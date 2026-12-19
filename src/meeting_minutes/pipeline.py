@@ -1127,6 +1127,8 @@ class PipelineOrchestrator:
             (tj.metadata.language if getattr(tj, "metadata", None) else None),
         )
 
+        custom_system_addendum += self._reviewed_actions_guide(meeting_id)
+
         # Build extra template vars: vendor list, length mode, prior actions, user identity.
         extra_vars = {
             "vendors": list(gen_config.vendors or []),
@@ -1359,6 +1361,20 @@ class PipelineOrchestrator:
 
         return json_path
 
+    def _reviewed_actions_guide(self, meeting_id: str) -> str:
+        """Prompt text about action items reviewed before this regeneration."""
+        from meeting_minutes.system3.action_merge import reviewed_items, reviewed_items_guide
+
+        try:
+            session = self._state_session()
+            try:
+                return reviewed_items_guide(reviewed_items(session, meeting_id))
+            finally:
+                session.close()
+        except Exception as exc:  # noqa: BLE001 - only improves matching
+            self._logger.warning("Could not read reviewed actions: %s", exc)
+            return ""
+
     async def run_ingestion(self, meeting_id: str) -> None:
         """Run System 3: ingest minutes into database."""
         from meeting_minutes.system3.db import get_session_factory
@@ -1390,6 +1406,23 @@ class PipelineOrchestrator:
         _console(f"  ✓ Ingested into database in {t_ingest:.1f}s", "green")
         _console(f"    DB: {db_path}")
         _console(f"    Full-text search index updated")
+
+        # Reviewed action items outlive a regeneration; put them back into the
+        # new minutes files (JSON, Markdown, Obsidian) as well.
+        from meeting_minutes.action_review import resync_action_items_artifacts
+        from meeting_minutes.system3.action_merge import reviewed_items
+
+        try:
+            kept = len(reviewed_items(session, meeting_id))
+            if kept:
+                resync_action_items_artifacts(
+                    session=session, config=self._config, meeting_id=meeting_id
+                )
+                # The resync indexes the Markdown only; add attachments again.
+                search.reindex_meeting(meeting_id, data_dir=self._data_dir)
+                _console(f"  ✓ Kept {kept} reviewed action item(s)", "green")
+        except Exception as _exc:
+            self._logger.warning("Could not restore reviewed actions in the files: %s", _exc)
 
         # Apply prior-action closures from the generated minutes.
         try:

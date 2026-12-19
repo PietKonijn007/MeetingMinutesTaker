@@ -15,6 +15,7 @@ from meeting_minutes.models import (
     ActionItemStatus,
     MinutesData,
 )
+from meeting_minutes.system3.action_merge import replace_action_items
 from meeting_minutes.system3.db import (
     ActionItemORM,
     DecisionORM,
@@ -118,25 +119,8 @@ class StorageEngine:
             transcript_orm.language = tj.metadata.language
             transcript_orm.audio_file_path = tj.metadata.audio_file
 
-        # Delete old action items and re-insert. Regeneration always
-        # produces fresh proposals — the user re-reviews after a regen.
-        self._session.query(ActionItemORM).filter_by(meeting_id=mj.meeting_id).delete()
-        for ai in mj.action_items:
-            ps = getattr(ai, "proposal_state", None)
-            ps_value = ps.value if hasattr(ps, "value") else (ps or ActionItemProposalState.PROPOSED.value)
-            self._session.add(
-                ActionItemORM(
-                    action_item_id=ai.id,
-                    meeting_id=mj.meeting_id,
-                    description=ai.description,
-                    owner=ai.owner,
-                    due_date=ai.due_date,
-                    status=ai.status.value,
-                    mentioned_at_seconds=ai.mentioned_at_seconds,
-                    priority=getattr(ai, "priority", None),
-                    proposal_state=ps_value,
-                )
-            )
+        # Regeneration brings fresh proposals, but never undoes a review.
+        replace_action_items(self._session, mj.meeting_id, mj.action_items)
 
         # Delete old decisions and re-insert
         self._session.query(DecisionORM).filter_by(meeting_id=mj.meeting_id).delete()
@@ -237,6 +221,10 @@ class StorageEngine:
         # gone before the next stage and stops.
         self._session.execute(
             text("DELETE FROM pipeline_jobs WHERE meeting_id = :mid"),
+            {"mid": meeting_id},
+        )
+        self._session.execute(
+            text("DELETE FROM action_item_origins WHERE meeting_id = :mid"),
             {"mid": meeting_id},
         )
 
