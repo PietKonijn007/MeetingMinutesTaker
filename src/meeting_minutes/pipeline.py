@@ -910,10 +910,16 @@ class PipelineOrchestrator:
         # ready attachment summary, ask the LLM to map labels using the
         # attachments as supplementary evidence. Best-effort — failures
         # log and let generation proceed with the original labels.
-        if attachment_entries and any(
+        from meeting_minutes.invite import render_rename_context
+        from meeting_minutes.language import read_sidecar as _read_invite_sidecar
+
+        invite_rename_context = render_rename_context(
+            _read_invite_sidecar(self._data_dir, meeting_id)
+        )
+        if invite_rename_context or (attachment_entries and any(
             e.summary_status == "ready" and e.summary.strip()
             for e in attachment_entries
-        ):
+        )):
             try:
                 from meeting_minutes.api.routes.meetings import apply_speaker_mapping
                 from meeting_minutes.system2.speaker_rename import (
@@ -932,9 +938,14 @@ class PipelineOrchestrator:
                     # template-routing block sets it lower down — so go
                     # straight at the underlying config.
                     rename_llm = LLMClient(self._config.generation.llm)
-                    rename_context = _att.pipeline_integration.render_for_speaker_rename(
-                        attachment_entries
+                    rename_context = (
+                        _att.pipeline_integration.render_for_speaker_rename(attachment_entries)
+                        if attachment_entries else ""
                     )
+                    if invite_rename_context:
+                        rename_context = (
+                            f"{invite_rename_context}\n\n{rename_context}".strip()
+                        )
                     mapping = await infer_speaker_names(
                         llm=rename_llm,
                         current_labels=generic,
@@ -949,7 +960,7 @@ class PipelineOrchestrator:
                         transcript_data = ingester.ingest(transcript_path)
                         tj = transcript_data.transcript_json
                         _console(
-                            f"  Attachment-aware speaker rename: "
+                            f"  Speaker rename from invite/attachments: "
                             f"{len(mapping)} label(s) mapped — {mapping}",
                             "cyan",
                         )
@@ -985,6 +996,11 @@ class PipelineOrchestrator:
                 calendar_title = ""
                 if hasattr(tj, "calendar") and tj.calendar:
                     calendar_title = getattr(tj.calendar, "title", "") or ""
+                if not calendar_title:
+                    from meeting_minutes.invite import invite_title
+                    from meeting_minutes.language import read_sidecar as _rs
+
+                    calendar_title = invite_title(_rs(self._data_dir, meeting_id))
 
                 classified_type, classified_conf, reasoning = await router.classify_with_llm(
                     transcript_excerpt=transcript_data.prompt_text[:4000],
@@ -1086,6 +1102,14 @@ class PipelineOrchestrator:
                 f"{user_notes}"
             )
             _console(f"  Enhanced transcript with user notes ({len(user_notes)} chars)")
+
+        # Invite details the organizer pasted (no calendar access needed).
+        from meeting_minutes.invite import render_prompt_block
+
+        invite_block = render_prompt_block(_read_invite_sidecar(self._data_dir, meeting_id))
+        if invite_block:
+            enhanced_transcript = f"{enhanced_transcript}\n\n---\n{invite_block}"
+            _console("  Enhanced transcript with the pasted meeting invite", "cyan")
 
         # Splice attachment summaries onto the prompt with a clear header so
         # the LLM treats them as ground truth (see render_llm_context_block).

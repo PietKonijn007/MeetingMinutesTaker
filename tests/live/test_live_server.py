@@ -12,6 +12,7 @@ taken from MM_API_KEY or the app's own config and is never printed.
 
 from __future__ import annotations
 
+import json
 import os
 
 import httpx
@@ -203,3 +204,57 @@ def test_settings_page_has_no_global_language_field():
         text = "".join(b.read_text(errors="ignore") for b in bundles)
         assert "ISO 639-1 code" not in text
         assert "all languages, fast + accurate" not in text
+
+
+# --- pasted meeting invite -----------------------------------------------------
+
+
+def test_invite_attendee_text_is_parsed(client):
+    r = client.post("/api/invite/parse", data={
+        "kind": "invite",
+        "text": "Mendez, Sofia <sofia.mendez@acme.example>; Grant, Olivia <olivia.grant@contoso.example>",
+    })
+    assert r.status_code == 200, r.text
+    assert [p["name"] for p in r.json()["attendees"]] == ["Sofia Mendez", "Olivia Grant"]
+
+
+def test_invite_read_back_for_a_meeting(client, meetings):
+    r = client.get(f"/api/meetings/{meetings[0]['meeting_id']}/invite")
+    assert r.status_code == 200 and set(r.json()) == {"invite", "participants"}
+
+
+@pytest.mark.skipif(not os.environ.get("MM_LIVE_VISION"),
+                    reason="set MM_LIVE_VISION=1 to spend one small vision call")
+def test_invite_screenshot_is_read(client):
+    """Renders a made-up Outlook invite and sends it through the real model."""
+    import io
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.new("RGB", (1000, 420), "white")
+    d = ImageDraw.Draw(img)
+    try:
+        font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 22)
+    except OSError:
+        font = ImageFont.load_default()
+    lines = [
+        "Acme Robotics x Contoso: Storage roadmap review",
+        "Tue 12/01/2027 14:00 - 15:00",
+        "Organizer: Mendez, Sofia <sofia.mendez@acme.example>",
+        "Required: Grant, Olivia <olivia.grant@contoso.example>; Okafor, Daniel <daniel.okafor@contoso.example>",
+        "Agenda: 1. Pilot results  2. Capacity plan 2027",
+        "Join: https://teams.microsoft.com/meet/123456789   Passcode: Xy7Pq2",
+    ]
+    for i, line in enumerate(lines):
+        d.text((20, 20 + i * 55), line, font=font, fill="black")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+
+    r = client.post("/api/invite/parse", data={"kind": "invite"},
+                    files={"file": ("invite.png", buf.getvalue(), "image/png")})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert "Storage roadmap review" in (data["title"] or "")
+    names = {p["name"] for p in data["attendees"]} | {(data["organizer"] or {}).get("name")}
+    assert {"Sofia Mendez", "Olivia Grant", "Daniel Okafor"} <= names
+    assert "Xy7Pq2" not in json.dumps(data) and "teams.microsoft.com" not in json.dumps(data)

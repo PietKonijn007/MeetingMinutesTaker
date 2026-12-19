@@ -277,6 +277,29 @@ export const api = {
       return res.json();
     });
   },
+  // Meeting invite pasted by the user (no calendar access). parseInvite reads a
+  // screenshot (file) or copied text and saves nothing; applyInvite attaches
+  // the result to a meeting. kind is 'invite' or 'participants'.
+  parseInvite: (kind, { text = '', file = null } = {}) => {
+    const fd = new FormData();
+    fd.append('kind', kind);
+    if (text) fd.append('text', text);
+    if (file) fd.append('file', file);
+    return fetch('/api/invite/parse', { method: 'POST', body: fd, headers: authHeaders() }).then(async (res) => {
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(typeof err.detail === 'string' ? err.detail : res.statusText);
+      }
+      return res.json();
+    });
+  },
+  getMeetingInvite: (meetingId) => request(`/meetings/${meetingId}/invite`),
+  applyInvite: (meetingId, invite, { useTitle = true, regenerate = false } = {}) =>
+    request(`/meetings/${meetingId}/invite`, {
+      method: 'POST',
+      body: JSON.stringify({ invite, use_title: useTitle, regenerate }),
+    }),
+
   addLinkAttachment: (meetingId, { url, title = '', caption = '' }) =>
     request(`/meetings/${meetingId}/attachments/link`, {
       method: 'POST',

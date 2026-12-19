@@ -13,6 +13,7 @@
   import ConfirmModal from './ConfirmModal.svelte';
   import ExportMenu from './ExportMenu.svelte';
   import AttachmentsPanel from './AttachmentsPanel.svelte';
+  import InviteBox from './InviteBox.svelte';
   import { addToast } from '$lib/stores/toasts.js';
 
   /** @type {{ meetingId: string }} */
@@ -69,6 +70,45 @@
   let retranscribeLang = $state('fr');
   let languageOptions = $state([]);
   let submittingRetranscribe = $state(false);
+
+  // Invite tab: invite / participant data pasted after the meeting.
+  let storedInvite = $state(null);        // { invite, participants }
+  let inviteUseTitle = $state(false);
+  let applyingInvite = $state(false);
+
+  async function loadInvite() {
+    try {
+      storedInvite = await api.getMeetingInvite(meetingId);
+    } catch {
+      storedInvite = null;
+    }
+  }
+
+  $effect(() => {
+    if (activeTab === 'invite' && meetingId) loadInvite();
+  });
+
+  async function applyInviteHere(inv) {
+    applyingInvite = true;
+    try {
+      const res = await api.applyInvite(meetingId, inv, { useTitle: inviteUseTitle, regenerate: true });
+      await loadInvite();
+      if (res.regen_status === 'processing') {
+        addToast('Regenerating minutes with the invite…', 'info');
+        await loadMeeting(meetingId);
+        startRegenPolling({
+          successToast: 'Minutes regenerated with the invite',
+          errorPrefix: 'Regeneration failed',
+        });
+      } else {
+        addToast('Invite saved', 'success');
+      }
+    } catch (e) {
+      addToast(`Couldn't apply the invite: ${e.message}`, 'error');
+    } finally {
+      applyingInvite = false;
+    }
+  }
 
   // Title-edit state. Inline-editable header; on save we PATCH the meeting
   // and the server rewrites the on-disk minutes JSON/MD + Obsidian export.
@@ -523,6 +563,7 @@
     // between Minutes and Transcript so it's easy to land on after reading
     // the generated summary.
     { key: 'external', label: 'External notes' },
+    { key: 'invite', label: 'Invite' },
     { key: 'attachments', label: 'Attachments' },
     { key: 'transcript', label: 'Transcript' },
     { key: 'actions', label: actionsTabLabel(meeting) },
@@ -1445,6 +1486,41 @@
               {submittingExternalNotes ? 'Saving…' : 'Save & update minutes'}
             </button>
           </div>
+        </div>
+
+      {:else if activeTab === 'invite'}
+        <div class="space-y-4 max-w-3xl">
+          <div>
+            <h3 class="text-sm font-semibold text-[var(--text-primary)] mb-1">Meeting invite &amp; participants</h3>
+            <p class="text-xs text-[var(--text-muted)] leading-relaxed">
+              Paste a screenshot or text of the Outlook invite, or a screenshot of the Teams/Zoom
+              participant list. The names are used to label speakers, the title helps pick the
+              meeting type, and the invite's agenda gives the minutes context. Applying regenerates
+              the minutes.
+            </p>
+          </div>
+
+          {#if storedInvite?.invite || storedInvite?.participants?.length}
+            <div class="text-xs text-[var(--text-secondary)] border border-[var(--border-subtle)] rounded-lg p-3 space-y-1">
+              {#if storedInvite.invite}
+                <p><span class="text-[var(--text-muted)]">Invite:</span> {storedInvite.invite.title || 'untitled'}
+                  {#if storedInvite.invite.attendees?.length}· {storedInvite.invite.attendees.length} invited{/if}</p>
+              {/if}
+              {#if storedInvite.participants?.length}
+                <p><span class="text-[var(--text-muted)]">Joined:</span> {storedInvite.participants.join(', ')}</p>
+              {/if}
+            </div>
+          {/if}
+
+          <label class="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+            <input type="checkbox" bind:checked={inviteUseTitle} />
+            Use the invite's title as the meeting title (unless you set one yourself)
+          </label>
+          <InviteBox
+            applyLabel={applyingInvite ? 'Applying…' : 'Apply & regenerate minutes'}
+            busy={applyingInvite || meeting.regen_status === 'processing'}
+            onapply={applyInviteHere}
+          />
         </div>
 
       {:else if activeTab === 'attachments'}

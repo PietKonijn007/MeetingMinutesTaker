@@ -8,6 +8,7 @@
   import { MEETING_TYPE_GROUPS } from '$lib/meetingTypes.js';
   import ConfirmModal from '$lib/components/ConfirmModal.svelte';
   import AttachmentsPanel from '$lib/components/AttachmentsPanel.svelte';
+  import InviteBox from '$lib/components/InviteBox.svelte';
   import PipelineJobs from '$lib/components/PipelineJobs.svelte';
 
   // sessionStorage keys — survive tab navigation while the recording is in
@@ -60,6 +61,10 @@
   let recElapsed = $state(0);
   let recLevel = $state(0);
   let recMeetingId = $state(null);
+  // Invite / participant data pasted before the recording has a meeting ID.
+  // Applied as soon as recording starts.
+  let pendingInvites = $state([]);
+  let appliedInvites = $state([]);   // short labels shown under the box
 
   // Active pipeline jobs — pushed via WebSocket
   let activePipelines = $state([]);
@@ -298,12 +303,54 @@
     }
   }
 
+  function inviteLabel(inv) {
+    const n = inv.attendees?.length || 0;
+    return inv.kind === 'participants'
+      ? `Participant list: ${n} ${n === 1 ? 'person' : 'people'}`
+      : `Invite: ${inv.title || 'untitled'} (${n} invited)`;
+  }
+
+  async function handleInvite(inv) {
+    // The invite title pre-fills the Title field (still editable); it is sent
+    // with the other fields when recording stops.
+    if (inv.kind === 'invite' && inv.title && !meetingTitle.trim()) meetingTitle = inv.title;
+    if (recMeetingId) {
+      try {
+        await api.applyInvite(recMeetingId, inv, { useTitle: false });
+        appliedInvites = [...appliedInvites, inviteLabel(inv)];
+        addToast('Added to this meeting', 'success');
+      } catch (e) {
+        addToast(`Couldn't add it: ${e.message}`, 'error');
+      }
+    } else {
+      pendingInvites = [...pendingInvites, inv];
+      appliedInvites = [...appliedInvites, inviteLabel(inv) + ' — added when recording starts'];
+    }
+  }
+
+  async function flushInvites(meetingId) {
+    const queued = pendingInvites;
+    pendingInvites = [];
+    for (const inv of queued) {
+      try {
+        await api.applyInvite(meetingId, inv, { useTitle: false });
+      } catch (e) {
+        addToast(`Couldn't add the invite: ${e.message}`, 'error');
+      }
+    }
+    appliedInvites = appliedInvites.map((l) => l.replace(' — added when recording starts', ''));
+  }
+
   async function startRecordingActual() {
     const body = {};
     if (selectedDevice) body.audio_device = selectedDevice;
     if (selectedLanguage && selectedLanguage !== 'auto') body.language = selectedLanguage;
     if (plannedMinutes) body.planned_minutes = plannedMinutes;
-    await api.startRecording(body);
+    const started = await api.startRecording(body);
+    if (started?.meeting_id) {
+      recMeetingId = started.meeting_id;
+      if (pendingInvites.length) await flushInvites(started.meeting_id);
+    }
     recState = 'recording';
     recElapsed = 0;
     levelHistory = new Array(24).fill(0);
@@ -402,6 +449,8 @@
       levelHistory = new Array(24).fill(0);
       // Clear notes for next recording
       meetingTitle = '';
+      appliedInvites = [];
+      pendingInvites = [];
       meetingNotes = '';
       speakerNames = '';
       speakersComplete = true;
@@ -426,6 +475,8 @@
       recElapsed = 0;
       levelHistory = new Array(24).fill(0);
       meetingTitle = '';
+      appliedInvites = [];
+      pendingInvites = [];
       meetingNotes = '';
       speakerNames = '';
       speakersComplete = true;
@@ -728,6 +779,22 @@
       </div>
     </div>
 
+      <!-- Meeting invite / participants, pasted (the app can't read Outlook) -->
+      <details class="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl mt-6" open>
+        <summary class="cursor-pointer px-4 py-3 text-sm font-medium text-[var(--text-primary)]">
+          📅 Meeting invite &amp; participants
+          <span class="text-xs text-[var(--text-muted)] font-normal ml-2">
+            — paste a screenshot or text; helps with names, title and meeting type
+          </span>
+        </summary>
+        <div class="px-4 pb-4">
+          <InviteBox applyLabel="Use for this meeting" onapply={handleInvite} />
+          {#each appliedInvites as label}
+            <p class="text-xs text-[var(--success)] mt-2">✓ {label}</p>
+          {/each}
+        </div>
+      </details>
+
   <!-- Recording state -->
   {:else if recState === 'recording'}
     <div class="flex flex-col items-center">
@@ -991,6 +1058,22 @@
         recording stops and minutes generation runs, the summaries
         are typically ready and get injected into the prompt.
       -->
+      <!-- Meeting invite / participants, pasted (the app can't read Outlook) -->
+      <details class="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl mb-6" open>
+        <summary class="cursor-pointer px-4 py-3 text-sm font-medium text-[var(--text-primary)]">
+          📅 Meeting invite &amp; participants
+          <span class="text-xs text-[var(--text-muted)] font-normal ml-2">
+            — paste a screenshot or text; helps with names, title and meeting type
+          </span>
+        </summary>
+        <div class="px-4 pb-4">
+          <InviteBox applyLabel="Use for this meeting" onapply={handleInvite} />
+          {#each appliedInvites as label}
+            <p class="text-xs text-[var(--success)] mt-2">✓ {label}</p>
+          {/each}
+        </div>
+      </details>
+
       {#if recMeetingId}
         <details class="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl mb-6" open>
           <summary class="cursor-pointer px-4 py-3 text-sm font-medium text-[var(--text-primary)]">

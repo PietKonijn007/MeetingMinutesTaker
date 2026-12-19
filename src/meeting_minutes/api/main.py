@@ -114,6 +114,7 @@ from meeting_minutes.api.routes.actions import router as actions_router  # noqa:
 from meeting_minutes.api.routes.attachments import router as attachments_router  # noqa: E402
 from meeting_minutes.api.routes.config import router as config_router  # noqa: E402
 from meeting_minutes.api.routes.decisions import router as decisions_router  # noqa: E402
+from meeting_minutes.api.routes.invite import router as invite_router  # noqa: E402
 from meeting_minutes.api.routes.meetings import router as meetings_router  # noqa: E402
 from meeting_minutes.api.routes.people import router as people_router  # noqa: E402
 from meeting_minutes.api.routes.recording import router as recording_router  # noqa: E402
@@ -158,6 +159,7 @@ app.include_router(series_meeting_router)
 app.include_router(brief_router)
 app.include_router(copilot_router)
 app.include_router(attachments_router)
+app.include_router(invite_router)
 app.include_router(ws_router)
 
 # ── Static files (Svelte SPA) ────────────────────────────────────────────
