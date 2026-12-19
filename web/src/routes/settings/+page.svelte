@@ -16,7 +16,6 @@
   let recording_silence_minutes = $state(5);
   let transcription_engine = $state('whisper');
   let transcription_model = $state('medium');
-  let transcription_language = $state('auto');
   let diarization_enabled = $state(true);
   // Diarization backend selection (pluggable architecture)
   let diarization_engine = $state('pyannote');               // pyannote | pyannote-ai | pyannote-mlx
@@ -295,7 +294,6 @@
         recording_silence_minutes = r.auto_stop_silence_minutes || 5;
         transcription_engine = t.primary_engine || 'whisper';
         transcription_model = t.whisper_model || 'medium';
-        transcription_language = t.language || 'auto';
         diarization_enabled = d.enabled !== false;
         diarization_engine = d.engine || 'pyannote';
         diarization_model = d.model || 'pyannote/speaker-diarization-community-1';
@@ -494,7 +492,7 @@
         transcription: {
           primary_engine: transcription_engine,
           whisper_model: transcription_model,
-          language: transcription_language,
+          language: 'auto',
           custom_vocabulary: transcription_custom_vocabulary.trim() || null
         },
         diarization: {
@@ -831,10 +829,10 @@
                 <option value="medium">medium (recommended)</option>
                 <option value="large-v3">large-v3 (best accuracy, ~10GB RAM)</option>
               </optgroup>
-              <optgroup label="Distil-Whisper (5-6x faster, <1% quality loss)">
+              <optgroup label="Distil-Whisper (English only, 5-6x faster)">
                 <option value="distil-small.en">distil-small.en (English, very fast)</option>
                 <option value="distil-medium.en">distil-medium.en (English, fast + accurate)</option>
-                <option value="distil-large-v3">distil-large-v3 (all languages, fast + accurate)</option>
+                <option value="distil-large-v3">distil-large-v3 (English only, fast + accurate)</option>
               </optgroup>
             </select>
             {#if hardware_info?.recommendations?.whisper_model}
@@ -844,21 +842,12 @@
               </p>
             {:else}
               <p class="text-xs text-[var(--text-muted)] mt-1">
-                Distil models are 5-6x faster with &lt;1% quality loss. GPU acceleration is auto-detected.
+                Distil models are 5-6x faster but English-only. GPU acceleration is auto-detected.
               </p>
             {/if}
-          </div>
-
-          <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Language</label>
-            <input
-              type="text"
-              bind:value={transcription_language}
-              placeholder="en"
-              class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-            />
-            <p class="text-xs text-[var(--text-muted)] mt-1">ISO 639-1 code (e.g., en, es, fr). Leave blank for auto-detect.</p>
+            <p class="text-xs text-[var(--text-muted)] mt-1">
+              The spoken language is chosen per meeting on the Record page. For a meeting in any language other than English, English-only models are swapped for large-v3 automatically.
+            </p>
           </div>
 
           <div>

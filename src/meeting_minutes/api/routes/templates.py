@@ -11,19 +11,13 @@ from pydantic import BaseModel
 
 from meeting_minutes.api.deps import get_config
 from meeting_minutes.config import AppConfig
+from meeting_minutes.models import MeetingType
 
 router = APIRouter(prefix="/api/templates", tags=["templates"])
 
-BUILTIN_TYPES = {
-    "standup",
-    "one_on_one",
-    "decision_meeting",
-    "customer_meeting",
-    "brainstorm",
-    "retrospective",
-    "planning",
-    "other",
-}
+# Every meeting type the app ships with is built in (protected from
+# deletion), so the list can never fall behind the enum.
+BUILTIN_TYPES = {m.value for m in MeetingType}
 
 # Valid meeting_type slug: lowercase alphanumeric + underscore
 _SLUG_RE = re.compile(r"^[a-z][a-z0-9_]*$")

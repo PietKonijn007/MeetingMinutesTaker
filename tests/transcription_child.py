@@ -3,6 +3,7 @@
 Argument = behaviour: ok | hang | hang-diarize | crash | missing-key."""
 
 import os
+import signal
 import sys
 import time
 
@@ -25,7 +26,10 @@ class FakeEngine:
         if mode == "hang":
             time.sleep(60)
         if mode == "crash":
-            os.abort()
+            # Die abruptly like a native crash would. SIGKILL rather than
+            # os.abort(): an abort makes macOS write a crash report and show
+            # a "Python quit unexpectedly" dialog on every test run.
+            os.kill(os.getpid(), signal.SIGKILL)
         if mode == "missing-key":
             raise PermissionError("model is gated")
         return TranscriptionResult(

@@ -102,6 +102,13 @@ def test_effective_language_precedence(tmp_path: Path):
     assert effective_language(None, tmp_path, "other", "auto") is None
 
 
+def test_auto_chosen_on_record_page_beats_config(tmp_path: Path):
+    """Picking Auto-detect for a meeting must not fall back to a config language."""
+    set_meeting_language(tmp_path, "m1", "auto")
+    assert effective_language(None, tmp_path, "m1", "en") is None
+    assert effective_language("fr", tmp_path, "m1", "en") == "fr"
+
+
 # --- engine ---------------------------------------------------------------
 
 

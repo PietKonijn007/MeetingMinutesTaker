@@ -110,12 +110,19 @@ def effective_language(
     meeting_id: str,
     config_language: str | None,
 ) -> str | None:
-    """Resolve precedence: explicit argument > meeting sidecar > global config."""
-    for candidate in (explicit, get_meeting_language(data_dir, meeting_id), config_language):
-        lang = normalize_language(candidate)
-        if lang:
-            return lang
-    return None
+    """Resolve precedence: explicit argument > meeting's own choice > global config.
+
+    A meeting recorded from the Record page always has a choice saved, and
+    "auto-detect" (stored as null) is a choice too: it is not overridden by the
+    global config. The config value applies only to meetings with nothing
+    saved, such as recordings made before per-meeting language existed.
+    """
+    if normalize_language(explicit):
+        return normalize_language(explicit)
+    sidecar = read_sidecar(data_dir, meeting_id)
+    if "language" in sidecar:
+        return normalize_language(sidecar["language"])
+    return normalize_language(config_language)
 
 
 LANGUAGE_NAMES = {
