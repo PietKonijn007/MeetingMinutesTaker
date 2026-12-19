@@ -380,8 +380,15 @@ class TranscriptData(BaseModel):
     meeting_id: str
     transcript_json: TranscriptJSON
     full_text: str
+    # "[mm:ss] Speaker: text" lines; None when there are no speaker labels.
+    labelled_text: str | None = None
     segments: list[TranscriptSegment]
     speakers: list[str]  # resolved speaker names
+
+    @property
+    def prompt_text(self) -> str:
+        """Transcript as the LLM should see it, with speakers when known."""
+        return self.labelled_text or self.full_text
 
 
 class ParsedMinutes(BaseModel):

@@ -987,7 +987,7 @@ class PipelineOrchestrator:
                     calendar_title = getattr(tj.calendar, "title", "") or ""
 
                 classified_type, classified_conf, reasoning = await router.classify_with_llm(
-                    transcript_excerpt=transcript_data.full_text[:4000],
+                    transcript_excerpt=transcript_data.prompt_text[:4000],
                     num_speakers=len(tj.speakers),
                     calendar_title=calendar_title,
                     num_attendees=len(tj.speakers),
@@ -1071,10 +1071,10 @@ class PipelineOrchestrator:
         llm_client = LLMClient(gen_config.llm)
 
         # Enhance transcript with user notes
-        enhanced_transcript = transcript_data.full_text
+        enhanced_transcript = transcript_data.prompt_text
         if user_notes:
             enhanced_transcript = (
-                f"{transcript_data.full_text}\n\n"
+                f"{transcript_data.prompt_text}\n\n"
                 f"---\n"
                 f"## Organizer's Meeting Notes\n"
                 f"The following notes were taken by the meeting organizer during the meeting. "
@@ -1104,10 +1104,14 @@ class PipelineOrchestrator:
 
         _sidecar_for_lang = _read_sidecar(self._data_dir, meeting_id)
 
+        from meeting_minutes.system2.prompt_transcript import LABELLED_TRANSCRIPT_GUIDE
+
         # Build custom system prompt additions from user instructions
-        custom_system_addendum = ""
+        custom_system_addendum = (
+            LABELLED_TRANSCRIPT_GUIDE if transcript_data.labelled_text else ""
+        )
         if user_instructions:
-            custom_system_addendum = (
+            custom_system_addendum += (
                 f"\n\n## Additional Instructions from the Meeting Organizer\n"
                 f"The meeting organizer has provided these specific instructions. "
                 f"Follow them carefully in addition to your standard analysis:\n\n"
