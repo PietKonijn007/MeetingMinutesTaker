@@ -81,11 +81,20 @@ async def lifespan(app: FastAPI):
     watcher = asyncio.create_task(
         recording.watch_recording(ConfigLoader.load_default, app.state.session_factory)
     )
+    from meeting_minutes.backup import backup_loop
+
+    backups = asyncio.create_task(
+        backup_loop(
+            ConfigLoader.load_default,
+            is_busy=lambda: recording.active_recording_id() is not None,
+        )
+    )
     try:
         yield
     finally:
         set_active(None)
         watcher.cancel()
+        backups.cancel()
         # Restart or upgrade during a meeting: save it, process it next time.
         if recording.active_recording_id() is not None:
             try:

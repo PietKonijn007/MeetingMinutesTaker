@@ -25,6 +25,10 @@ class BackupCreateResponse(BaseModel):
     filename: str
     path: str
     deleted_count: int
+    # Files copied to the off-site folder; None when no folder is set or it failed.
+    offsite_copied: int | None = None
+    offsite_warning: str = ""
+    offsite_error: str = ""
 
 
 class ObsidianTestResponse(BaseModel):
@@ -47,23 +51,35 @@ def list_backups_endpoint(
 def create_backup_endpoint(
     config: Annotated[AppConfig, Depends(get_config)],
 ):
-    """Create a database backup now."""
-    from meeting_minutes.backup import backup_database, rotate_backups
+    """Back up now: a database snapshot, plus the off-site copy when one is set."""
+    from meeting_minutes.backup import BackupError, run_backup
 
     db_path = resolve_db_path(config.storage.sqlite_path)
     if not db_path.exists():
         raise HTTPException(status_code=404, detail=f"Database not found: {db_path}")
-
-    encryption_key = config.security.encryption_key if config.security.encryption_enabled else ""
-    backup_dir = Path(config.backup.backup_dir)
-    backup_file = backup_database(db_path, backup_dir, encryption_key=encryption_key)
-    deleted = rotate_backups(backup_dir)
+    try:
+        report = run_backup(config, force=True)
+    except BackupError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
 
     return BackupCreateResponse(
-        filename=backup_file.name,
-        path=str(backup_file),
-        deleted_count=deleted,
+        filename=report.snapshot.name,
+        path=str(report.snapshot),
+        deleted_count=report.rotated,
+        offsite_copied=report.offsite.copied if report.offsite else None,
+        offsite_warning=report.offsite.warning if report.offsite else "",
+        offsite_error=report.offsite_error,
     )
+
+
+@router.get("/offsite")
+def offsite_status_endpoint(
+    config: Annotated[AppConfig, Depends(get_config)],
+):
+    """Where the off-site copy lives and when it was last brought up to date."""
+    from meeting_minutes.offsite_backup import status
+
+    return status(config)
 
 
 @router.post("/obsidian-test", response_model=ObsidianTestResponse)

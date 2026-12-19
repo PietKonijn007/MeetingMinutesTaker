@@ -27,6 +27,7 @@ a daemon thread.
 
 from __future__ import annotations
 
+import atexit
 import os
 import sys
 import threading
@@ -79,6 +80,19 @@ def install() -> None:
     t = threading.Thread(target=_pump, name="mm-stderr-filter", daemon=True)
     t.start()
     _installed = True
+
+    def _drain() -> None:
+        # The pump is a daemon thread: without this, whatever was written just
+        # before the process ends (typically the error message that explains
+        # a non-zero exit) is still in the pipe and gets lost.
+        try:
+            sys.stderr.flush()
+            os.dup2(real_stderr_fd, 2)  # closes the pipe's last write end
+        except (OSError, ValueError):
+            return
+        t.join(timeout=2)
+
+    atexit.register(_drain)
 
 
 def _should_drop(line: bytes) -> bool:

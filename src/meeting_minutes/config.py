@@ -219,6 +219,13 @@ class BackupConfig(BaseModel):
     enabled: bool = True
     backup_dir: str = "backups"
     interval_hours: int = 1  # min time between auto-backups
+    # A folder that a sync client uploads (OneDrive, Google Drive, iCloud
+    # Drive, Dropbox). When set, every backup also keeps a full copy there:
+    # database snapshots, recordings, transcripts, minutes, notes, attachments,
+    # settings and templates. Empty = off. See offsite_backup.py.
+    offsite_dir: str = ""
+    # Recordings are by far the largest part; turn off to keep them local only.
+    offsite_include_audio: bool = True
 
 
 class ObsidianConfig(BaseModel):
@@ -542,6 +549,12 @@ class ConfigLoader:
 
         Falls through to ``AppConfig()`` defaults when none exist.
         """
+        path = ConfigLoader.default_path()
+        return ConfigLoader.load(path) if path is not None else AppConfig()
+
+    @staticmethod
+    def default_path() -> Path | None:
+        """The config file ``load_default`` reads, or None when there is none."""
         # Walk up from cwd rather than deriving from __file__, which
         # follows symlinks and breaks in editable installs / git worktrees.
         cwd = Path.cwd().resolve()
@@ -554,5 +567,5 @@ class ConfigLoader:
         candidates.append(Path.home() / ".meeting-minutes" / "config.yaml")
         for path in candidates:
             if path.exists():
-                return ConfigLoader.load(path)
-        return AppConfig()
+                return path
+        return None

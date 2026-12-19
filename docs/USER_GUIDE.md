@@ -2192,7 +2192,7 @@ The copilot generates suggestions based on signals:
 |---------|----------|
 | **"No meetings found"** | Make sure you've run the full pipeline (or at least `mm ingest <id>`). Check that `db/meetings.db` exists. |
 | **Search returns nothing** | The FTS index may need rebuilding. Re-ingest: `mm reprocess <meeting_id>`. |
-| **Database corruption** | Delete `db/meetings.db` and re-run `alembic upgrade head` to recreate. Then re-ingest your minutes JSON files. |
+| **Database corruption** | Stop the server, then restore a snapshot: `mm backup list` and `mm backup restore <file>`. With a cloud backup folder set, `mm backup restore-all` also puts back missing files. See "Backup and restore" in the README. |
 
 ### Web UI issues
 
