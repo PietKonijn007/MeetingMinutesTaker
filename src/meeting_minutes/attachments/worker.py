@@ -238,10 +238,11 @@ async def _run_summary(
     ``error`` so minutes generation skips injection and the UI can
     surface the failure inline with the attachment.
     """
+    from meeting_minutes.language import minutes_language, read_sidecar
+
     data_dir = Path(config.data_dir).expanduser()
-    sidecar_path = storage_mod.sidecar_path(
-        data_dir, _meeting_id_for(session_factory, attachment_id), attachment_id
-    )
+    meeting_id = _meeting_id_for(session_factory, attachment_id)
+    sidecar_path = storage_mod.sidecar_path(data_dir, meeting_id, attachment_id)
 
     try:
         result = await summarize_attachment(
@@ -252,6 +253,10 @@ async def _run_summary(
                 source=source,
                 extraction_method=extraction_method,
                 extracted_text=extracted_text,
+                language=minutes_language(
+                    config.generation.output_language,
+                    read_sidecar(data_dir, meeting_id).get("output_language"),
+                ),
             ),
         )
     except Exception as exc:  # noqa: BLE001

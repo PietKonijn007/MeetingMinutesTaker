@@ -24,6 +24,7 @@ import logging
 from dataclasses import dataclass
 from enum import Enum
 
+from meeting_minutes.language import language_name
 from meeting_minutes.system2.llm_client import LLMClient
 
 _LOG = logging.getLogger(__name__)
@@ -149,6 +150,7 @@ class SummaryRequest:
     source: str  # filename or URL
     extraction_method: str
     extracted_text: str
+    language: str | None = None  # language of the summary; None = the model decides
 
 
 @dataclass(frozen=True)
@@ -158,6 +160,17 @@ class SummaryResult:
     summary_markdown: str
     tier: SummaryTier
     truncated: bool  # True when extracted_text was capped before sending
+
+
+def _system_prompt(req: SummaryRequest) -> str:
+    if not req.language:
+        return _SYSTEM_PROMPT
+    name = language_name(req.language)
+    return (
+        f"{_SYSTEM_PROMPT}\n\nWrite the summary in {name}, even when the document is in "
+        f"another language. Translate quotes, but keep names, numbers, dates and amounts "
+        f"exactly as in the source."
+    )
 
 
 def build_summary_prompt(
@@ -206,7 +219,7 @@ def build_summary_prompt(
         f"{body}\n"
         f"--- END DOCUMENT ---\n"
     )
-    return _SYSTEM_PROMPT, user_prompt, tier, truncated
+    return _system_prompt(req), user_prompt, tier, truncated
 
 
 # ---------------------------------------------------------------------------
@@ -315,7 +328,7 @@ async def _summarize_via_map_reduce(
             f"--- BEGIN CHUNK {idx} ---\n{chunk}\n--- END CHUNK {idx} ---\n"
         )
         response = await llm.generate(
-            prompt=user_prompt, system_prompt=_SYSTEM_PROMPT,
+            prompt=user_prompt, system_prompt=_system_prompt(req),
         )
         chunk_summaries.append(response.text.strip())
         _LOG.info(
@@ -347,6 +360,7 @@ async def _summarize_via_map_reduce(
         source=req.source,
         extraction_method=req.extraction_method,
         extracted_text=reduced_input,
+        language=req.language,
     )
     system_prompt, user_prompt, _, _ = build_summary_prompt(
         reduce_req, tier_override=SummaryTier.XLONG,

@@ -1340,6 +1340,25 @@ def test_summarize_attachment_runs_promote_pass():
     assert "### Impact" in result.summary_markdown
 
 
+def test_summary_language_is_used_for_every_llm_call():
+    """Long documents take several calls; each must ask for the language."""
+    systems = []
+
+    class _Recorder(_FakeLLM):
+        async def generate(self, prompt, system_prompt=""):
+            systems.append(system_prompt)
+            return await super().generate(prompt, system_prompt)
+
+    for size in (100, 150_000):
+        req = SummaryRequest(
+            title="t", caption=None, source="x", extraction_method="pdf-text-layer",
+            extracted_text="tekst " * (size // 6 + 1), language="en",
+        )
+        asyncio.run(summarize_attachment(_Recorder(response_text="ok"), req))
+    assert len(systems) > 3
+    assert all("Write the summary in English" in s for s in systems)
+
+
 def test_build_summary_prompt_ocr_marks_skepticism():
     req = SummaryRequest(
         title="Whiteboard photo", caption=None, source="board.png",

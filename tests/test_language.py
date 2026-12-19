@@ -216,8 +216,52 @@ def test_engine_reloads_when_model_changes(tmp_path: Path, monkeypatch):
 # --- minutes language ------------------------------------------------------
 
 
-def test_minutes_language_default_is_unchanged():
-    assert minutes_language_instruction(None, None, "fr") == ""
+def test_minutes_are_english_by_default():
+    for config in (AppConfig(), AppConfig(generation={"output_language": None})):
+        configured = config.generation.output_language
+        for spoken in ("nl", "fr", "en", None):
+            text = minutes_language_instruction(configured, None, spoken)
+            assert "Write all minutes content in English" in text
+
+
+async def test_english_instruction_reaches_the_llm(tmp_path, monkeypatch):
+    """A Dutch meeting with default settings: what the model is told."""
+    from types import SimpleNamespace
+
+    from meeting_minutes.pipeline import PipelineOrchestrator
+    from meeting_minutes.system2 import llm_client, router
+    from meeting_minutes.system2.transcript_parser import parse_uploaded_transcript
+
+    uploaded = parse_uploaded_transcript(
+        content="Jan: Ik stuur de presentatie.", filename="t.txt", title="T", date="2026-01-01",
+        language="nl",
+    )
+    (tmp_path / "transcripts").mkdir()
+    (tmp_path / "transcripts" / f"{uploaded.meeting_id}.json").write_text(uploaded.model_dump_json())
+    seen = {}
+
+    async def classify(self, **kwargs):
+        return "standup", 0.9, ""
+
+    async def structured(self, prompt, system_prompt="", tool_definition=None):
+        seen["system"] = system_prompt
+        return SimpleNamespace(
+            provider="x", model="x", input_tokens=1, output_tokens=1, cost_usd=0.0, text="",
+            processing_time_seconds=1.0,
+            structured_data={
+                "title": "T", "summary": "S", "sentiment": "neutral", "participants": [],
+                "discussion_points": [], "decisions": [], "action_items": [],
+                "risks_and_concerns": [], "follow_ups": [], "parking_lot": [], "key_topics": [],
+            },
+        )
+
+    monkeypatch.setattr(router.PromptRouter, "classify_with_llm", classify)
+    monkeypatch.setattr(llm_client.LLMClient, "generate_structured", structured)
+    monkeypatch.setattr("meeting_minutes.pipeline._record_successful_model", lambda *a: None)
+    config = AppConfig(data_dir=str(tmp_path))
+    config.storage.sqlite_path = str(tmp_path / "m.db")
+    await PipelineOrchestrator(config).run_generation(uploaded.meeting_id)
+    assert "Write all minutes content in English" in seen["system"]
 
 
 def test_minutes_language_explicit_and_override():

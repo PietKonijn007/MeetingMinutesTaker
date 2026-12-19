@@ -396,6 +396,10 @@ generation:
   # Length of the `detailed_notes` narrative. `concise` targets ~150-400 words
   # (recommended for executive readers), `standard` ~400-900, `verbose` ~900-1500.
   length_mode: concise                    # concise | standard | verbose
+  # Minutes and attachment summaries are written in this language, whatever
+  # language the meeting was in. The transcript stays in the spoken language.
+  # ISO code ("en", "fr"), or "transcript" for the meeting's own language.
+  output_language: en
   # Emit a ready-to-send follow-up email draft as a structured field + markdown
   # section. Set false to suppress.
   generate_email_draft: true
