@@ -744,6 +744,10 @@ mm embed --force            # Re-embed everything (if you want a fresh index)
 mm embed <meeting_id>       # Embed a single meeting
 ```
 
+Meetings are indexed automatically when their minutes are generated or regenerated, and removed from the index when you delete them.
+
+**Upgrading from a version before December 2026:** run `mm embed --force` once. Older versions could leave outdated entries in the index, so chat might answer from old minutes.
+
 New meetings are automatically embedded during the pipeline (after ingestion).
 
 ### Using the Chat page
@@ -2175,7 +2179,7 @@ The copilot generates suggestions based on signals:
 |---------|----------|
 | **Meeting is stuck — `mm status` shows `generate` as `running` for hours** | Hung transcriptions are stopped and retried automatically. If another stage hangs, restart the server (`mm service stop`, then `mm service start`); it resumes the meeting automatically. |
 | **Search returns stale or missing results after a crash** | FTS index may have drifted. Run `mm repair --dry-run` first to see, then `mm repair` to rebuild `meetings_fts`. |
-| **Chat / semantic search stops working** | Embedding vectors may have orphaned. `mm repair` — check 3 re-embeds any missing chunks. |
+| **Chat / semantic search stops working** | Embedding vectors may have orphaned. `mm repair` — check 3 re-embeds missing chunks and removes leftovers. To rebuild everything, run `mm embed --force`. |
 | **Recording won't start — red-tier disk warning** | Free disk space is below planned recording size. Either use the inline cleanup modal to delete old audio, or pass `--force` to start anyway. For launchd-managed services, add `--force` to the service config if intentional. |
 | **`mm doctor` says pyannote license not accepted** | Visit the three model pages listed in section 5.4 and accept each. Re-run `mm doctor`. |
 | **`mm doctor` fails check 5 (LLM provider)** | Provider is unreachable. For Anthropic/OpenAI: verify API key env var is set. For Ollama: confirm `ollama serve` is running at the configured URL. |
