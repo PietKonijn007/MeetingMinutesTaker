@@ -214,7 +214,7 @@ mm actions complete <action_id>                   # Mark done
 | `mm resume <id>` | Resume pipeline from the first non-succeeded stage (supports `--from-stage`, `--all`) |
 | `mm doctor` | Run eleven first-run diagnostic checks (Python, ffmpeg, audio device, tokens, LLM reachability, DB, disk, GPU, models, sqlite-vec, WeasyPrint natives). Supports `--json`. Exits non-zero on any failure. |
 | `mm repair` | Run startup health checks and optionally rebuild derived indexes (FTS, embedding vectors, voice samples). Supports `--dry-run`, `--check=<name>`, `--yes`. |
-| `mm embed` | Generate semantic search embeddings for all meetings (run once to backfill) |
+| `mm embed` | Generate semantic search embeddings for all meetings (run once to backfill). New and regenerated meetings are indexed automatically. `--force` rebuilds the whole index |
 | `mm embed <id>` | Embed a single meeting |
 | `mm series detect` | Detect recurring-meeting series (REC-1) and upsert them |
 | `mm series list` | List all detected series with cadence + member count |

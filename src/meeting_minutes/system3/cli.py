@@ -1551,6 +1551,17 @@ def embed_cmd(
 
         console.print(f"\n[green]✓ Indexed {total_chunks} chunks across {len(to_embed)} meetings[/green]")
 
+        if force:
+            from meeting_minutes.embeddings import remove_leftovers
+
+            try:
+                removed = remove_leftovers(session)
+            except Exception as exc:
+                console.print(f"[yellow]⚠ Could not clean up old entries: {exc}[/yellow]")
+            else:
+                if removed:
+                    console.print(f"[green]✓ Removed {removed} leftover entries[/green]")
+
     session.close()
 
 

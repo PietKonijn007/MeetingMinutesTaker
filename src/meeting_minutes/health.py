@@ -166,7 +166,8 @@ def _check_fts_counts(session: Session) -> CheckResult:
 
 
 def _check_embedding_vectors(session: Session) -> CheckResult:
-    """Check 3 — every embedding_chunks.chunk_id has a row in embedding_vectors."""
+    """Check 3 — chunks and vectors match one to one, for existing meetings."""
+    from meeting_minutes.embeddings import find_leftovers
     from meeting_minutes.system3.db import EmbeddingChunkORM
 
     try:
@@ -179,13 +180,6 @@ def _check_embedding_vectors(session: Session) -> CheckResult:
             fix_hint="Run: mm init",
         )
 
-    if chunk_count == 0:
-        return CheckResult(
-            name="embedding_vectors",
-            status="ok",
-            detail="no embedding chunks yet",
-        )
-
     # sqlite-vec virtual table may not be loaded — treat absence as warn,
     # not fail, since search still works via FTS fallback.
     try:
@@ -196,12 +190,43 @@ def _check_embedding_vectors(session: Session) -> CheckResult:
                 "WHERE ev.chunk_id IS NULL"
             )).fetchall()
         ]
+        leftover_vectors, deleted_meetings = find_leftovers(session)
     except Exception as exc:
         return CheckResult(
             name="embedding_vectors",
             status="warn",
             detail=f"embedding_vectors unreadable (sqlite-vec not loaded?): {exc}",
             fix_hint="Reinstall with: pip install -e .",
+        )
+
+    if leftover_vectors or deleted_meetings:
+        # Leftovers come from a version that re-indexed without removing old
+        # vectors. Some chunks may then carry the vector of another text, which
+        # can't be told apart — so everything is indexed again.
+        all_meetings = {
+            row[0] for row in session.query(EmbeddingChunkORM.meeting_id).distinct()
+        } - set(deleted_meetings)
+        return CheckResult(
+            name="embedding_vectors",
+            status="fail",
+            detail=(
+                f"{len(leftover_vectors)} leftover vector(s) and entries of "
+                f"{len(deleted_meetings)} deleted meeting(s); chat may use outdated text"
+            ),
+            fix_hint="Run: mm repair --check=embedding_vectors",
+            repairable=True,
+            context={
+                "orphan_chunk_ids": orphan_ids,
+                "meeting_ids": sorted(all_meetings),
+                "leftovers": True,
+            },
+        )
+
+    if chunk_count == 0:
+        return CheckResult(
+            name="embedding_vectors",
+            status="ok",
+            detail="no embedding chunks yet",
         )
 
     if not orphan_ids:
@@ -444,8 +469,18 @@ def _repair_embedding_vectors(
     *,
     dry_run: bool,
     log: RepairLog,
+    leftovers: bool = False,
 ) -> None:
-    """Re-embed the given meetings — same path ``mm embed`` uses."""
+    """Remove leftovers and re-embed the given meetings, like ``mm embed``."""
+    if leftovers:
+        from meeting_minutes.embeddings import remove_leftovers
+
+        if dry_run:
+            log.add("embedding_vectors", "plan", "Would remove leftover index entries", True)
+        else:
+            removed = remove_leftovers(session)
+            log.add("embedding_vectors", "delete", f"Removed {removed} leftover entries", False)
+
     if not meeting_ids:
         log.add("embedding_vectors", "noop", "No orphan meetings found", dry_run)
         return
@@ -527,6 +562,7 @@ def _repair_dispatch(
         meeting_ids = result.context.get("meeting_ids", [])
         _repair_embedding_vectors(
             session, config, meeting_ids, dry_run=dry_run, log=log,
+            leftovers=result.context.get("leftovers", False),
         )
     elif name == "voice_samples_orphan":
         _repair_voice_samples(session, dry_run=dry_run, log=log)

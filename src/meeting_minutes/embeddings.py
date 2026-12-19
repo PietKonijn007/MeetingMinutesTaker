@@ -25,6 +25,62 @@ CHUNK_MAX_TOKENS = 400
 CHUNK_OVERLAP_TOKENS = 50
 
 
+def _delete_vectors(session, chunk_ids: list[int]) -> None:
+    from sqlalchemy import text as sql_text
+
+    if chunk_ids:
+        session.execute(
+            sql_text("DELETE FROM embedding_vectors WHERE chunk_id = :cid"),
+            [{"cid": cid} for cid in chunk_ids],
+        )
+
+
+def delete_meeting_index(session, meeting_id: str) -> None:
+    """Remove a meeting's chunks and vectors. The caller commits."""
+    from meeting_minutes.system3.db import EmbeddingChunkORM
+
+    owned = session.query(EmbeddingChunkORM).filter_by(meeting_id=meeting_id)
+    chunk_ids = [row[0] for row in owned.with_entities(EmbeddingChunkORM.chunk_id)]
+    # Vectors first: once the chunks are gone, nothing says whose they were.
+    try:
+        _delete_vectors(session, chunk_ids)
+    except Exception as exc:  # noqa: BLE001 - sqlite-vec not available
+        logger.warning("Could not delete vectors of meeting %s: %s", meeting_id, exc)
+    owned.delete(synchronize_session=False)
+
+
+def find_leftovers(session) -> tuple[list[int], list[str]]:
+    """Index entries that belong to nothing: (vector ids without a chunk,
+    meeting ids that have chunks but no longer exist)."""
+    from sqlalchemy import text as sql_text
+
+    # A plain scan plus a set: joins on a vec0 table look up row by row.
+    chunk_ids = {row[0] for row in session.execute(sql_text("SELECT chunk_id FROM embedding_chunks"))}
+    vectors = [
+        row[0]
+        for row in session.execute(sql_text("SELECT chunk_id FROM embedding_vectors"))
+        if row[0] not in chunk_ids
+    ]
+    meetings = [
+        row[0]
+        for row in session.execute(sql_text(
+            "SELECT DISTINCT meeting_id FROM embedding_chunks "
+            "WHERE meeting_id NOT IN (SELECT meeting_id FROM meetings)"
+        ))
+    ]
+    return vectors, meetings
+
+
+def remove_leftovers(session) -> int:
+    """Delete what :func:`find_leftovers` reports. Returns how many entries."""
+    vectors, meetings = find_leftovers(session)
+    _delete_vectors(session, vectors)
+    for meeting_id in meetings:
+        delete_meeting_index(session, meeting_id)
+    session.commit()
+    return len(vectors) + len(meetings)
+
+
 class EmbeddingEngine:
     """Generate and store embeddings for meeting chunks."""
 
@@ -290,30 +346,19 @@ class EmbeddingEngine:
     def index_meeting(self, meeting_id: str, session, data_dir: Path) -> int:
         """Chunk a meeting, embed, and store in the DB. Returns chunk count.
 
-        Deletes any existing embeddings for this meeting first (idempotent).
+        Replaces what was indexed for this meeting before. The old entries stay
+        until the new ones are ready, so a failure never leaves a gap.
         """
         from sqlalchemy import text as sql_text
         from meeting_minutes.system3.db import EmbeddingChunkORM
 
-        # Delete existing chunks for this meeting
-        session.query(EmbeddingChunkORM).filter_by(meeting_id=meeting_id).delete()
-        try:
-            session.execute(sql_text(
-                "DELETE FROM embedding_vectors WHERE chunk_id IN "
-                "(SELECT chunk_id FROM embedding_chunks WHERE meeting_id = :mid)"
-            ), {"mid": meeting_id})
-        except Exception:
-            pass  # Table may not exist yet
-
-        # Chunk the meeting
         chunks = self.chunk_meeting(meeting_id, data_dir)
+        vectors = self.embed_texts([c["text"] for c in chunks])
+
+        delete_meeting_index(session, meeting_id)
         if not chunks:
             session.commit()
             return 0
-
-        # Embed all chunk texts
-        texts = [c["text"] for c in chunks]
-        vectors = self.embed_texts(texts)
 
         now = datetime.now(timezone.utc)
 
@@ -340,6 +385,12 @@ class EmbeddingEngine:
             # Insert vector into sqlite-vec virtual table
             vec_bytes = struct.pack(f"{len(vector)}f", *vector)
             try:
+                # SQLite reuses chunk ids. A vector left under this id by an
+                # older version would block the insert and answer for this text.
+                session.execute(
+                    sql_text("DELETE FROM embedding_vectors WHERE chunk_id = :cid"),
+                    {"cid": chunk_orm.chunk_id},
+                )
                 session.execute(sql_text(
                     "INSERT INTO embedding_vectors (chunk_id, embedding) VALUES (:cid, vec_f32(:vec))"
                 ), {"cid": chunk_orm.chunk_id, "vec": vec_bytes})

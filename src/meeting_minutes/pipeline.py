@@ -1879,6 +1879,16 @@ class PipelineOrchestrator:
         _console(f"\n[2/2] Re-ingesting into database...", "bold cyan")
         await self.run_ingestion(meeting_id)
 
+        # Chat and semantic search must answer from the new minutes too.
+        try:
+            with self._track_stage(meeting_id, Stage.EMBED):
+                await asyncio.get_running_loop().run_in_executor(
+                    None, self._embed_meeting, meeting_id
+                )
+        except Exception as exc:
+            self._logger.warning("Could not refresh the chat index for %s: %s", meeting_id, exc)
+            _console(f"  ⚠ Chat index not refreshed: {exc} — run: mm embed {meeting_id}", "yellow")
+
         elapsed = time.time() - t0
         _console(f"\n{'='*60}", "bold")
         _console(f"  REPROCESS COMPLETE — {elapsed:.1f}s", "bold green")

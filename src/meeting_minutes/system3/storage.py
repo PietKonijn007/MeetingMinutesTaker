@@ -217,6 +217,10 @@ class StorageEngine:
 
         self._session.delete(meeting)
 
+        from meeting_minutes.embeddings import delete_meeting_index
+
+        delete_meeting_index(self._session, meeting_id)
+
         # Drop queued work. A runner that is mid-flight notices its lease is
         # gone before the next stage and stops.
         self._session.execute(
