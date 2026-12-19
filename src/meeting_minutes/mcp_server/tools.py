@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
+import sys
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Callable
 
 from mcp.server import Server
@@ -26,6 +29,18 @@ _LOG = logging.getLogger(__name__)
 # MCP clients cap or drop large tool results (Claude Code: 25,000 tokens), so
 # long answers are returned in parts that stay well below that.
 PART_CHARS = 40_000
+
+# Kinds of indexed passages, and how they are shown.
+_PASSAGE_KINDS = {
+    "summary": "summary",
+    "discussion_point": "discussion",
+    "decision": "decision",
+    "action_item": "confirmed action",
+    "risk": "risk",
+    "follow_up": "follow-up",
+    "transcript": "transcript",
+    "attachment_summary": "attachment",
+}
 
 _PART_SCHEMA = {
     "type": "integer",
@@ -81,6 +96,33 @@ def register(app: Server, db_context: Callable) -> None:
                     "properties": {
                         "query": {"type": "string", "description": "Search query (natural language or with filters)"},
                         "limit": {"type": "integer", "description": "Max results (default 10)", "default": 10},
+                    },
+                    "required": ["query"],
+                },
+            ),
+            Tool(
+                name="semantic_search",
+                description=(
+                    "Find passages by meaning rather than exact words, across summaries, discussions, "
+                    "decisions, confirmed actions, risks, follow-ups, attachments and transcripts. Best for "
+                    "questions and topics; use `search` for names, numbers and exact terms. Always returns "
+                    "the closest passages, even when none is really relevant, so judge the text itself. "
+                    "Use get_meeting or get_transcript for the full context."
+                ),
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string", "description": "A question or topic in natural language"},
+                        "person": {"type": "string", "description": "Only meetings this person attended, or passages that mention them"},
+                        "meeting_type": {"type": "string", "description": "Filter by type (standup, one_on_one, team_meeting, etc.)"},
+                        "after": {"type": "string", "description": "Only meetings on or after this date (YYYY-MM-DD)"},
+                        "before": {"type": "string", "description": "Only meetings on or before this date (YYYY-MM-DD)"},
+                        "kinds": {
+                            "type": "array",
+                            "items": {"type": "string", "enum": list(_PASSAGE_KINDS)},
+                            "description": "Only these kinds of passage (default: all)",
+                        },
+                        "limit": {"type": "integer", "minimum": 1, "maximum": 30, "default": 8, "description": "Max passages (default 8)"},
                     },
                     "required": ["query"],
                 },
@@ -202,6 +244,12 @@ def register(app: Server, db_context: Callable) -> None:
 
     @app.call_tool()
     async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
+        if name == "semantic_search":
+            # Loading the model takes seconds; keep answering the client.
+            try:
+                await _load_embedding_engine()
+            except Exception as exc:
+                return [TextContent(type="text", text=f"Error: semantic search is unavailable: {exc}")]
         with db_context() as (storage, search, session):
             handler = _HANDLERS.get(name)
             if not handler:
@@ -216,6 +264,7 @@ def register(app: Server, db_context: Callable) -> None:
         "list_meetings": _handle_list_meetings,
         "get_meeting": _handle_get_meeting,
         "search": _handle_search,
+        "semantic_search": _handle_semantic_search,
         "list_action_items": _handle_list_action_items,
         "update_action_item": _handle_update_action_item,
         "get_transcript": _handle_get_transcript,
@@ -314,6 +363,66 @@ def _handle_search(storage, search, session, args: dict) -> str:
         if r.snippet:
             snippet_clean = r.snippet.replace("<b>", "**").replace("</b>", "**")
             lines.append(f"  {snippet_clean}")
+    return "\n".join(lines)
+
+
+_engine = None
+_engine_lock = asyncio.Lock()
+
+
+async def _load_embedding_engine():
+    """Load the embedding model once, on first use."""
+    global _engine
+    async with _engine_lock:
+        if _engine is None:
+            from meeting_minutes.config import ConfigLoader
+            from meeting_minutes.embeddings import EmbeddingEngine
+
+            engine = EmbeddingEngine(ConfigLoader.load_default())
+            # stdout carries the MCP protocol; libraries must not print to it.
+            with contextlib.redirect_stdout(sys.stderr):
+                await asyncio.to_thread(engine.embed_query, "warm up")
+            _engine = engine
+    return _engine
+
+
+def _handle_semantic_search(storage, search, session, args: dict) -> str:
+    query = (args.get("query") or "").strip()
+    if not query:
+        return "Please give a question or topic to search for."
+    for name in ("after", "before"):
+        if args.get(name):
+            try:
+                date.fromisoformat(args[name])
+            except ValueError:
+                return f"Invalid '{name}' date: {args[name]}. Use YYYY-MM-DD."
+
+    results = _engine.search(
+        query,
+        session,
+        limit=min(max(args.get("limit") or 8, 1), 30),
+        person=args.get("person"),
+        include_attended=True,
+        after_date=args.get("after"),
+        before_date=args.get("before"),
+        meeting_type=args.get("meeting_type"),
+        chunk_types=args.get("kinds"),
+    )
+    if not results:
+        return (
+            f"No passages found for: {query}. If filters were used, try fewer. "
+            "Meetings must be indexed first (mm embed)."
+        )
+
+    lines = [f"{len(results)} closest passages, best first:\n"]
+    for number, r in enumerate(results, start=1):
+        meeting = storage.get_meeting(r["meeting_id"])
+        title = (meeting.title if meeting else None) or "Untitled"
+        day = (r["meeting_date"] or "no date")[:10]
+        kind = _PASSAGE_KINDS.get(r["chunk_type"], r["chunk_type"])
+        lines.append(f"{number}. **{title}** ({r['meeting_type'] or 'unknown type'}, {day}) — {kind}")
+        lines.append(f"   Meeting ID: `{r['meeting_id']}`")
+        lines.append(f"   {r['text']}\n")
     return "\n".join(lines)
 
 

@@ -744,7 +744,9 @@ mm embed --force            # Re-embed everything (if you want a fresh index)
 mm embed <meeting_id>       # Embed a single meeting
 ```
 
-Meetings are indexed automatically when their minutes are generated or regenerated, and removed from the index when you delete them.
+Meetings are indexed automatically when their minutes are generated or regenerated, and removed from the index when you delete them. Action items you confirm, edit or reject later are updated at the next chat question or semantic search.
+
+AI agents can use the same index through the `semantic_search` tool of the MCP server. Its first search takes a few seconds while the model loads, and the model then uses roughly 500 MB of memory until the agent disconnects.
 
 **Upgrading from a version before December 2026:** run `mm embed --force` once. Older versions could leave outdated entries in the index, so chat might answer from old minutes.
 
@@ -1988,6 +1990,7 @@ After adding the config, restart Claude Code. The tools will appear automaticall
 | `list_meetings` | Browse meetings with type/date/person filters | "Show my standups from last week" |
 | `get_meeting` | Full detail: minutes, attendees, actions, decisions | "What happened in meeting m-abc123?" |
 | `search` | Full-text search with inline filters | "Search for discussions about deployment" |
+| `semantic_search` | Find passages by meaning rather than exact words | "When did we talk about scaling problems?" |
 | `list_action_items` | Open/overdue items by owner or status | "What are my open action items?" |
 | `update_action_item` | Change status, owner, or due date | "Mark action ai-xyz as done" |
 | `get_transcript` | Full transcript with speakers and timestamps. Long ones come in parts, which the agent requests one by one | "Show me the transcript from yesterday's sync" |

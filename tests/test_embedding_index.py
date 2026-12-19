@@ -165,3 +165,96 @@ async def test_regeneration_survives_an_index_failure(env, monkeypatch):
 
     monkeypatch.setattr(embeddings.EmbeddingEngine, "index_meeting", fail)
     await orchestrator.reprocess("m1")
+
+
+# -- search filters and confirmed actions ---------------------------------------
+
+
+def search(env, word, **kwargs):
+    return [r["text"] for r in EmbeddingEngine(env[0]).search(word, env[1], **kwargs)]
+
+
+def test_filters_apply_before_ranking(env):
+    """A match must be found however many closer passages the filter removes."""
+    session = env[1]
+    index(env, "m1", *["budget"] * 150)
+    index(env, "m2", "cloud for Ann")
+    session.query(EmbeddingChunkORM).filter_by(meeting_id="m1").update(
+        {"meeting_date": "2025-01-01T09:00:00", "meeting_type": "standup"}
+    )
+    session.query(EmbeddingChunkORM).filter_by(meeting_id="m2").update(
+        {"meeting_date": "2026-03-01T09:00:00", "meeting_type": "planning"}
+    )
+    session.commit()
+    hit = ["cloud for Ann"]
+    assert search(env, "budget", limit=1, after_date="2026-01-01") == hit
+    assert search(env, "budget", limit=1, person="ann") == hit
+    assert search(env, "budget", limit=1, meeting_type="planning") == hit
+    assert search(env, "budget", limit=1, after_date="2026-03-01", before_date="2026-03-01") == hit
+    assert search(env, "budget", before_date="2024-01-01") == []
+    assert search(env, "budget", person="100%") == []
+    assert len(search(env, "budget", limit=5)) == 5
+
+
+def test_person_can_include_meetings_they_attended(env):
+    from meeting_minutes.system3.db import PersonORM
+
+    session = env[1]
+    index(env, "m1", "budget")
+    index(env, "m2", "cloud")
+    meeting = session.get(MeetingORM, "m2")
+    meeting.attendees.append(PersonORM(person_id="p", name="Jon Porter"))
+    session.commit()
+    assert search(env, "budget", person="jon") == []
+    assert search(env, "budget", person="jon", include_attended=True) == ["cloud"]
+
+
+def test_deleted_meetings_are_never_returned(env):
+    index(env, "m1", "apple")
+    env[1].query(MeetingORM).filter_by(meeting_id="m1").delete()
+    env[1].commit()
+    assert search(env, "apple") == []
+
+
+def test_confirmed_actions_follow_every_review(env):
+    from meeting_minutes.system3.db import ActionItemORM
+
+    session = env[1]
+    index(env, "m1", "apple")  # m2 is never indexed
+    for aid, mid in (("a", "m1"), ("b", "m1"), ("c", "m2")):
+        session.add(ActionItemORM(
+            action_item_id=aid, meeting_id=mid, description="plan budget", owner="Ann",
+            proposal_state="confirmed" if aid != "b" else "proposed",
+        ))
+    session.commit()
+    actions = {"chunk_types": ["action_item"]}
+    assert search(env, "budget", **actions) == ["[Action for Ann] plan budget"]
+    before = ids(session, "embedding_chunks")
+    assert EmbeddingEngine(env[0]).sync_confirmed_actions(session) == 0
+    assert ids(session, "embedding_chunks") == before
+
+    session.get(ActionItemORM, "b").proposal_state = "confirmed"
+    session.commit()
+    assert len(search(env, "budget", **actions)) == 2
+    session.get(ActionItemORM, "a").description = "plan design"
+    session.get(ActionItemORM, "b").proposal_state = "rejected"
+    session.commit()
+    assert search(env, "design", **actions) == ["[Action for Ann] plan design"]
+    assert ids(session, "embedding_chunks") == ids(session, "embedding_vectors")
+
+
+def test_search_still_works_when_actions_cannot_be_synced(env, monkeypatch):
+    index(env, "m1", "apple")
+
+    def fail(self, session):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(EmbeddingEngine, "sync_confirmed_actions", fail)
+    assert search(env, "apple") == ["apple"]
+
+
+def test_keyword_fallback_respects_filters(env, monkeypatch):
+    index(env, "m1", "apple")
+    index(env, "m2", "apple pie")
+    monkeypatch.setattr(EmbeddingEngine, "embed_query", lambda self, q: [0.0])  # wrong size
+    assert search(env, "apple", person="pie") == ["apple pie"]
