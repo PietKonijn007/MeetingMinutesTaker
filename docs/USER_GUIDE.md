@@ -1008,7 +1008,7 @@ The richest page. Shows everything about one meeting.
 | **Decisions** | Decisions made, with who made them. |
 
 **Actions at the bottom**:
-- **Regenerate**: Re-run LLM generation with the current transcript. Heads-up: every action item flips back to `proposed` after a regenerate (the LLM extracts a fresh set), so you'll re-review.
+- **Regenerate**: Re-run LLM generation with the current transcript. Action items you confirmed, rejected or edited are kept as they are; only newly found actions appear as `proposed`. If the LLM words an action very differently the second time, it can show up again as a new proposal.
 - **Export**: Download as Markdown or PDF.
 - **Delete**: Remove the meeting and all its data (with confirmation).
 

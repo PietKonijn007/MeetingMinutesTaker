@@ -106,6 +106,23 @@ class ActionItemORM(Base):
     meeting = relationship("MeetingORM", back_populates="action_items")
 
 
+class ActionItemOriginORM(Base):
+    """An action item as the LLM extracted it, to recognise it after edits.
+
+    A separate table rather than columns on ``action_items``, so existing
+    databases get it at startup without running a migration.
+    """
+    __tablename__ = "action_item_origins"
+
+    action_item_id = Column(String, primary_key=True)
+    meeting_id = Column(String, nullable=False)
+    description = Column(Text, nullable=True)
+    owner = Column(String, nullable=True)
+    due_date = Column(String, nullable=True)
+
+    __table_args__ = (Index("idx_action_item_origins_meeting", "meeting_id"),)
+
+
 class DecisionORM(Base):
     __tablename__ = "decisions"
 
