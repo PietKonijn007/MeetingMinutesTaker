@@ -982,6 +982,10 @@ class PipelineOrchestrator:
             from meeting_minutes.models import StructuredMinutesResponse
             from meeting_minutes.system2.parser import StructuredMinutesAdapter
 
+            if not isinstance(llm_response.structured_data, dict):
+                raise RuntimeError(
+                    f"{llm_response.provider}/{llm_response.model} returned no structured data"
+                )
             structured = StructuredMinutesResponse(**llm_response.structured_data)
             adapter = StructuredMinutesAdapter()
             parsed_minutes = adapter.adapt(structured, context)
