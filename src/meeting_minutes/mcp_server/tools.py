@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -18,6 +19,20 @@ from meeting_minutes.system3.db import (
     MeetingSeriesORM,
 )
 from meeting_minutes.system3.storage import ActionItemFilters, MeetingFilters
+
+_LOG = logging.getLogger(__name__)
+
+
+# MCP clients cap or drop large tool results (Claude Code: 25,000 tokens), so
+# long answers are returned in parts that stay well below that.
+PART_CHARS = 40_000
+
+_PART_SCHEMA = {
+    "type": "integer",
+    "minimum": 1,
+    "default": 1,
+    "description": "Which part of a long answer to return (default 1)",
+}
 
 
 def register(app: Server, db_context: Callable) -> None:
@@ -42,11 +57,15 @@ def register(app: Server, db_context: Callable) -> None:
             ),
             Tool(
                 name="get_meeting",
-                description="Get full meeting details including minutes, attendees, action items, and decisions.",
+                description=(
+                    "Get full meeting details including minutes, attendees, action items, and decisions. "
+                    "Very long answers come in parts; the answer says so."
+                ),
                 inputSchema={
                     "type": "object",
                     "properties": {
                         "meeting_id": {"type": "string", "description": "The meeting ID"},
+                        "part": _PART_SCHEMA,
                     },
                     "required": ["meeting_id"],
                 },
@@ -94,11 +113,16 @@ def register(app: Server, db_context: Callable) -> None:
             ),
             Tool(
                 name="get_transcript",
-                description="Get the raw transcript text for a meeting.",
+                description=(
+                    "Get the full transcript of a meeting, with speakers and timestamps when known. "
+                    "Long transcripts come in parts: the answer says how many there are. "
+                    "Request every part before drawing conclusions about the whole meeting."
+                ),
                 inputSchema={
                     "type": "object",
                     "properties": {
                         "meeting_id": {"type": "string", "description": "The meeting ID"},
+                        "part": _PART_SCHEMA,
                     },
                     "required": ["meeting_id"],
                 },
@@ -141,6 +165,7 @@ def register(app: Server, db_context: Callable) -> None:
                         "meeting_id": {"type": "string", "description": "Filter by meeting"},
                         "label": {"type": "string", "description": "Filter by label"},
                         "include_resolved": {"type": "boolean", "description": "Include resolved notes (default false)", "default": False},
+                        "part": _PART_SCHEMA,
                     },
                 },
             ),
@@ -248,10 +273,7 @@ def _handle_get_meeting(storage, search, session, args: dict) -> str:
     if meeting.minutes:
         parts.append(f"## Summary\n{meeting.minutes.summary or 'No summary'}\n")
         if meeting.minutes.markdown_content:
-            content = meeting.minutes.markdown_content
-            if len(content) > 3000:
-                content = content[:3000] + "\n\n... (truncated, use get_transcript for full text)"
-            parts.append(f"## Minutes\n{content}\n")
+            parts.append(f"## Minutes\n{meeting.minutes.markdown_content}\n")
 
     if meeting.action_items:
         parts.append("## Action Items")
@@ -273,7 +295,7 @@ def _handle_get_meeting(storage, search, session, args: dict) -> str:
                 parts.append(f"  Rationale: {d.rationale}")
         parts.append("")
 
-    return "\n".join(parts)
+    return _in_parts("get_meeting", args, "\n".join(parts))
 
 
 def _handle_search(storage, search, session, args: dict) -> str:
@@ -328,16 +350,64 @@ def _handle_update_action_item(storage, search, session, args: dict) -> str:
     return f"Updated action item `{action_id}`: status={item.status}, owner={item.owner}, due={item.due_date}"
 
 
+def _transcript_text(meeting: MeetingORM) -> str:
+    """Transcript with speaker names when the file has them, else plain text."""
+    from pathlib import Path
+
+    from meeting_minutes.config import ConfigLoader
+    from meeting_minutes.system2.ingest import TranscriptIngester
+
+    stored = meeting.transcript.full_text or ""
+    try:
+        data_dir = Path(ConfigLoader.load_default().data_dir).expanduser()
+        path = data_dir / "transcripts" / f"{meeting.meeting_id}.json"
+        return TranscriptIngester().ingest(path).prompt_text or stored
+    except Exception as exc:  # noqa: BLE001 - e.g. removed by retention
+        _LOG.debug("Using stored transcript text for %s: %s", meeting.meeting_id, exc)
+        return stored
+
+
+def _split_text(text: str, size: int) -> list[str]:
+    """Split into pieces of at most ``size`` characters without losing any
+    words, preferably between lines, then sentences, then words."""
+    pieces: list[str] = []
+    rest = text.strip()
+    while len(rest) > size:
+        cut = size
+        for separator in ("\n", ". ", " "):
+            found = rest.rfind(separator, size // 2, size)
+            if found != -1:
+                cut = found + len(separator)
+                break
+        pieces.append(rest[:cut].rstrip())
+        rest = rest[cut:].lstrip()
+    pieces.append(rest)
+    return pieces
+
+
+def _in_parts(tool: str, args: dict, text: str, header: str = "") -> str:
+    """Return ``text`` whole, or the requested part with a note on how to go on."""
+    pages = _split_text(text, PART_CHARS)
+    part = args.get("part") or 1
+    if not 1 <= part <= len(pages):
+        return f"Part {part} does not exist: there are {len(pages)} part(s)."
+    if len(pages) == 1:
+        return f"{header}\n\n{pages[0]}" if header else pages[0]
+    if part < len(pages):
+        note = f"More follows: call {tool} again with part={part + 1}."
+    else:
+        note = "This is the end."
+    position = f"part {part} of {len(pages)}"
+    return f"{header} [{position}]\n\n{pages[part - 1]}\n\n[End of {position}. {note}]".lstrip()
+
+
 def _handle_get_transcript(storage, search, session, args: dict) -> str:
     meeting = storage.get_meeting(args["meeting_id"])
     if not meeting:
         return f"Meeting not found: {args['meeting_id']}"
     if not meeting.transcript:
         return f"No transcript available for meeting: {args['meeting_id']}"
-    text = meeting.transcript.full_text or ""
-    if len(text) > 8000:
-        text = text[:8000] + "\n\n... (truncated at 8000 chars)"
-    return f"# Transcript: {meeting.title}\n\n{text}"
+    return _in_parts("get_transcript", args, _transcript_text(meeting), f"# Transcript: {meeting.title}")
 
 
 def _handle_list_decisions(storage, search, session, args: dict) -> str:
@@ -401,9 +471,9 @@ def _handle_list_notes(storage, search, session, args: dict) -> str:
         label = f" [{n.label}]" if n.label else ""
         resolved = " (resolved)" if n.resolved else ""
         date_str = n.created_at.strftime("%Y-%m-%d %H:%M") if n.created_at else ""
-        lines.append(f"- {n.content[:120]}{label}{resolved}")
+        lines.append(f"- {n.content}{label}{resolved}")
         lines.append(f"  ID: `{n.annotation_id}` | Meeting: `{n.meeting_id}` | {date_str}")
-    return "\n".join(lines)
+    return _in_parts("list_notes", args, "\n".join(lines))
 
 
 def _handle_list_series(storage, search, session, args: dict) -> str:

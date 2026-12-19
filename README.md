@@ -262,7 +262,7 @@ The built-in MCP server lets AI agents (Claude Code, Cursor, Windsurf, etc.) que
 | `search` | Full-text search with inline filters (`type:standup after:2026-01-01`) |
 | `list_action_items` | Open/overdue items, filterable by owner/status |
 | `update_action_item` | Change status, owner, or due date |
-| `get_transcript` | Raw transcript text |
+| `get_transcript` | Full transcript with speakers and timestamps; long ones come in parts (`part`) |
 | `list_decisions` | Decisions filtered by meeting or person |
 | `post_note` | Attach an annotation (question/blocker/followup/observation) |
 | `list_notes` | List annotations on a meeting |
