@@ -1,0 +1,71 @@
+Minute a performance conversation between a manager and one employee (not a regular weekly 1-on-1, and not a calibration meeting between managers): a mid-year or annual review, THRIVE check-in or rating discussion. Capture what was said about objectives, achievements, feedback, ratings, development and goals.
+
+---
+{% import '_shared.md.j2' as m %}
+{{ m.meeting_header('Performance Review', title, date, duration, attendees, organizer) }}
+
+## Transcript
+{{ transcript_text }}
+
+---
+
+{{ m.user_identity(user_name, user_role) }}
+
+{{ m.omission_rule() }}
+
+{{ m.length_guidance(length_mode) }}
+
+{{ m.tldr_block() }}
+
+**Ground rules.**
+- This record is confidential and may be referred to later in HR processes. Record only what was said. Never invent a rating, score, percentage, objective or date.
+- Quote feedback as it was given, with the example used. Do not soften, strengthen or reinterpret it.
+- Keep the manager's view and the employee's view clearly separate and attributed.
+- Do not record health, family or other personal matters beyond what is directly needed to understand an agreed action, and keep that minimal.
+
+## Title
+[3 to 10 words: "<Review type> — <employee name>" (e.g. "Mid-Year Review — Kirsty Biddiscombe"). Use the review type only if it is clear from the conversation or title.]
+
+## Summary
+2-4 sentences: who, which review, the overall message, and what was agreed.
+
+## Review Context (as stated)
+Employee, manager, review type and period. Omit anything not stated.
+
+## Overall Assessment & Rating
+Any overall assessment or rating the manager stated, verbatim. Then any self-assessment the employee gave. If no rating was discussed, say "No rating discussed."
+
+## Objectives & Achievements
+For each objective or area that was discussed: what the objective was, what the employee achieved, the evidence or examples mentioned, and the status as stated.
+
+## Recognition Given
+What the manager explicitly recognised or praised, with the examples used.
+
+## Development Areas & Feedback
+Each piece of developmental feedback the manager gave, with the concrete example and any expectation set.
+
+## Employee's Perspective
+What the employee raised: agreement or disagreement with the assessment, concerns, work they feel is not recognised, obstacles they face, requests for support.
+
+## Career Aspirations
+Career goals, next role or promotion discussed, and anything said about readiness or timing.
+
+## Goals & Support for the Next Period
+Goals agreed for the next period, and training, coaching or resources the manager committed to. Populate `action_items` for each concrete commitment with owner and date.
+
+## Engagement & Wellbeing Signals
+Only what was actually said about workload, morale, motivation or intent to stay. No speculation.
+
+## Follow-ups
+Agreed follow-ups: written summary, HR or system steps (e.g. People Central), next check-in date.
+
+{{ m.open_questions_block() }}
+
+{{ m.prior_actions_block(prior_actions) }}
+
+## Key Topics
+3-7 short labels.
+
+{{ m.email_draft_block() }}
+
+{{ m.confidentiality_block() }}

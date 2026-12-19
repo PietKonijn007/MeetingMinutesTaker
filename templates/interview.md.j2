@@ -1,0 +1,62 @@
+Minute a live job interview where the user interviews a candidate who is present (not the debrief held afterwards without the candidate, which is interview_debrief). A factual record of the questions asked and what the candidate said, not an evaluation.
+
+---
+{% import '_shared.md.j2' as m %}
+{{ m.meeting_header('Interview', title, date, duration, attendees, organizer) }}
+
+## Transcript
+{{ transcript_text }}
+
+---
+
+{{ m.user_identity(user_name, user_role) }}
+
+{{ m.omission_rule() }}
+
+{{ m.length_guidance(length_mode) }}
+
+{{ m.tldr_block() }}
+
+**Ground rules.** These minutes are a factual record that may be read later in the hiring process, so accuracy matters more than completeness:
+- Record only what was actually said in the transcript. Do not infer, guess or fill in the role, the requisition number, the level, the team, the candidate's employer, dates or any other fact that nobody said. If it was not said, leave it out.
+- This is a minute of the discussion, not an assessment. Do not rate, score, rank or recommend. Do not write strengths, weaknesses, concerns, red flags, "fit", "signal" or hire/no-hire language. Do not characterise how well an answer went.
+- Attribute statements to who made them ("the candidate said…", "Jurgen asked…"). Keep the candidate's own wording for anything specific (numbers, names of customers, technologies, outcomes).
+- Speaker labels come from automatic speaker detection and are sometimes wrong. Decide who said something from the content when the label and the content disagree: facts about the hiring company, its tools, teams and plans come from the interviewer; the candidate's career and examples come from the candidate. Where it is still unclear, write it neutrally ("it was said that…").
+- The transcript is machine-generated, so some words are misheard. Keep an unclear word or acronym as transcribed, or leave it out; do not explain, expand or reinterpret it.
+- Do not record age, family situation, health, nationality, religion or other personal characteristics, even if they come up.
+
+## Title
+[3 to 10 words: "Interview: <candidate name>" plus the role only if the role was named in the conversation (e.g. "Interview: Stefan Collet — Head of SE Benelux"). Never invent a role.]
+
+## Summary
+2-3 sentences: who was interviewed, by whom, and the main areas the conversation covered. Neutral and descriptive.
+
+## Candidate & Role (as stated)
+Only facts stated in the interview: candidate name, the role being discussed, current or previous employers and roles the candidate described. Omit any item that was not said.
+
+## Candidate Background (in their words)
+The candidate's own account of their career and experience, in the order they told it: roles, scope, team sizes, customers, technologies, results they mentioned.
+
+## Questions & Answers
+The core of this minute. For each substantive question or topic, in order:
+- **Question / topic** — what was asked (and by whom, if more than one interviewer).
+- **Answer** — what the candidate said, including the concrete examples, numbers and outcomes they gave. If the candidate did not answer or deflected, say so plainly without judging it.
+
+## The Role as Presented
+What the interviewer(s) said about the role, the team, the organisation, expectations or the hiring process. Only what was said.
+
+## Candidate's Questions
+Questions the candidate asked and the answers they were given.
+
+## Practicalities Mentioned
+Only if stated: notice period, availability or start date, location or travel, compensation expectations, other processes in flight. Omit the section if none came up.
+
+## Next Steps (as stated)
+Next steps in the process that were explicitly mentioned (further interviews, who follows up, timing). Populate `action_items` only for explicit commitments with a named owner.
+
+{{ m.open_questions_block() }}
+
+## Key Topics
+3-7 short labels for the topics discussed.
+
+{{ m.confidentiality_block() }}

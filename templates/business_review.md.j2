@@ -1,0 +1,64 @@
+Minute an internal business review of a region, segment or organisation for a period (not a review held with an external vendor or partner): a quarterly business review (QBR) or similar, where teams present results and leadership questions them. Focus on the numbers presented, wins and losses, initiatives, leadership challenges, asks and commitments.
+
+---
+{% import '_shared.md.j2' as m %}
+{{ m.meeting_header('Business Review', title, date, duration, attendees, organizer) }}
+
+## Transcript
+{{ transcript_text }}
+
+---
+
+{{ m.user_identity(user_name, user_role) }}
+
+{{ m.omission_rule() }}
+
+{{ m.length_guidance(length_mode) }}
+
+{{ m.tldr_block() }}
+
+**Ground rule:** record only figures and facts actually stated. Never compute, estimate or round numbers that were not said, and never invent targets or comparisons.
+
+## Title
+[3 to 10 words naming the scope and period (e.g. "Germany SMS & CS QBR — Q3 FY27").]
+
+## Summary
+2-4 sentences: scope, overall performance message, the biggest issue raised and the main commitments.
+
+## Scope & Presenters
+Region, segment or organisation reviewed, the period, who presented and who was reviewing.
+
+## Headline Numbers
+Every figure stated (bookings, attainment against plan, pipeline, growth, win rates, headcount), with what it refers to and who stated it.
+
+## Wins & Losses
+Named wins and losses with the reasons given.
+
+## Performance by Team or Segment
+Notable results for specific teams, segments or individuals, as presented.
+
+## Initiatives & Programmes
+Status of key initiatives, what is on track and what is behind.
+
+## Leadership Questions & Challenges
+Questions and challenges from the reviewers, and the answers given. Note anything left unanswered.
+
+## Asks & Escalations
+Requests for resources, approvals, budget or help, and the response to each.
+
+## Commitments for the Next Period
+What each team committed to deliver next period. Populate `action_items` with owner and date.
+
+## Solutions Engineering / Technical Organisation
+Anything said about the SE/SA or technical organisation: coverage, performance, gaps, requests.
+
+{{ m.open_questions_block() }}
+
+{{ m.prior_actions_block(prior_actions) }}
+
+## Key Topics
+3-7 short labels.
+
+{{ m.email_draft_block() }}
+
+{{ m.confidentiality_block() }}

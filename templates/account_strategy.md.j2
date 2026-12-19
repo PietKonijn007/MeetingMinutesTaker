@@ -1,0 +1,67 @@
+Minute an internal strategy session about one customer or opportunity, held without the customer present: a win room, single-account deal review, account planning, bid or tender strategy, or quote pricing strategy. Focus on the opportunity, competition, win plan, risks and the support needed.
+
+---
+{% import '_shared.md.j2' as m %}
+{{ m.meeting_header('Account / Deal Strategy', title, date, duration, attendees, organizer) }}
+
+## Transcript
+{{ transcript_text }}
+
+---
+
+{{ m.user_identity(user_name, user_role) }}
+
+{{ m.omission_rule() }}
+
+{{ m.length_guidance(length_mode) }}
+
+{{ m.tldr_block() }}
+
+**Ground rule:** record only what was said. Never invent opportunity numbers, deal values, close dates, discounts or names.
+
+## Title
+[3 to 10 words naming the account and the subject (e.g. "Serveng-Civilsan Win Room — Quote Re-submission").]
+
+## Summary
+2-4 sentences: account, opportunity, the agreed plan and the biggest risk.
+
+## Detailed Notes
+How the discussion unfolded and who argued what. Attribute to named speakers.
+
+## Account & Opportunity
+Customer, opportunity (name or number), what is being sold, value, stage and close date — only as stated.
+
+## Customer Situation & Drivers
+Why the customer is buying, why now, their business and technical drivers, budget situation.
+
+## Decision Process & Stakeholders
+Who decides, the buying process and timeline, the champion, people who may block it, and our relationship with each.
+
+## Competition
+Competitors in the deal, what they are proposing, where they are strong, and our counter-arguments.
+
+## Win Themes
+The reasons the customer should choose us, as the team framed them.
+
+## Technical Win Plan
+Demo, proof of concept, architecture or sizing, product gaps and workarounds, technical owners.
+
+## Commercial Strategy
+Pricing, discount requests, approvals needed, partner or financing structure.
+
+## Risks & Blockers
+What could lose or delay the deal, with any mitigation agreed.
+
+## Support Needed
+Asks for business-unit specialists, executive sponsorship, partner help or approvals, and who will make each ask.
+
+{{ m.open_questions_block() }}
+
+{{ m.prior_actions_block(prior_actions) }}
+
+## Key Topics
+3-7 short labels.
+
+{{ m.email_draft_block() }}
+
+{{ m.confidentiality_block() }}

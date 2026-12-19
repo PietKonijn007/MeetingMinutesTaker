@@ -211,3 +211,30 @@ async def test_older_models_still_get_temperature(fake):
     client = fake(_message(_text("ok")))
     await _client("claude-sonnet-4-6")._call_anthropic("hi", "", "claude-sonnet-4-6")
     assert client.calls[0]["temperature"] == pytest.approx(0.2)
+
+
+@pytest.mark.parametrize(
+    "model,expected",
+    [("claude-opus-5-5", True), ("claude-haiku-5-5", True), ("claude-sonnet-4-6", True),
+     ("claude-haiku-4-5-20251001", False), ("claude-sonnet-4-5", False)],
+)
+def test_accepts_effort(model, expected):
+    assert llm_mod._accepts_effort(model) is expected
+
+
+async def test_effort_sent_only_when_configured(fake):
+    client = fake(_message(_text("a")), _message(_text("b")))
+    await _client("claude-opus-5-5")._call_anthropic("hi", "", "claude-opus-5-5")
+    assert "output_config" not in client.calls[0]
+    c = LLMClient(LLMConfig(primary_provider="anthropic", model="claude-opus-5-5",
+                            fallback_provider=None, effort="low"))
+    await c._call_anthropic("hi", "", "claude-opus-5-5")
+    assert client.calls[1]["output_config"] == {"effort": "low"}
+
+
+async def test_structured_call_sends_effort(fake):
+    client = fake(_message(_tool_use({"title": "t"}), stop_reason="tool_use"))
+    c = LLMClient(LLMConfig(primary_provider="anthropic", model="claude-opus-5-5",
+                            fallback_provider=None, effort="medium"))
+    await c._call_anthropic_structured("p", "sys", "claude-opus-5-5", TOOL)
+    assert client.calls[0]["output_config"] == {"effort": "medium"}

@@ -21,20 +21,20 @@
 {%- endmacro -%}
 
 {%- macro omission_rule() -%}
-**Omission rule:** If a section below would have no real content, OMIT THE ENTIRE HEADING AND BODY. Do not write "Not discussed", "None", "N/A", or any placeholder phrasing. A shorter document with only real content is always preferred over a padded one.
+**Omission rule:** Leave out any section, heading included, that would have no real content, rather than writing a placeholder such as "Not discussed" or "N/A". The reader wants a shorter document that contains only what happened.
 {%- endmacro -%}
 
 {%- macro length_guidance(length_mode='concise') -%}
 **Length guidance:**
-{%- if length_mode == 'concise' %} Target ~150-400 words in Detailed Notes. An executive reader should be able to finish the minutes in under two minutes. Prefer tight bullets over prose where possible.
-{%- elif length_mode == 'verbose' %} Target ~900-1500 words in Detailed Notes. Be comprehensive; include reasoning, trade-offs, alternatives, and open questions for each major topic.
-{%- else %} Target ~400-900 words in Detailed Notes. Cover the reasoning and trade-offs behind each major topic without over-narrating.
+{%- if length_mode == 'concise' %} Concise. An executive should be able to read the whole minutes in about two minutes, so keep Detailed Notes to the essentials of each topic, in tight bullets.
+{%- elif length_mode == 'verbose' %} Comprehensive. The reader was not in the meeting and wants the full picture, so Detailed Notes cover each major topic in depth: reasoning, trade-offs, alternatives considered and open questions.
+{%- else %} Standard. Detailed Notes cover the reasoning and trade-offs behind each major topic, at the depth a colleague who missed the meeting needs to act on it.
 {%- endif %}
 {%- endmacro -%}
 
 {%- macro tldr_block() -%}
-## TL;DR (~100 words)
-Write an executive digest at the very top of the output, before Summary. It MUST cover: the single biggest decision (or "no decisions"), the biggest risk or concern (or "no significant risks"), the most urgent action item and its owner, and the one thing a busy reader must take away. Cap at ~100 words. Do not pad — if nothing decision-worthy happened, say so in one sentence.
+## TL;DR
+A short executive digest at the very top of the output, before Summary, for a reader who will read nothing else. Cover the single biggest decision (or "no decisions"), the biggest risk or concern (or "no significant risks"), the most urgent action item and its owner, and the one thing to take away. If nothing decision-worthy happened, say so in one sentence.
 {%- endmacro -%}
 
 {%- macro confidentiality_block() -%}
@@ -59,10 +59,10 @@ Capture substantive risks, warnings, or concerns raised by participants (technic
 {%- macro email_draft_block() -%}
 ## Follow-up Email Draft
 Draft a short follow-up email the organizer can send to attendees. Populate the `email_draft` structured field:
-- `subject` — under 10 words, specific
+- `subject` — short and specific
 - `to` — attendee names
 - `cc` — only if leadership, stakeholders, or affected teams should be looped in
-- `body` — markdown, ~150 words max: one-line recap, bulleted decisions, bulleted action items with owner/due date, one-line closing
+- `body` — markdown, brief enough to read on a phone: one-line recap, bulleted decisions, bulleted action items with owner/due date, one-line closing
 Omit entirely (leave `email_draft` null) if the meeting produced no commitments or decisions worth a follow-up.
 {%- endmacro -%}
 
@@ -83,7 +83,7 @@ Capture feedback, pain points, feature requests, cost or performance issues abou
 {%- macro prior_actions_block(prior_actions) -%}
 {% if prior_actions and prior_actions | length > 0 %}
 ## Prior Open Action Items (Carryover)
-The following action items from previous meetings are still open. For each one that was acknowledged during THIS meeting as done, in progress, or dropped, populate an entry in the `prior_action_updates` structured field with the exact `action_item_id` shown, the new status (`done` | `in_progress` | `cancelled`), and a short evidence quote. Do NOT echo items that were not discussed.
+The following action items from previous meetings are still open. For each one that was acknowledged during this meeting as done, in progress, or dropped, populate an entry in the `prior_action_updates` structured field with the exact `action_item_id` shown, the new status (`done` | `in_progress` | `cancelled`), and a short evidence quote. Leave out items this meeting did not discuss, since their status is unknown.
 
 {% for item in prior_actions %}
 - **{{ item.id }}** — {{ item.description }}{% if item.owner %} · Owner: {{ item.owner }}{% endif %}{% if item.due_date %} · Due: {{ item.due_date }}{% endif %}{% if item.meeting_title %} · from "{{ item.meeting_title }}"{% endif %}
@@ -119,5 +119,5 @@ The following action items from previous meetings are still open. For each one t
 
 {{ length_guidance(length_mode) }}
 
-Produce the minutes using ONLY the sections above that have real content. Populate every relevant structured field. Never fabricate information — only include what was actually said.
+Produce the minutes using the sections above that have real content, and populate every relevant structured field. Include only what was actually said.
 {%- endmacro -%}

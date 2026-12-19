@@ -23,12 +23,17 @@ export const MEETING_TYPES = [
   // Leadership & reviews
   { value: 'leadership_meeting',       label: 'Leadership / staff meeting', group: 'Leadership & reviews',       color: '#8B5CF6', bg: 'rgba(139,92,246,0.12)' },
   { value: 'board_meeting',            label: 'Board meeting',             group: 'Leadership & reviews',        color: '#334155', bg: 'rgba(51,65,85,0.12)' },
+  { value: 'business_review',          label: 'Business review (QBR)',     group: 'Leadership & reviews',        color: '#7C3AED', bg: 'rgba(124,58,237,0.12)' },
+  { value: 'performance_review',       label: 'Performance review',        group: 'Leadership & reviews',        color: '#0891B2', bg: 'rgba(8,145,178,0.12)' },
   { value: 'architecture_review',      label: 'Architecture / design review', group: 'Leadership & reviews',     color: '#3B82F6', bg: 'rgba(59,130,246,0.12)' },
   { value: 'incident_review',          label: 'Incident review / post-mortem', group: 'Leadership & reviews',    color: '#EF4444', bg: 'rgba(239,68,68,0.12)' },
 
   // Customers, vendors & interviews
   { value: 'customer_meeting',         label: 'Customer meeting',          group: 'Customers, vendors & interviews', color: '#A855F7', bg: 'rgba(168,85,247,0.12)' },
-  { value: 'vendor_meeting',           label: 'Vendor / partner meeting',  group: 'Customers, vendors & interviews', color: '#D946EF', bg: 'rgba(217,70,239,0.12)' },
+  { value: 'account_strategy',         label: 'Account / deal strategy',   group: 'Customers, vendors & interviews', color: '#C026D3', bg: 'rgba(192,38,211,0.12)' },
+  { value: 'partner_meeting',          label: 'Partner meeting',           group: 'Customers, vendors & interviews', color: '#DB2777', bg: 'rgba(219,39,119,0.12)' },
+  { value: 'vendor_meeting',           label: 'Vendor meeting',            group: 'Customers, vendors & interviews', color: '#D946EF', bg: 'rgba(217,70,239,0.12)' },
+  { value: 'interview',                label: 'Interview',                 group: 'Customers, vendors & interviews', color: '#65A30D', bg: 'rgba(101,163,13,0.12)' },
   { value: 'interview_debrief',        label: 'Interview debrief',         group: 'Customers, vendors & interviews', color: '#84CC16', bg: 'rgba(132,204,22,0.12)' },
 
   // Other

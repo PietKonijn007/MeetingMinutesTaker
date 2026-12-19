@@ -94,6 +94,16 @@ def _accepts_temperature(model: str) -> bool:
     return re.match(r"^claude-[a-z]+-5(?:-|$)", model) is None
 
 
+def _accepts_effort(model: str) -> bool:
+    """Whether the Anthropic model accepts ``output_config.effort``."""
+    if model.startswith(_NO_FORCED_TOOL_CHOICE_PREFIXES):
+        return True
+    if re.match(r"^claude-[a-z]+-5(?:-|$)", model):
+        return True
+    return model.startswith(("claude-opus-4-5", "claude-opus-4-6", "claude-opus-4-7",
+                             "claude-opus-4-8", "claude-sonnet-4-6"))
+
+
 def _is_forced_tool_choice_error(exc: Exception) -> bool:
     msg = str(exc)
     return "tool_choice" in msg and "not supported" in msg
@@ -472,6 +482,8 @@ class LLMClient:
         )
         if _accepts_temperature(model):
             kwargs["temperature"] = self._config.temperature
+        if self._config.effort and _accepts_effort(model):
+            kwargs["output_config"] = {"effort": self._config.effort}
 
         # Use streaming to avoid the SDK's 10-minute non-streaming timeout cap
         # that trips whenever max_tokens would make the request potentially
@@ -622,6 +634,8 @@ class LLMClient:
                 kwargs["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
             if _accepts_temperature(model):
                 kwargs["temperature"] = self._config.temperature
+            if self._config.effort and _accepts_effort(model):
+                kwargs["output_config"] = {"effort": self._config.effort}
             return kwargs
 
         async def _stream(kwargs: dict):

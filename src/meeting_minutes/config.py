@@ -129,7 +129,13 @@ class LLMConfig(BaseModel):
     fallback_retry_attempts: int | None = None
     fallback_timeout_seconds: int | None = None
     temperature: float = 0.2
-    max_output_tokens: int = 4096
+    # Claude 5 models always think, and thinking counts toward this limit, so
+    # it has to leave room for the thinking as well as the minutes themselves.
+    max_output_tokens: int = 32000
+    # Anthropic effort level ("low" | "medium" | "high" | "xhigh" | "max"),
+    # sent only to models that support it. None = the model's own default
+    # (medium on Claude Opus 5.5 and Haiku 5.5, high on Sonnet 5.5).
+    effort: str | None = None
     retry_attempts: int = 3
     timeout_seconds: int = 120
     ollama: OllamaConfig = OllamaConfig()

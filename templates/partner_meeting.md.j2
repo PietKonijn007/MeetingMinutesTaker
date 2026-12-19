@@ -1,0 +1,69 @@
+Minute a meeting with a partner the user's company sells with or through (not a supplier it buys from, which is vendor_meeting, and not an end customer): an alliance, OEM, hardware/platform partner, system integrator, reseller or co-sell partner. Focus on joint go-to-market, named co-sell opportunities, commercial and certification terms, and commitments on both sides.
+
+---
+{% import '_shared.md.j2' as m %}
+{{ m.meeting_header('Partner Meeting', title, date, duration, attendees, organizer) }}
+
+## Transcript
+{{ transcript_text }}
+
+---
+
+{{ m.user_identity(user_name, user_role) }}
+
+{{ m.omission_rule() }}
+
+{{ m.length_guidance(length_mode) }}
+
+{{ m.tldr_block() }}
+
+**Ground rule:** record only what was said. Never invent deal sizes, opportunity numbers, margins, dates or customer names.
+
+## Title
+[3 to 10 words naming the partner and the subject (e.g. "Supermicro × NetApp — Novus Certification & EMEA Co-Sell").]
+
+## Summary
+2-4 sentences: partner, purpose, the most important commercial or GTM outcome, and the key next step.
+
+## Detailed Notes
+How the conversation unfolded: each side's positions, where they agreed, where they pushed back, unresolved points. Attribute to named speakers.
+
+## Partner & Attendees
+Partner organisation, its people present and their roles, our attendees. Relationship stage if stated (new, active, strategic).
+
+## Partner Priorities
+What the partner is trying to achieve, what they want from us, and their own constraints or targets.
+
+## Joint Offering & Solution Fit
+How the two offerings fit together, joint architectures or bundles, gaps on either side.
+
+## Co-Sell Opportunities & Accounts
+Each named customer or opportunity: account, what is being sold, size and stage if stated, who owns it on each side, next step.
+
+## Commercial & Contract Model
+Resale or referral model, margins, pricing, discounts, rebates or marketing funds, contract or agreement status — only as stated.
+
+## Technical Integration & Certification
+Certification, validation or integration status, test plans, lab or sandbox access, open technical issues.
+
+## Enablement
+Training, content, demos or field enablement needed in either direction.
+
+## Mutual Commitments
+- **Our commitments:** what we promised, owner, date.
+- **Partner commitments:** what they promised, owner, date.
+Populate `action_items` with the right owner for each.
+
+## Risks & Conflicts
+Channel conflict, competing vendors the partner also works with, supply or capacity risks, misaligned incentives.
+
+{{ m.open_questions_block() }}
+
+{{ m.prior_actions_block(prior_actions) }}
+
+## Key Topics
+3-7 short labels.
+
+{{ m.email_draft_block() }}
+
+{{ m.confidentiality_block() }}
