@@ -354,7 +354,9 @@ pipeline:
   retry_delays_minutes: [1, 5, 15]   # wait before each automatic retry; [] = off
   supervisor_interval_seconds: 120   # check interval while work is unfinished
   supervisor_idle_interval_seconds: 900  # check interval when idle
-  stall_minutes: 10            # report a transcription with no progress
+  stall_minutes: 10            # stop and retry a transcription with no progress
+  isolate_transcription: true  # transcribe in a separate process
+  prevent_sleep: true          # macOS: no idle sleep while processing
   adopt_unfinished_days: 7     # pick up older unfinished recordings; 0 = off
                                           # See "Pipeline Modes" section below
 
@@ -1648,7 +1650,11 @@ The server resumes unfinished meetings by itself: at startup, after the computer
 
 `mm status` also shows the job itself: waiting, running (with transcription progress), or when the next attempt is. If a meeting is already being processed, `mm resume` refuses to start it a second time.
 
-If a transcription hangs, you are notified after 10 minutes without progress. Restart the server to resume it.
+Transcription runs in its own process. If it makes no progress for 10 minutes, it is stopped and retried automatically. Loading the model and identifying speakers can't report progress, so they get at least an hour (three times the recording length for long meetings). If identifying speakers hangs, the meeting continues without speaker names; run `mm rediarize <meeting_id>` to add them later.
+
+On macOS, the computer does not go to sleep from inactivity while a meeting is processed. Closing the lid still pauses the work; it continues when you open the lid again. Set `pipeline.prevent_sleep: false` to turn this off.
+
+The Record page in the web UI lists meetings that are waiting, processing, waiting to retry, or failed in the last 7 days. Use **Retry** to try again right away.
 
 ### API surface
 
@@ -2167,7 +2173,7 @@ The copilot generates suggestions based on signals:
 
 | Problem | Solution |
 |---------|----------|
-| **Meeting is stuck — `mm status` shows `generate` as `running` for hours** | The job has probably hung. Restart the server (`mm service stop`, then `mm service start`); it resumes the meeting automatically. |
+| **Meeting is stuck — `mm status` shows `generate` as `running` for hours** | Hung transcriptions are stopped and retried automatically. If another stage hangs, restart the server (`mm service stop`, then `mm service start`); it resumes the meeting automatically. |
 | **Search returns stale or missing results after a crash** | FTS index may have drifted. Run `mm repair --dry-run` first to see, then `mm repair` to rebuild `meetings_fts`. |
 | **Chat / semantic search stops working** | Embedding vectors may have orphaned. `mm repair` — check 3 re-embeds any missing chunks. |
 | **Recording won't start — red-tier disk warning** | Free disk space is below planned recording size. Either use the inline cleanup modal to delete old audio, or pass `--force` to start anyway. For launchd-managed services, add `--force` to the service config if intentional. |

@@ -281,7 +281,9 @@ Every meeting flows through a seven-stage pipeline: `capture` â†’ `transcribe` â
 - Run `mm resume <meeting_id>` to re-run from the first non-succeeded stage; pass `--from-stage=<stage>` to override the starting point or `--all` to resume every meeting with a failed stage.
 - **Automatic recovery:** while the server runs, queued meetings are saved in the `pipeline_jobs` table and processed one at a time. If the server crashes, restarts, or the laptop sleeps, unfinished meetings continue from the last completed stage without any action from you. An interrupted transcription starts that stage again.
 - **Retries:** temporary failures (e.g. no network) are retried after 1, 5 and 15 minutes. Problems only you can fix, such as a missing API key, are reported straight away. Retries wait while you are recording.
-- **Stuck jobs:** a transcription that makes no progress for 10 minutes triggers a notification; restart the server to resume it.
+- **Stuck jobs:** transcription runs in its own process. If it makes no progress for 10 minutes, it is stopped and retried. If only speaker identification hangs, the meeting continues without speaker names; add them later with `mm rediarize`.
+- **Sleep:** on macOS the computer does not idle-sleep while a meeting is processed. Closing the lid still pauses the work, which continues when you open it.
+- **In the web UI:** the Record page lists meetings that are waiting, processing, retrying or failed, with a Retry button.
 - **After upgrading:** recordings from the last 7 days that never got minutes are picked up automatically (`pipeline.adopt_unfinished_days`).
 - Retention cleanup preserves audio for meetings whose pipeline has not reached a terminal state, so `mm resume` remains possible until the meeting's final stages succeed or are skipped.
 
@@ -517,7 +519,9 @@ pipeline:
   retry_delays_minutes: [1, 5, 15]   # wait before each automatic retry; [] = off
   supervisor_interval_seconds: 120   # check interval while work is unfinished
   supervisor_idle_interval_seconds: 900  # check interval when idle
-  stall_minutes: 10            # report a transcription with no progress
+  stall_minutes: 10            # stop and retry a transcription with no progress
+  isolate_transcription: true  # transcribe in a separate process
+  prevent_sleep: true          # macOS: no idle sleep while processing
   adopt_unfinished_days: 7     # pick up older unfinished recordings; 0 = off
 
 recording:

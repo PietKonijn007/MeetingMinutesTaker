@@ -20,6 +20,9 @@ from meeting_minutes.pipeline_state import (
     mark_succeeded,
     next_stage as _state_next_stage,
 )
+from meeting_minutes.transcription_process import TranscriptionStalledError
+
+_IDENTIFYING_SPEAKERS = "identifying speakers"
 
 
 def resolve_user_name(config: AppConfig) -> str:
@@ -97,6 +100,15 @@ def _clock(seconds: float) -> str:
     return f"{minutes}:{secs:02d}"
 
 
+def _audio_seconds(path: Path) -> float:
+    try:
+        import soundfile as sf
+
+        return float(sf.info(str(path)).duration)
+    except Exception:  # noqa: BLE001 - only used to size a timeout
+        return 0.0
+
+
 class PipelineOrchestrator:
     """Coordinate recording → transcription → generation → ingestion."""
 
@@ -108,6 +120,8 @@ class PipelineOrchestrator:
         self._transcripts_dir = self._data_dir / "transcripts"
         self._minutes_dir = self._data_dir / "minutes"
         self._failed_stage = "pipeline"
+        # Set in the transcription child process to send progress to the parent.
+        self.progress_sink = None
         self._lease = None  # JobLease while this orchestrator runs a pipeline
 
     # -----------------------------------------------------------------------
@@ -134,6 +148,7 @@ class PipelineOrchestrator:
     def _job_lease(self, meeting_id: str):
         """Hold the exclusive right to process ``meeting_id`` and record the
         outcome: done, retry later, or failed for good (which notifies)."""
+        from meeting_minutes.keep_awake import keep_awake
         from meeting_minutes.pipeline_jobs import JobLease, JobStatus
         from meeting_minutes.system3.db import get_session_factory
 
@@ -147,7 +162,8 @@ class PipelineOrchestrator:
         lease.acquire()
         self._lease = lease
         try:
-            yield
+            with keep_awake(self._config.pipeline.prevent_sleep):
+                yield
         except Exception as exc:
             status = lease.finish(exc)
             if status == JobStatus.RETRY_WAIT:
@@ -165,13 +181,14 @@ class PipelineOrchestrator:
             lease.stop()
             self._lease = None
 
-    def _report_progress(self, note: str, stall_after_seconds: int | None = None) -> None:
-        if self._lease is None:
-            return
-        if stall_after_seconds is None:
-            self._lease.report_progress(note)
-        else:
-            self._lease.report_progress(note, stall_after_seconds)
+    def _report_progress(self, note: str, stall_after_seconds: float | None = None) -> None:
+        from meeting_minutes.pipeline_jobs import DEFAULT_STALL_SECONDS
+
+        limit = stall_after_seconds or DEFAULT_STALL_SECONDS
+        if self.progress_sink is not None:
+            self.progress_sink(note, limit)
+        elif self._lease is not None:
+            self._lease.report_progress(note, int(limit))
 
     # -----------------------------------------------------------------------
     # SPK-1: speaker identity
@@ -375,7 +392,7 @@ class PipelineOrchestrator:
         for attempt in range(max_retries + 1):
             try:
                 return await func(*args)
-            except (PermissionError, ImportError) as exc:
+            except (PermissionError, ImportError, TranscriptionStalledError) as exc:
                 self._logger.error("Step '%s' failed (non-retryable): %s", step_name, exc)
                 raise
             except RuntimeError as exc:
@@ -505,7 +522,41 @@ class PipelineOrchestrator:
         this meeting (notes sidecar, set when recording started) > the global
         ``transcription.language`` config. ``model`` overrides the configured
         Whisper model for this run only.
+
+        Normally runs in a child process (``pipeline.isolate_transcription``).
         """
+        transcript_path = self._transcripts_dir / f"{meeting_id}.json"
+        if transcript_path.exists() or not self._config.pipeline.isolate_transcription:
+            return await self.transcribe_here(meeting_id, language, model)
+
+        from meeting_minutes import transcription_process
+
+        def on_progress(note: str, limit: float) -> None:
+            # The child is stopped at ``limit``; leave room for that before the
+            # supervisor calls the job stuck.
+            self._report_progress(note, limit + 300)
+
+        try:
+            return await transcription_process.run(
+                self._config, meeting_id, language, model, on_progress
+            )
+        except TranscriptionStalledError as exc:
+            if exc.note != _IDENTIFYING_SPEAKERS:
+                raise
+            # As when diarization fails: minutes without speaker names beat no
+            # minutes. ``mm rediarize`` can add them later.
+            self._logger.warning("%s — transcribing again without speakers", exc)
+            _console("  ⚠ Speaker identification hung — continuing without", "yellow")
+            config = self._config.model_copy(deep=True)
+            config.diarization.enabled = False
+            return await transcription_process.run(
+                config, meeting_id, language, model, on_progress
+            )
+
+    async def transcribe_here(
+        self, meeting_id: str, language: str | None = None, model: str | None = None
+    ) -> Path:
+        """Transcribe and diarize in this process. See ``run_transcription``."""
         from meeting_minutes.language import (
             LOW_CONFIDENCE_THRESHOLD,
             effective_language,
@@ -564,6 +615,10 @@ class PipelineOrchestrator:
         _console(f"  Transcribing...", "yellow")
 
         stall_seconds = self._config.pipeline.stall_minutes * 60
+        # Loading a model and diarization can't report progress. Allow plenty
+        # of time, more for long recordings, so slow hardware isn't cut off.
+        unmeasured_limit = max(3600.0, 3 * _audio_seconds(audio_path))
+        self._report_progress("loading speech model", unmeasured_limit)
 
         def _on_progress(done: float, total: float | None) -> None:
             of = f" of {_clock(total)}" if total else ""
@@ -609,7 +664,7 @@ class PipelineOrchestrator:
         diarize_engine: DiarizationEngine | None = None
         if self._config.diarization.enabled:
             _console(f"  Speaker diarization...", "yellow")
-            self._report_progress("identifying speakers")
+            self._report_progress(_IDENTIFYING_SPEAKERS, unmeasured_limit)
             self._logger.info("Speaker diarization starting (engine=%s)", self._config.diarization.engine)
             if not os.environ.get("HF_TOKEN"):
                 self._logger.warning("HF_TOKEN environment variable not set — diarization will likely fail. Get a token at huggingface.co/settings/tokens and accept the license at huggingface.co/pyannote/speaker-diarization-3.1")

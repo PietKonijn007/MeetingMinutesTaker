@@ -11,7 +11,7 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Awaitable, Callable
 
@@ -62,6 +62,7 @@ class PipelineSupervisor:
         self._job: asyncio.Task | None = None
         self._stall_reported: set[str] = set()
         self._grace_until = 0.0
+        self._last_wake: datetime | None = None
         self._next_scan = 0.0
 
     # -- lifecycle ---------------------------------------------------------
@@ -93,6 +94,7 @@ class PipelineSupervisor:
             if slept > WAKE_JUMP_SECONDS:
                 logger.info("Woke after ~%.0fs asleep — checking unfinished meetings", slept)
                 self._grace_until = mono + WAKE_GRACE_SECONDS
+                self._last_wake = jobs._now()
                 self._next_scan = 0.0
 
             if self._wake.is_set() or mono >= self._next_scan:
@@ -193,14 +195,17 @@ class PipelineSupervisor:
     def _report_stalls(self, config: AppConfig, session: Session) -> None:
         """Tell the user once per run about a job that stopped progressing.
 
-        A hung native call can't be stopped safely from inside this process,
-        so the fix is a restart, after which the job resumes by itself.
+        A hung transcription is stopped by its parent process and retried. This
+        covers the rest: work inside this process that can't be interrupted, so
+        the fix is a restart, after which the job resumes by itself.
         """
         if time.monotonic() < self._grace_until:
             return
         now = jobs._now()
         for job in session.query(PipelineJobORM).filter_by(status=JobStatus.RUNNING.value):
             since = jobs.as_utc(job.progress_at)
+            if since is not None and self._last_wake is not None:
+                since = max(since, self._last_wake)  # time asleep doesn't count
             limit = timedelta(seconds=job.stall_after_seconds or jobs.DEFAULT_STALL_SECONDS)
             if since is None or now - since <= limit or job.owner in self._stall_reported:
                 continue
