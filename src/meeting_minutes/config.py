@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, Field, ValidationError, model_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 
 class RecordingConfig(BaseModel):
@@ -167,11 +167,18 @@ class GenerationConfig(BaseModel):
     # Maximum number of previous meetings whose open action items get injected
     # into the prompt for acknowledgement-based closure. Keeps prompts small.
     prior_actions_lookback_meetings: int = 5
-    # Language of the generated minutes. None keeps the previous behaviour (the
-    # LLM chooses, usually English). An ISO code ("en", "fr") forces that
-    # language; "transcript" writes the minutes in the meeting's own language.
-    # A meeting can override it via "output_language" in its notes sidecar.
-    output_language: str | None = None
+    # Language of the minutes and attachment summaries, whatever language the
+    # meeting was in. One language keeps all minutes comparable, and English is
+    # what the local search model understands. An ISO code ("en", "fr") or
+    # "transcript" for the meeting's own language. A meeting can override it
+    # via "output_language" in its notes sidecar.
+    output_language: str = "en"
+
+    @field_validator("output_language", mode="before")
+    @classmethod
+    def _default_language(cls, value):
+        # Configs saved by older versions contain null, which meant "not set".
+        return value or "en"
 
 
 class StorageConfig(BaseModel):

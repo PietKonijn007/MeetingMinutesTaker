@@ -134,34 +134,44 @@ LANGUAGE_NAMES = {
 }
 
 
+def minutes_language(
+    configured: str | None,
+    sidecar_value: str | None = None,
+    transcript_language: str | None = None,
+) -> str | None:
+    """Code of the language to write minutes in, or None to leave it open.
+
+    Precedence: the meeting's own ``output_language`` > the config value.
+    ``"transcript"`` means "same language as the meeting".
+    """
+    choice = (sidecar_value or configured or "").strip().lower()
+    if choice == "transcript":
+        choice = transcript_language or ""
+    return normalize_language(choice)
+
+
+def language_name(code: str) -> str:
+    return LANGUAGE_NAMES.get(code, code)
+
+
 def minutes_language_instruction(
     configured: str | None,
     sidecar_value: str | None,
     transcript_language: str | None,
 ) -> str:
-    """Prompt addendum telling the LLM which language to write minutes in.
-
-    Precedence: the meeting's own ``output_language`` > the config value.
-    ``"transcript"`` means "same language as the meeting". Returns "" when
-    nothing is configured, which leaves generation exactly as it was.
-    """
-    choice = (sidecar_value or configured or "").strip().lower()
-    if not choice:
+    """Prompt addendum telling the LLM which language to write minutes in."""
+    code = minutes_language(configured, sidecar_value, transcript_language)
+    if code is None:
         return ""
-    if choice == "transcript":
-        choice = normalize_language(transcript_language) or ""
-        if not choice:
-            return ""
-    code = normalize_language(choice)
-    if not code:
-        return ""
-    name = LANGUAGE_NAMES.get(code, code)
+    name = language_name(code)
     return (
         f"\n\n## Output Language\n"
-        f"Write all minutes content (summary, discussion, decisions, action "
-        f"items, email draft) in {name}. Keep JSON keys, field names and "
+        f"Write all minutes content in {name}, whatever language the meeting "
+        f"was held in: the title, TL;DR, summary, notes, decisions, action "
+        f"items, risks, topics, organizer notes and email draft. Translate "
+        f"quotes as well. Keep JSON keys, field names and "
         f"enumerated values exactly as specified in the schema, and keep "
         f"product names, acronyms and proper nouns in their original form. "
-        f"The transcript may be in a different language; translate faithfully "
-        f"and do not invent content."
+        f"The transcript may be in a different language or switch between "
+        f"languages; translate faithfully and do not invent content."
     )

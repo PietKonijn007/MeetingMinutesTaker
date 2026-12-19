@@ -561,6 +561,7 @@ generation:
       timeout_seconds: 300              # Local models can be slower
   vendors: [AWS, NetApp]              # Per-vendor feedback sub-sections in templates
   length_mode: concise                # concise | standard | verbose — detailed-notes length
+  output_language: en                 # minutes language, whatever was spoken; "transcript" = same as the meeting
   generate_email_draft: true          # Emit a follow-up email draft artifact
   confidentiality_default: auto       # auto | public | internal | confidential | restricted
   close_acknowledged_actions: true    # Auto-close prior open actions acknowledged in a meeting
