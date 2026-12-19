@@ -8,6 +8,10 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+# Age alone must never remove the last backups: after a few weeks without a
+# new meeting, every backup is older than the limit.
+KEEP_NEWEST_BACKUPS = 3
+
 
 def _meetings_with_non_terminal_pipeline(config) -> set[str]:
     """Return meeting IDs whose pipeline has NOT reached a terminal state.
@@ -72,7 +76,8 @@ def enforce_retention(config) -> dict:
     if retention.backup_days > 0:
         backup_dir = Path(config.backup.backup_dir)
         deleted["backups"] = _cleanup_old_files(
-            backup_dir, retention.backup_days, now, ["*.db"]
+            backup_dir, retention.backup_days, now, ["*.db"],
+            keep_newest=KEEP_NEWEST_BACKUPS,
         )
 
     total = sum(deleted.values())
@@ -129,20 +134,30 @@ def _cleanup_old_files(
     now: datetime,
     patterns: list[str],
     protected_meeting_ids: set[str] | None = None,
+    keep_newest: int = 0,
 ) -> int:
     """Delete files older than max_days in the given directory matching patterns.
 
     Files whose stem (without extension) matches a protected meeting ID are
-    skipped; a single log line is emitted summarising the exclusions.
+    skipped; a single log line is emitted summarising the exclusions. The
+    ``keep_newest`` most recent files are kept whatever their age.
     """
     if not directory.exists():
         return 0
     cutoff = now - timedelta(days=max_days)
     protected = protected_meeting_ids or set()
+    newest: set[Path] = set()
+    if keep_newest > 0:
+        matches = {f for pattern in patterns for f in directory.glob(pattern)}
+        newest = set(
+            sorted(matches, key=lambda f: f.stat().st_mtime, reverse=True)[:keep_newest]
+        )
     deleted = 0
     skipped_for_pipeline = 0
     for pattern in patterns:
         for f in directory.glob(pattern):
+            if f in newest:
+                continue
             if f.stem in protected:
                 skipped_for_pipeline += 1
                 continue

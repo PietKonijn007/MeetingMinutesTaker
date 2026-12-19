@@ -63,6 +63,9 @@
   let backup_enabled = $state(true);
   let backup_dir = $state('backups');
   let backup_interval = $state(1);
+  let backup_offsite_dir = $state('');
+  let backup_offsite_audio = $state(true);
+  let offsite_status = $state(null);
   let backups = $state([]);
   let backing_up = $state(false);
 
@@ -187,6 +190,14 @@
       groups[group].push(m);
     }
     return Object.entries(groups).sort(([a], [b]) => a.localeCompare(b));
+  }
+
+  async function loadOffsiteStatus() {
+    try {
+      offsite_status = await api.getOffsiteBackup();
+    } catch (_) {
+      offsite_status = null;
+    }
   }
 
   async function loadHardwareInfo() {
@@ -327,6 +338,8 @@
         backup_enabled = bk.enabled !== false;
         backup_dir = bk.backup_dir || 'backups';
         backup_interval = bk.interval_hours || 1;
+        backup_offsite_dir = bk.offsite_dir || '';
+        backup_offsite_audio = bk.offsite_include_audio !== false;
 
         const sec = c.security || {};
         security_encryption_enabled = sec.encryption_enabled === true;
@@ -438,6 +451,7 @@
       } catch (_) {
         backups = [];
       }
+      await loadOffsiteStatus();
 
       // Load retention status
       try {
@@ -552,7 +566,9 @@
         backup: {
           enabled: backup_enabled,
           backup_dir: backup_dir,
-          interval_hours: backup_interval
+          interval_hours: backup_interval,
+          offsite_dir: backup_offsite_dir.trim(),
+          offsite_include_audio: backup_offsite_audio
         },
         export: {
           default_out_dir: export_default_out_dir
@@ -602,6 +618,7 @@
       } catch (_e) {
         // non-fatal
       }
+      await loadOffsiteStatus();
     } catch (e) {
       addToast(`Failed to save settings: ${e.message}`, 'error');
     } finally {
@@ -1878,8 +1895,8 @@
 
       <!-- Backup -->
       <section>
-        <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Database Backups</h2>
-        <p class="text-sm text-[var(--text-muted)] mb-4">Automatic SQLite backups with rotation.</p>
+        <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Backups</h2>
+        <p class="text-sm text-[var(--text-muted)] mb-4">Database snapshots on this disk, and an optional full copy in a cloud folder.</p>
 
         <div class="space-y-4">
           <label class="flex items-center gap-3 cursor-pointer">
@@ -1891,7 +1908,7 @@
             />
             <div>
               <span class="text-sm font-medium text-[var(--text-primary)]">Enable automatic backups</span>
-              <p class="text-xs text-[var(--text-muted)]">Create a backup after each pipeline run (rate-limited).</p>
+              <p class="text-xs text-[var(--text-muted)]">Back up after each meeting and while the server runs, when something changed.</p>
             </div>
           </label>
 
@@ -1905,6 +1922,48 @@
                      focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
             />
           </div>
+
+          <div>
+            <label for="backup-offsite-dir" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Cloud Backup Folder</label>
+            <input
+              id="backup-offsite-dir"
+              type="text"
+              bind:value={backup_offsite_dir}
+              placeholder="~/Library/CloudStorage/OneDrive-Personal/MeetingMinutesBackup"
+              class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
+                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+            />
+            <p class="text-xs text-[var(--text-muted)] mt-1">
+              A folder inside OneDrive, Google Drive, iCloud Drive or Dropbox. Each backup also copies the database,
+              recordings, transcripts, minutes, notes, attachments, settings and templates there, so a failed disk loses nothing.
+              API keys and the encryption key are not copied. Leave empty to turn off.
+            </p>
+            {#if offsite_status?.configured}
+              {#if offsite_status.error}
+                <p class="text-xs text-red-500 mt-1">Not available: {offsite_status.error}</p>
+              {:else if offsite_status.last_backup}
+                <p class="text-xs text-[var(--text-secondary)] mt-1">
+                  Last cloud backup: {new Date(offsite_status.last_backup).toLocaleString()}
+                  ({offsite_status.meetings} meeting{offsite_status.meetings !== 1 ? 's' : ''})
+                </p>
+              {:else}
+                <p class="text-xs text-[var(--text-secondary)] mt-1">No cloud backup yet. Use Backup Now to make the first one.</p>
+              {/if}
+            {/if}
+          </div>
+
+          <label class="flex items-center gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              bind:checked={backup_offsite_audio}
+              class="w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)]
+                     focus:ring-[var(--accent)] focus:ring-2"
+            />
+            <div>
+              <span class="text-sm font-medium text-[var(--text-primary)]">Include recordings in the cloud backup</span>
+              <p class="text-xs text-[var(--text-muted)]">Audio is the largest part. Turn off to keep recordings on this computer only.</p>
+            </div>
+          </label>
 
           <div>
             <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">
@@ -1925,8 +1984,17 @@
                 backing_up = true;
                 try {
                   const result = await api.createBackup();
-                  addToast(`Backup created: ${result.filename}`, 'success');
+                  if (result.offsite_error) {
+                    addToast(`Database backed up, but the cloud backup failed: ${result.offsite_error}`, 'error');
+                  } else if (result.offsite_warning) {
+                    addToast(result.offsite_warning, 'error');
+                  } else if (result.offsite_copied != null) {
+                    addToast(`Backup created, cloud copy updated (${result.offsite_copied} file${result.offsite_copied !== 1 ? 's' : ''} copied)`, 'success');
+                  } else {
+                    addToast(`Backup created: ${result.filename}`, 'success');
+                  }
                   backups = await api.getBackups();
+                  await loadOffsiteStatus();
                 } catch (e) {
                   addToast(`Backup failed: ${e.message}`, 'error');
                 } finally {

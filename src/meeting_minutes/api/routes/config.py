@@ -115,6 +115,9 @@ def update_config(
     storage_patch = body.config.get("storage")
     if isinstance(storage_patch, dict) and "sqlite_path" in storage_patch:
         _validate_path_value(storage_patch["sqlite_path"], "storage.sqlite_path")
+    backup_patch = body.config.get("backup")
+    if isinstance(backup_patch, dict) and backup_patch.get("offsite_dir"):
+        _validate_path_value(backup_patch["offsite_dir"], "backup.offsite_dir")
 
     config_path = _find_config_path()
 

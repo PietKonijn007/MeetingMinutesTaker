@@ -1132,7 +1132,15 @@ def delete_meeting(
             except Exception:
                 pass
 
-    # 5. Delete Obsidian file if export is enabled
+    # 5. Delete the off-site copy of those files
+    try:
+        from meeting_minutes.offsite_backup import forget_meeting
+
+        forget_meeting(config, meeting_id)
+    except Exception as exc:  # noqa: BLE001 - the local delete already happened
+        print(f"  ⚠ Could not remove the off-site copy of {meeting_id}: {exc}")
+
+    # 6. Delete Obsidian file if export is enabled
     if config.obsidian.enabled and config.obsidian.vault_path and minutes_title and minutes_date:
         try:
             from datetime import datetime as dt

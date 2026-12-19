@@ -486,7 +486,7 @@ class PipelineOrchestrator:
             _console(f"  ⚠ Embedding failed: {exc}", "yellow")
 
         # Post-processing: backup and Obsidian export.
-        self._maybe_backup()
+        await asyncio.get_running_loop().run_in_executor(None, self._maybe_backup)
         try:
             with self._track_stage(meeting_id, Stage.EXPORT):
                 self._export_to_obsidian_from_file(meeting_id)
@@ -1792,7 +1792,7 @@ class PipelineOrchestrator:
         _console(f"{'='*60}\n")
 
         if newly_ingested:
-            self._maybe_backup()
+            await asyncio.get_running_loop().run_in_executor(None, self._maybe_backup)
             self._notify_complete(meeting_id)
 
     async def retranscribe(
@@ -1960,33 +1960,34 @@ class PipelineOrchestrator:
             session.close()
 
     def _maybe_backup(self) -> None:
-        """Create a backup if the last one is older than the configured interval."""
+        """Snapshot the database if due and refresh the off-site copy."""
         if not self._config.backup.enabled:
             return
 
-        from meeting_minutes.backup import backup_database, rotate_backups
+        from meeting_minutes.backup import run_backup
 
-        backup_dir = Path(self._config.backup.backup_dir)
+        try:
+            report = run_backup(self._config)
+        except Exception as exc:
+            self._logger.warning("Backup failed: %s", exc)
+            _console(f"  \u26a0 Backup failed: {exc}", "yellow")
+            return
 
-        # Check last backup time
-        if backup_dir.exists():
-            backups = sorted(backup_dir.glob("meetings_*.db"), reverse=True)
-            if backups:
-                last_backup_time = backups[0].stat().st_mtime
-                hours_since = (time.time() - last_backup_time) / 3600
-                if hours_since < self._config.backup.interval_hours:
-                    return
-
-        db_path = resolve_db_path(self._config.storage.sqlite_path)
-        if db_path.exists():
-            try:
-                backup_file = backup_database(db_path, backup_dir)
-                deleted = rotate_backups(backup_dir)
-                _console(f"  \u2713 Database backed up: {backup_file.name}", "green")
-                if deleted:
-                    _console(f"    Rotated {deleted} old backup(s)", "dim")
-            except Exception as exc:
-                _console(f"  \u26a0 Backup failed: {exc}", "yellow")
+        if report.snapshot:
+            _console(f"  \u2713 Database backed up: {report.snapshot.name}", "green")
+        if report.rotated:
+            _console(f"    Rotated {report.rotated} old backup(s)", "dim")
+        if report.offsite:
+            _console(
+                f"  \u2713 Off-site copy updated: {report.offsite.copied} file(s) copied",
+                "green",
+            )
+            if report.offsite.warning:
+                self._logger.warning("Off-site backup: %s", report.offsite.warning)
+                _console(f"  \u26a0 {report.offsite.warning}", "yellow")
+        if report.offsite_error:
+            self._logger.warning("Off-site backup failed: %s", report.offsite_error)
+            _console(f"  \u26a0 Off-site backup failed: {report.offsite_error}", "yellow")
 
     def _export_to_obsidian_from_file(self, meeting_id: str) -> None:
         """Export meeting minutes to Obsidian vault from the minutes JSON file."""

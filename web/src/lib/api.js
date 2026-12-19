@@ -316,6 +316,7 @@ export const api = {
   // Backups
   getBackups: () => request('/backups'),
   createBackup: () => request('/backups', { method: 'POST' }),
+  getOffsiteBackup: () => request('/backups/offsite'),
   testObsidian: () => request('/backups/obsidian-test', { method: 'POST' }),
 
   // Security

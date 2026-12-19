@@ -1315,32 +1315,95 @@ def serve_cmd(
 # ---------------------------------------------------------------------------
 
 
+def _server_running(config) -> bool:
+    """True when something answers on the API port."""
+    import socket
+
+    host = config.api.host if config.api.host not in ("0.0.0.0", "::") else "127.0.0.1"
+    try:
+        with socket.create_connection((host, config.api.port), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def _refuse_restore_while_serving(config, force: bool) -> None:
+    if force or not _server_running(config):
+        return
+    err_console.print(
+        f"[red]The server is running on port {config.api.port}. Stop it first "
+        "(mm service stop), or pass --force.[/red]"
+    )
+    raise typer.Exit(code=1)
+
+
+def _print_offsite_status(config) -> None:
+    from meeting_minutes.offsite_backup import status
+
+    info = status(config)
+    if not info["configured"]:
+        console.print(
+            "[dim]No off-site copy: these backups are on the same disk as the "
+            "database. Set backup.offsite_dir to a cloud-synced folder.[/dim]"
+        )
+    elif info.get("error"):
+        console.print(f"[red]Off-site copy unavailable: {info['error']}[/red]")
+    elif not info.get("last_backup"):
+        console.print(f"[yellow]Off-site copy: {info['folder']} (no backup yet)[/yellow]")
+    else:
+        files = sum(info["files"].values())
+        when = datetime.fromisoformat(info["last_backup"]).astimezone()
+        console.print(
+            f"Off-site copy: {info['folder']} (last backup {when:%Y-%m-%d %H:%M}, "
+            f"{info['meetings']} meeting(s), {files} file(s))"
+        )
+
+
 @backup_app.callback(invoke_without_command=True)
-def backup_now(ctx: typer.Context):
-    """Create a database backup now."""
+def backup_now(
+    ctx: typer.Context,
+    accept_smaller: bool = typer.Option(
+        False,
+        "--accept-smaller",
+        help="The database really has far fewer meetings than the last off-site "
+        "backup: let the off-site copy follow.",
+    ),
+):
+    """Back up now: a database snapshot, plus the off-site copy when one is set."""
     if ctx.invoked_subcommand is not None:
         return
 
-    from meeting_minutes.backup import backup_database, rotate_backups
+    from meeting_minutes.backup import BackupError, run_backup
 
     config = _load_config()
-    db_path = resolve_db_path(config.storage.sqlite_path)
-    backup_dir = Path(config.backup.backup_dir)
-
-    if not db_path.exists():
-        err_console.print(f"[red]Database not found: {db_path}[/red]")
+    try:
+        report = run_backup(config, force=True, accept_smaller=accept_smaller)
+    except BackupError as exc:
+        err_console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=1)
 
-    backup_file = backup_database(db_path, backup_dir)
-    deleted = rotate_backups(backup_dir)
-    console.print(f"[green]Backup created: {backup_file}[/green]")
-    if deleted:
-        console.print(f"[dim]Rotated {deleted} old backup(s)[/dim]")
+    console.print(f"[green]Backup created: {report.snapshot}[/green]")
+    if report.rotated:
+        console.print(f"[dim]Rotated {report.rotated} old backup(s)[/dim]")
+    if report.offsite:
+        megabytes = report.offsite.copied_bytes / 1e6
+        console.print(
+            f"[green]Off-site copy updated: {report.offsite.folder}[/green] "
+            f"[dim]({report.offsite.copied} file(s) copied, {megabytes:.1f} MB; "
+            f"{report.offsite.removed} removed)[/dim]"
+        )
+        if report.offsite.warning:
+            console.print(f"[yellow]{report.offsite.warning}[/yellow]")
+    elif report.offsite_error:
+        err_console.print(f"[red]Off-site backup failed: {report.offsite_error}[/red]")
+        raise typer.Exit(code=1)
+    else:
+        _print_offsite_status(config)
 
 
 @backup_app.command("list")
 def backup_list():
-    """List all available backups."""
+    """List the database backups and show the state of the off-site copy."""
     from meeting_minutes.backup import list_backups
 
     config = _load_config()
@@ -1348,23 +1411,24 @@ def backup_list():
 
     if not backups:
         console.print("[yellow]No backups found.[/yellow]")
-        return
-
-    table = Table(title="Database Backups")
-    table.add_column("Filename")
-    table.add_column("Size")
-    table.add_column("Created")
-    for b in backups:
-        table.add_row(b["filename"], f"{b['size_mb']} MB", b["created"])
-    console.print(table)
+    else:
+        table = Table(title="Database Backups")
+        table.add_column("Filename")
+        table.add_column("Size")
+        table.add_column("Created")
+        for b in backups:
+            table.add_row(b["filename"], f"{b['size_mb']} MB", b["created"])
+        console.print(table)
+    _print_offsite_status(config)
 
 
 @backup_app.command("restore")
 def backup_restore(
     filename: str = typer.Argument(..., help="Backup filename to restore from"),
+    force: bool = typer.Option(False, "--force", help="Restore even though the server is running"),
 ):
-    """Restore database from a backup."""
-    from meeting_minutes.backup import restore_backup
+    """Restore the database from a local backup."""
+    from meeting_minutes.backup import BackupError, restore_backup
 
     config = _load_config()
     backup_dir = Path(config.backup.backup_dir)
@@ -1374,6 +1438,7 @@ def backup_restore(
     if not backup_file.exists():
         err_console.print(f"[red]Backup not found: {backup_file}[/red]")
         raise typer.Exit(code=1)
+    _refuse_restore_while_serving(config, force)
 
     confirmed = typer.confirm(
         f"Restore from {filename}? Current database will be backed up first."
@@ -1382,9 +1447,72 @@ def backup_restore(
         console.print("Aborted.")
         return
 
-    restore_backup(backup_file, db_path)
+    try:
+        restore_backup(backup_file, db_path, encryption_key=config.security.encryption_key)
+    except BackupError as exc:
+        err_console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1)
     console.print(f"[green]Database restored from {filename}[/green]")
     console.print(f"[dim]Previous database saved as {db_path}.pre_restore[/dim]")
+
+
+@backup_app.command("restore-all")
+def backup_restore_all(
+    source: Optional[Path] = typer.Option(
+        None, "--from", help="Folder holding the off-site copy (default: backup.offsite_dir)"
+    ),
+    snapshot: Optional[str] = typer.Option(
+        None, "--snapshot", help="Database snapshot to use (default: the newest)"
+    ),
+    overwrite: bool = typer.Option(
+        False, "--overwrite", help="Also replace local files that differ from the copy"
+    ),
+    with_settings: bool = typer.Option(
+        False, "--with-settings", help="Also restore config.yaml and the templates"
+    ),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip confirmation"),
+    force: bool = typer.Option(False, "--force", help="Restore even though the server is running"),
+):
+    """Restore the database and all data files from the off-site copy."""
+    from meeting_minutes import offsite_backup
+    from meeting_minutes.backup import BackupError
+
+    config = _load_config()
+    _refuse_restore_while_serving(config, force)
+    folder = source or config.backup.offsite_dir or "the off-site folder"
+    if not yes and not typer.confirm(
+        f"Restore the database and data files from {folder}? "
+        "The current database is kept as .pre_restore."
+    ):
+        console.print("Aborted.")
+        return
+
+    try:
+        if with_settings:
+            if offsite_backup.restore_settings(config, source):
+                console.print(
+                    "[green]Settings and templates restored[/green] "
+                    "[dim](previous config kept as config.yaml.pre_restore)[/dim]"
+                )
+                config = _load_config()
+            else:
+                console.print("[yellow]No settings found in the copy; kept the current ones.[/yellow]")
+        report = offsite_backup.restore(
+            config, source, snapshot=snapshot, overwrite=overwrite
+        )
+    except (BackupError, OSError) as exc:
+        err_console.print(f"[red]Restore failed: {exc}[/red]")
+        raise typer.Exit(code=1)
+
+    console.print(f"[green]Database restored from {report.snapshot}[/green]")
+    console.print(
+        f"[green]{report.restored} file(s) restored[/green] "
+        f"[dim]({report.kept} already present and left alone)[/dim]"
+    )
+    console.print(
+        "[dim]API keys and the encryption key are not part of the copy: set them "
+        "again if this is a new computer. Then start the server: mm service start[/dim]"
+    )
 
 
 # ---------------------------------------------------------------------------

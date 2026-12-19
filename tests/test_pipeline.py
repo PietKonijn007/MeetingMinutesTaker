@@ -36,16 +36,22 @@ from meeting_minutes.pipeline import PipelineOrchestrator
 
 @pytest.fixture
 def pipeline(tmp_path):
+    return PipelineOrchestrator(_config(tmp_path))
+
+
+def _config(tmp_path) -> AppConfig:
+    # The default database path is the real one in the home folder: without
+    # this, the embed stage of a reprocess writes a row into it on every run.
     config = AppConfig(data_dir=str(tmp_path))
-    return PipelineOrchestrator(config)
+    config.storage.sqlite_path = str(tmp_path / "meetings.db")
+    return config
 
 
 # Feature: meeting-minutes-taker, Property 31: Reprocess idempotence
 @pytest.mark.asyncio
 async def test_reprocess_idempotence(tmp_path):
     """Property 31: Reprocessing produces the same final state as a fresh run."""
-    config = AppConfig(data_dir=str(tmp_path))
-    orchestrator = PipelineOrchestrator(config)
+    orchestrator = PipelineOrchestrator(_config(tmp_path))
     meeting_id = str(uuid.uuid4())
 
     # Create a fake transcript file

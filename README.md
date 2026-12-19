@@ -224,6 +224,10 @@ mm actions complete <action_id>                   # Mark done
 | `mm export --series=<id>` | Bulk-export every meeting in a series as a ZIP bundle |
 | `mm delete <id>` | Delete meeting and all associated data |
 | `mm cleanup` | Run retention policy cleanup (delete expired data) |
+| `mm backup` | Back up now: a verified database snapshot, plus the cloud copy when `backup.offsite_dir` is set |
+| `mm backup list` | List the database snapshots and show the state of the cloud copy |
+| `mm backup restore <file>` | Restore the database from a local snapshot (the current one is kept as `.pre_restore`) |
+| `mm backup restore-all` | Restore the database and all data files from the cloud copy (supports `--from`, `--snapshot`, `--overwrite`, `--with-settings`) |
 | `mm generate-key` | Generate a new encryption key for at-rest encryption |
 | `mm copilot <person>` | Generate a 1:1 prep dossier — commitments, sentiment, talk patterns, talking points (supports `--focus`, `--json`) |
 | `mm mcp` | Start the MCP server (stdio transport) for AI agent integration (Claude Code, Cursor, etc.) |
@@ -291,6 +295,31 @@ Every meeting flows through a seven-stage pipeline: `capture` → `transcribe` �
 - Retention cleanup preserves audio for meetings whose pipeline has not reached a terminal state, so `mm resume` remains possible until the meeting's final stages succeed or are skipped.
 
 REST equivalents: `GET /api/meetings/:id/pipeline`, `POST /api/meetings/:id/resume`, `GET /api/pipeline/interrupted`.
+
+## Backup and restore
+
+There are two layers. Both run after each meeting, and every 15 minutes while the server runs if something changed.
+
+- **Database snapshots** go to `backup.backup_dir` (default `backups/`, on the same disk), at most one per `backup.interval_hours`. Each snapshot passes an integrity check before it is kept. The newest 24 are kept, plus one per day for 7 days and one per week for 4 weeks. Retention (`retention.backup_days`) never removes the three newest.
+- **Cloud copy**: set `backup.offsite_dir` (Settings → Backups → Cloud Backup Folder) to a folder inside OneDrive, Google Drive, iCloud Drive or Dropbox, for example `~/Library/CloudStorage/OneDrive-Personal/MeetingMinutesBackup`. Each backup then also copies the database snapshots, recordings, transcripts, minutes, notes, attachments, `config.yaml` and the templates there, and the sync client uploads them. Only new and changed files are copied. Set `backup.offsite_include_audio: false` to keep recordings local.
+
+What the cloud copy does and does not do:
+
+- The live database is never placed in the synced folder, only finished snapshots, and files are written under a temporary name first. A sync client therefore never sees a half-written file.
+- API keys (`.env`) and the encryption key are **not** copied. Keep them in a password manager.
+- A file leaves the copy only when retention removed it locally or its meeting was deleted in the web UI. A file that went missing locally stays in the copy.
+- If the database suddenly holds less than half the meetings of the last backup (for example because `storage.sqlite_path` points at a new, empty file), nothing is removed from the copy and a warning is shown. Run `mm backup --accept-smaller` if the smaller database is intended.
+- Snapshots taken before a meeting was deleted still contain it until they rotate out.
+
+Restoring:
+
+| Situation | What to do |
+|---|---|
+| Database damaged, disk fine | `mm service stop`, `mm backup list`, `mm backup restore <file>`, `mm service start` |
+| Files lost, database fine | `mm backup restore-all` puts back missing files and the newest snapshot; add `--overwrite` to also replace files that differ |
+| New computer or dead disk | Install the app, let the sync client download the folder, then `mm backup restore-all --from <folder> --with-settings`. Set the API keys again and start the server. |
+
+`mm backup restore` and `restore-all` check the snapshot before they touch the current database, and refuse to run while the server is up.
 
 ## First-run diagnostics (`/onboarding`)
 
@@ -572,6 +601,13 @@ generation:
 storage:
   sqlite_path: db/meetings.db
 
+backup:
+  enabled: true
+  backup_dir: backups             # Database snapshots, on the same disk
+  interval_hours: 1               # At most one snapshot per hour
+  offsite_dir: ""                 # Cloud-synced folder for a full copy, e.g. ~/Library/CloudStorage/OneDrive-Personal/MeetingMinutesBackup
+  offsite_include_audio: true     # false = recordings stay local
+
 security:
   encryption_enabled: false
   encryption_key: ""              # Fernet key (prefer MM_ENCRYPTION_KEY env var)
@@ -689,6 +725,8 @@ MeetingMinutesTaker/
 │   ├── logging.py             # Structured JSON logging
 │   ├── pipeline.py            # Pipeline orchestrator (with retry)
 │   ├── retention.py           # Data retention policy engine
+│   ├── backup.py              # Verified database snapshots, rotation, restore
+│   ├── offsite_backup.py      # Full copy in a cloud-synced folder, and restore from it
 │   ├── hardware.py            # GPU/RAM detection and model recommendations
 │   ├── embeddings.py          # Semantic search: chunk + embed + sqlite-vec index
 │   ├── chat.py                # RAG chat engine: query parsing + hybrid retrieval + LLM
@@ -769,7 +807,7 @@ pip install -e ".[dev]"
 pytest tests/ -v
 ```
 
-451 tests covering all 40 correctness properties from the design spec, plus unit tests for every component.
+832 tests covering all 40 correctness properties from the design spec, plus unit tests for every component.
 
 ## Documentation
 
