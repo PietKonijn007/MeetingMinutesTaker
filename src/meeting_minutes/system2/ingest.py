@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from meeting_minutes.models import TranscriptData, TranscriptJSON, TranscriptSegment
+from meeting_minutes.system2.prompt_transcript import render_labelled_transcript
 
 
 class TranscriptIngester:
@@ -69,6 +70,9 @@ class TranscriptIngester:
 
             seg.text = self.SPEAKER_PATTERN.sub(_replace_label, seg.text)
 
+        # Before merging: a short "Yes" must stay with the person who said it.
+        labelled_text = render_labelled_transcript(segments)
+
         # Merge short segments
         segments = self._merge_short_segments(segments)
 
@@ -89,6 +93,7 @@ class TranscriptIngester:
             meeting_id=transcript_json.meeting_id,
             transcript_json=transcript_json,
             full_text=full_text,
+            labelled_text=labelled_text,
             segments=segments,
             speakers=speakers,
         )

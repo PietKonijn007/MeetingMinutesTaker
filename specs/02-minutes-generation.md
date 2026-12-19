@@ -145,7 +145,7 @@ Each meeting type has a structured prompt composed of:
   - Custom LLM instructions from the user (if provided during recording via live note-taking)
 
 [Transcript Block]
-  - The full (or chunked) transcript with speaker labels
+  - The full (or chunked) transcript as `[mm:ss] Speaker: text` lines, built from the diarized segments (`system2/prompt_transcript.py`); plain text when there are no speaker labels
 
 [Output Instructions]
   - Specific formatting requirements

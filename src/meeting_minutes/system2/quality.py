@@ -147,7 +147,8 @@ class QualityChecker:
         if not transcript.full_text:
             return []
 
-        transcript_lower = transcript.full_text.lower()
+        # Speaker names are known facts even when nobody says them aloud.
+        transcript_lower = " ".join([transcript.full_text, *transcript.speakers]).lower()
         minutes_text = minutes.raw_llm_response or ""
 
         flags: list[str] = []
