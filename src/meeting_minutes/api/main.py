@@ -35,20 +35,8 @@ async def lifespan(app: FastAPI):
         except OSError:
             pass
 
-    # PIP-1: flip any `running` pipeline stages older than the threshold to
-    # `failed` — the process that owned them is no longer alive.
-    from meeting_minutes.pipeline_state import reset_interrupted
-
     session = app.state.session_factory()
     try:
-        reset = reset_interrupted(session)
-        if reset:
-            meetings = {mid for mid, _ in reset}
-            logging.getLogger("meeting_minutes.pipeline").info(
-                "Reset %d interrupted pipeline stages across %d meetings",
-                len(reset), len(meetings),
-            )
-
         # HLT-1: run the full health check and log results. Do NOT
         # auto-repair — user opts in via `mm repair` or the UI banner.
         try:
@@ -74,8 +62,23 @@ async def lifespan(app: FastAPI):
     finally:
         session.close()
 
-    yield
-    # Nothing to clean up — SQLite handles its own close.
+    # Runs queued meetings and resumes any that were interrupted.
+    from meeting_minutes.api.routes.recording import active_recording_id, run_pipeline_job
+    from meeting_minutes.pipeline_supervisor import PipelineSupervisor, set_active
+
+    supervisor = PipelineSupervisor(
+        app.state.session_factory,
+        ConfigLoader.load_default,
+        run_pipeline_job,
+        active_recording=active_recording_id,
+    )
+    supervisor.start()
+    set_active(supervisor)
+    try:
+        yield
+    finally:
+        set_active(None)
+        await supervisor.stop()
 
 
 app = FastAPI(

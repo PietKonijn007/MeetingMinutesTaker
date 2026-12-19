@@ -279,7 +279,10 @@ Every meeting flows through a seven-stage pipeline: `capture` → `transcribe` �
 
 - Run `mm status <meeting_id>` to see the current stage table.
 - Run `mm resume <meeting_id>` to re-run from the first non-succeeded stage; pass `--from-stage=<stage>` to override the starting point or `--all` to resume every meeting with a failed stage.
-- **On server restart** (`mm serve` lifespan): any stage still marked `running` beyond the interruption threshold (30 min) is flipped to `failed` with `last_error='interrupted'`. The server does **not** auto-resume — the user decides when to re-run.
+- **Automatic recovery:** while the server runs, queued meetings are saved in the `pipeline_jobs` table and processed one at a time. If the server crashes, restarts, or the laptop sleeps, unfinished meetings continue from the last completed stage without any action from you. An interrupted transcription starts that stage again.
+- **Retries:** temporary failures (e.g. no network) are retried after 1, 5 and 15 minutes. Problems only you can fix, such as a missing API key, are reported straight away. Retries wait while you are recording.
+- **Stuck jobs:** a transcription that makes no progress for 10 minutes triggers a notification; restart the server to resume it.
+- **After upgrading:** recordings from the last 7 days that never got minutes are picked up automatically (`pipeline.adopt_unfinished_days`).
 - Retention cleanup preserves audio for meetings whose pipeline has not reached a terminal state, so `mm resume` remains possible until the meeting's final stages succeed or are skipped.
 
 REST equivalents: `GET /api/meetings/:id/pipeline`, `POST /api/meetings/:id/resume`, `GET /api/pipeline/interrupted`.
@@ -362,7 +365,7 @@ When `brief.talking_points.enabled` is on (defaults to following `summarize_with
 
 ## Desktop notifications (NOT-1)
 
-macOS Notification Center alerts fire on two pipeline events: every successful completion (`Meeting ready: <title>` with duration and action-item count) and any stage failure (`Pipeline failed: <title>` with stage + short error). Clicking the banner opens the meeting in the web UI. Ships disabled on non-macOS (via `pync`, which is macOS-only). Toggle in `config.yaml`:
+macOS Notification Center alerts fire on these pipeline events: every successful completion (`Meeting ready: <title>` with duration and action-item count) and any failure that automatic retries could not solve (`Pipeline failed: <title>` with stage + short error), plus a warning when processing seems stuck. Clicking the banner opens the meeting in the web UI. Ships disabled on non-macOS (via `pync`, which is macOS-only). Toggle in `config.yaml`:
 
 ```yaml
 notifications:
@@ -511,6 +514,11 @@ user:
 
 pipeline:
   mode: automatic              # automatic | semi_automatic | manual
+  retry_delays_minutes: [1, 5, 15]   # wait before each automatic retry; [] = off
+  supervisor_interval_seconds: 120   # check interval while work is unfinished
+  supervisor_idle_interval_seconds: 900  # check interval when idle
+  stall_minutes: 10            # report a transcription with no progress
+  adopt_unfinished_days: 7     # pick up older unfinished recordings; 0 = off
 
 recording:
   audio_device: "Meeting Capture"

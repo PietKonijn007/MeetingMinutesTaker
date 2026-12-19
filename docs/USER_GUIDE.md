@@ -351,6 +351,11 @@ log_level: INFO                           # DEBUG | INFO | WARNING | ERROR
 # ─── Pipeline ──────────────────────────────────────────
 pipeline:
   mode: automatic                         # automatic | semi_automatic | manual
+  retry_delays_minutes: [1, 5, 15]   # wait before each automatic retry; [] = off
+  supervisor_interval_seconds: 120   # check interval while work is unfinished
+  supervisor_idle_interval_seconds: 900  # check interval when idle
+  stall_minutes: 10            # report a transcription with no progress
+  adopt_unfinished_days: 7     # pick up older unfinished recordings; 0 = off
                                           # See "Pipeline Modes" section below
 
 # ─── Recording (System 1) ──────────────────────────────
@@ -1639,7 +1644,11 @@ mm resume --all                                # every meeting with a failed sta
 
 ### Automatic supervisor
 
-On server startup, any stage still marked `running` older than 30 minutes is flipped to `failed` with `last_error='interrupted'`. This happens automatically — the server logs `"Reset N interrupted pipeline stages"`. You then decide whether to resume.
+The server resumes unfinished meetings by itself: at startup, after the computer wakes, and every two minutes while work is pending. It continues from the last completed stage. Temporary failures are retried after 1, 5 and 15 minutes; after that, or when you need to fix something (such as a missing API key), you get a notification. Use `mm resume` to try again afterwards, with a fresh set of retries.
+
+`mm status` also shows the job itself: waiting, running (with transcription progress), or when the next attempt is. If a meeting is already being processed, `mm resume` refuses to start it a second time.
+
+If a transcription hangs, you are notified after 10 minutes without progress. Restart the server to resume it.
 
 ### API surface
 
@@ -2158,7 +2167,7 @@ The copilot generates suggestions based on signals:
 
 | Problem | Solution |
 |---------|----------|
-| **Meeting is stuck — `mm status` shows `generate` as `running` for hours** | Server probably crashed. Restart `mm serve`; the supervisor will flip stale `running` rows (>30 min old) to `failed/interrupted`. Then: `mm resume <meeting_id>`. |
+| **Meeting is stuck — `mm status` shows `generate` as `running` for hours** | The job has probably hung. Restart the server (`mm service stop`, then `mm service start`); it resumes the meeting automatically. |
 | **Search returns stale or missing results after a crash** | FTS index may have drifted. Run `mm repair --dry-run` first to see, then `mm repair` to rebuild `meetings_fts`. |
 | **Chat / semantic search stops working** | Embedding vectors may have orphaned. `mm repair` — check 3 re-embeds any missing chunks. |
 | **Recording won't start — red-tier disk warning** | Free disk space is below planned recording size. Either use the inline cleanup modal to delete old audio, or pass `--force` to start anyway. For launchd-managed services, add `--force` to the service config if intentional. |

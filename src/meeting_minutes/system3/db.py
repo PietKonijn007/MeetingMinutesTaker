@@ -416,6 +416,38 @@ class PipelineStageORM(Base):
     )
 
 
+class PipelineJobORM(Base):
+    """Work queue and lease for a meeting's pipeline (see pipeline_jobs.py).
+
+    ``meeting_id`` is not a foreign key: uploads and CLI runs are queued before
+    their ``meetings`` row exists.
+    """
+    __tablename__ = "pipeline_jobs"
+
+    meeting_id = Column(String, primary_key=True)
+    status = Column(String, nullable=False)
+    from_stage = Column(String, nullable=True)
+    owner = Column(String, nullable=True)  # host|pid|token of the live runner
+    heartbeat_at = Column(DateTime, nullable=True)
+    progress_at = Column(DateTime, nullable=True)
+    progress_note = Column(String, nullable=True)
+    stall_after_seconds = Column(Integer, nullable=True)
+    attempts = Column(Integer, nullable=False, default=0)
+    attempt_stage = Column(String, nullable=True)
+    next_attempt_at = Column(DateTime, nullable=True)
+    last_error = Column(Text, nullable=True)
+    queued_at = Column(DateTime, nullable=False)
+    updated_at = Column(DateTime, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued','running','retry_wait','succeeded','failed')",
+            name="ck_pipeline_jobs_status",
+        ),
+        Index("idx_pipeline_jobs_status", "status"),
+    )
+
+
 FTS5_CREATE_SQL = """
 CREATE VIRTUAL TABLE IF NOT EXISTS meetings_fts USING fts5(
     meeting_id UNINDEXED,

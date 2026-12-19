@@ -106,7 +106,11 @@ class TranscriptJSONWriter:
         )
 
         output_path = output_dir / f"{meeting_id}.json"
-        with open(output_path, "w", encoding="utf-8") as f:
+        # Write then rename: a resumed pipeline treats an existing transcript as
+        # finished, so a crash must never leave a truncated one behind.
+        tmp_path = output_path.with_suffix(".json.tmp")
+        with open(tmp_path, "w", encoding="utf-8") as f:
             f.write(transcript_json.model_dump_json(indent=2))
+        tmp_path.replace(output_path)
 
         return output_path

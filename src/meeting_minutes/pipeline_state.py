@@ -221,12 +221,13 @@ def has_terminal_state(session: Session, meeting_id: str) -> bool:
 def reset_interrupted(
     session: Session,
     threshold_minutes: int = INTERRUPTED_THRESHOLD_MINUTES,
+    exclude: set[str] | frozenset[str] = frozenset(),
 ) -> list[tuple[str, Stage]]:
     """Flip ``running`` rows older than threshold to ``failed``.
 
-    Intended to be called from the server lifespan on startup to detect
-    stages that were mid-flight when the process died. Returns the list of
-    (meeting_id, stage) that were reset so callers can log a summary.
+    Called by the pipeline supervisor to detect stages that were mid-flight
+    when a process died. ``exclude`` lists meetings that are known to be
+    running right now. Returns the (meeting_id, stage) pairs that were reset.
     """
     cutoff = _now() - timedelta(minutes=threshold_minutes)
     rows = (
@@ -237,6 +238,8 @@ def reset_interrupted(
 
     reset: list[tuple[str, Stage]] = []
     for row in rows:
+        if row.meeting_id in exclude:
+            continue
         started = row.started_at
         # Normalise naive datetimes written by SQLite to UTC-aware for
         # comparison against our UTC-aware cutoff.

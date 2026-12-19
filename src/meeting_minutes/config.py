@@ -179,6 +179,18 @@ class StorageConfig(BaseModel):
 
 class PipelineConfig(BaseModel):
     mode: str = "automatic"  # automatic | semi_automatic | manual
+    # Wait before each automatic retry of a failed stage. The number of entries
+    # is the number of retries; an empty list turns automatic retries off.
+    retry_delays_minutes: list[float] = Field(default_factory=lambda: [1, 5, 15])
+    # How often the server looks for stuck or waiting work. The idle interval
+    # applies when nothing is unfinished.
+    supervisor_interval_seconds: int = Field(default=120, ge=5)
+    supervisor_idle_interval_seconds: int = Field(default=900, ge=5)
+    # Report a transcription as stuck after this long without progress.
+    stall_minutes: int = Field(default=10, ge=1)
+    # Pick up meetings left unfinished in the last N days that were never
+    # queued (e.g. interrupted before an upgrade). 0 turns this off.
+    adopt_unfinished_days: int = 7
 
 
 class BackupConfig(BaseModel):
