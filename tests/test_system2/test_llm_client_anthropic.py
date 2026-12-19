@@ -172,3 +172,42 @@ def test_supports_forced_tool_choice():
     assert not llm_mod._supports_forced_tool_choice("claude-sonnet-5-5")
     assert llm_mod._supports_forced_tool_choice("claude-opus-4-7")
     assert llm_mod._supports_forced_tool_choice("claude-sonnet-4-6")
+
+
+@pytest.mark.parametrize(
+    "model,expected",
+    [
+        ("claude-sonnet-5-5", False),
+        ("claude-opus-5-5", False),
+        ("claude-haiku-5-5", False),
+        ("claude-fable-5-2", False),
+        ("claude-sonnet-5-6", False),  # future Claude 5 point release
+        ("claude-opus-4-7", False),
+        ("claude-sonnet-4-6", True),
+        ("claude-haiku-4-5-20251001", True),
+    ],
+)
+def test_accepts_temperature(model, expected):
+    assert llm_mod._accepts_temperature(model) is expected
+
+
+async def test_text_call_omits_temperature_on_sonnet_5_5(fake):
+    """Sonnet 5.5 rejects `temperature` with a 400 ("deprecated for this model")."""
+    client = fake(_message(_thinking(), _text("ok")))
+    text, _, _ = await _client("claude-sonnet-5-5")._call_anthropic("hi", "", "claude-sonnet-5-5")
+    assert text == "ok"
+    assert "temperature" not in client.calls[0]
+
+
+async def test_structured_call_omits_temperature_on_sonnet_5_5(fake):
+    client = fake(_message(_tool_use({"title": "t"}), stop_reason="tool_use"))
+    await _client("claude-sonnet-5-5")._call_anthropic_structured(
+        "p", "sys", "claude-sonnet-5-5", TOOL
+    )
+    assert "temperature" not in client.calls[0]
+
+
+async def test_older_models_still_get_temperature(fake):
+    client = fake(_message(_text("ok")))
+    await _client("claude-sonnet-4-6")._call_anthropic("hi", "", "claude-sonnet-4-6")
+    assert client.calls[0]["temperature"] == pytest.approx(0.2)

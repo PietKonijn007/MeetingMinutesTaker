@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import re
 import time
 from typing import Optional
 
@@ -76,6 +77,21 @@ _NO_FORCED_TOOL_CHOICE_PREFIXES: tuple[str, ...] = (
 def _supports_forced_tool_choice(model: str) -> bool:
     """Whether the Anthropic model accepts a forced ``tool_choice``."""
     return not model.startswith(_NO_FORCED_TOOL_CHOICE_PREFIXES)
+
+
+def _accepts_temperature(model: str) -> bool:
+    """Whether the Anthropic model accepts a ``temperature`` parameter.
+
+    Claude Opus models (4.x included) and every Claude 5 model reject it with
+    a 400 ("`temperature` is deprecated for this model"), so it is only sent
+    to older non-Opus models.
+    """
+    if model.startswith("claude-opus"):
+        return False
+    if model.startswith(_NO_FORCED_TOOL_CHOICE_PREFIXES):
+        return False
+    # Future Claude 5 point releases (claude-sonnet-5-6, ...).
+    return re.match(r"^claude-[a-z]+-5(?:-|$)", model) is None
 
 
 def _is_forced_tool_choice_error(exc: Exception) -> bool:
@@ -454,7 +470,7 @@ class LLMClient:
             system=system_prompt if system_prompt else "You are a helpful assistant.",
             messages=messages,
         )
-        if not model.startswith("claude-opus"):
+        if _accepts_temperature(model):
             kwargs["temperature"] = self._config.temperature
 
         # Use streaming to avoid the SDK's 10-minute non-streaming timeout cap
@@ -604,7 +620,7 @@ class LLMClient:
                     f"once with the complete result. Do not answer in plain text."
                 )
                 kwargs["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
-            if not model.startswith("claude-opus"):
+            if _accepts_temperature(model):
                 kwargs["temperature"] = self._config.temperature
             return kwargs
 
