@@ -581,6 +581,7 @@ api:
   cors_origins:
     - "http://localhost:8080"
     - "http://127.0.0.1:8080"
+  allowed_hosts: []               # Extra host names the server answers to, e.g. ["mymac.local"]
   host: "127.0.0.1"
   port: 8080
 
@@ -616,6 +617,29 @@ Generate a secure random key from the CLI:
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
+
+### Requests from other websites
+
+The server listens on `127.0.0.1`, so other machines cannot reach it. A web page open in your browser still can, so the server checks where each request comes from:
+
+- **Host name.** Requests must be addressed to `localhost`, an IP address, or a host named in `api.cors_origins` or `api.allowed_hosts`. Anything else gets `400`. This stops a website from pointing its own domain at your machine (DNS rebinding) and reading your meetings.
+- **Origin.** Requests that change something (`POST`, `PUT`, `PATCH`, `DELETE`) and WebSocket connections must come from the app's own pages or from an origin in `api.cors_origins`. A request from another site gets `403`, so a page you visit cannot start a recording or upload a transcript. Tools that are not browsers (`curl`, scripts, the CLI) are not affected.
+
+If you open the UI under a host name of your own, add it:
+
+```yaml
+# config/config.yaml
+api:
+  allowed_hosts: ["mymac.local"]   # ["*"] accepts any name
+```
+
+Behind a reverse proxy that changes the `Host` header, also add the public address (e.g. `https://minutes.example.org`) to `api.cors_origins`.
+
+### Attachments, templates and PDF export
+
+- The type of an uploaded attachment is read from the file's content, not from its name or the type the browser sends. Only PDF, DOCX, PPTX, PNG, JPEG and HEIC are accepted, and images are decoded as PNG, JPEG or HEIC only.
+- Prompt templates are rendered in a Jinja2 sandbox: a template can use the meeting's variables, loops and the shared macros, but cannot reach Python internals or run commands.
+- PDF export loads no outside resources. An image or link address that ended up in the minutes is not fetched while the PDF is made.
 
 ### File permissions
 

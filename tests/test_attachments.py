@@ -2134,3 +2134,143 @@ def test_append_attachments_section_empty_strips_stale_block(tmp_path):
     assert "## Attachments" not in md
     assert "Stale" not in md
     assert "body" in md  # rest of the file untouched
+
+
+# ---------------------------------------------------------------------------
+# The type of an upload is read from its content, not from what the sender says
+# ---------------------------------------------------------------------------
+
+_EPS_BYTES = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n%%EndComments\n"
+
+
+def _png_bytes() -> bytes:
+    from PIL import Image  # type: ignore
+
+    buf = io.BytesIO()
+    Image.new("RGB", (20, 10), color=(255, 255, 255)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _zip_bytes(*names: str) -> bytes:
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        for name in names:
+            archive.writestr(name, "<xml/>")
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize(
+    "content, expected",
+    [
+        (lambda: _minimal_pdf_bytes("x"), "application/pdf"),
+        (_png_bytes, "image/png"),
+        (lambda: b"\xff\xd8\xff\xe0\x00\x10JFIF\x00", "image/jpeg"),
+        (lambda: b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic", "image/heic"),
+        (
+            lambda: _zip_bytes("[Content_Types].xml", "word/document.xml"),
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ),
+        (
+            lambda: _zip_bytes("[Content_Types].xml", "ppt/presentation.xml"),
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ),
+        (lambda: _zip_bytes("payload.exe"), None),  # a ZIP, but not an Office file
+        (lambda: b"PK\x03\x04 not really a zip", None),
+        (lambda: _EPS_BYTES, None),
+        (lambda: b"MZ\x00\x00", None),
+        (lambda: b"\x00\x00\x00\x18ftypavif\x00\x00\x00\x00", None),
+        (lambda: b"", None),
+    ],
+)
+def test_detect_mime_goes_by_content(content, expected):
+    from meeting_minutes.attachments.sniff import detect_mime
+
+    fileobj = io.BytesIO(content())
+    assert detect_mime(fileobj) == expected
+    assert fileobj.tell() == 0, "the file must be left at its start for the upload"
+
+
+def test_api_upload_refuses_file_that_only_claims_to_be_an_image(client, meeting_id, data_dir):
+    response = client.post(
+        f"/api/meetings/{meeting_id}/attachments",
+        files={"file": ("screenshot.png", _EPS_BYTES, "image/png")},
+    )
+    assert response.status_code == 415
+    assert not (data_dir / "attachments" / meeting_id).exists()
+
+
+def test_api_upload_records_the_type_found_in_the_file(client, meeting_id):
+    """A PNG sent as a PDF is stored, and later read, as the image it is."""
+    response = client.post(
+        f"/api/meetings/{meeting_id}/attachments",
+        files={"file": ("report.pdf", _png_bytes(), "application/pdf")},
+    )
+    assert response.status_code == 202, response.text
+    assert response.json()["mime_type"] == "image/png"
+    assert response.json()["kind"] == "image"
+
+
+def test_api_upload_accepts_generic_content_type(client, meeting_id):
+    response = client.post(
+        f"/api/meetings/{meeting_id}/attachments",
+        files={"file": ("doc.pdf", _minimal_pdf_bytes("body"), "application/octet-stream")},
+    )
+    assert response.status_code == 202, response.text
+    assert response.json()["mime_type"] == "application/pdf"
+
+
+def test_api_upload_refuses_oversized_file_before_storing_it(app, client, meeting_id, data_dir):
+    from meeting_minutes.config import AttachmentsConfig
+
+    app.dependency_overrides[get_config] = lambda: AppConfig(
+        data_dir=str(data_dir), attachments=AttachmentsConfig(max_file_size_mb=0)
+    )
+    response = client.post(
+        f"/api/meetings/{meeting_id}/attachments",
+        files={"file": ("doc.pdf", _minimal_pdf_bytes("body"), "application/pdf")},
+    )
+    assert response.status_code == 413
+    assert not (data_dir / "attachments" / meeting_id).exists()
+    assert client.get(f"/api/meetings/{meeting_id}/attachments").json() == []
+
+
+def test_extract_goes_by_recorded_type_over_file_name(tmp_path, monkeypatch):
+    import pytesseract  # type: ignore
+
+    path = tmp_path / "report.pdf"
+    path.write_bytes(_png_bytes())
+    monkeypatch.setattr(pytesseract, "get_tesseract_version", lambda: "5.0.0")
+    monkeypatch.setattr(pytesseract, "image_to_string", lambda img, **kw: "from the image")
+
+    assert extract(path, "image/png") == ("from the image", "ocr")
+
+
+@pytest.mark.parametrize("real_format", ["TIFF", "GIF", "BMP", "ICO"])
+def test_extract_image_reads_only_png_jpeg_heic(tmp_path, monkeypatch, real_format):
+    """Pillow decides the decoder from content; a ".png" in another format
+    must not reach that format's decoder."""
+    import pytesseract  # type: ignore
+    from PIL import Image  # type: ignore
+
+    path = tmp_path / "screenshot.png"
+    Image.new("RGB", (32, 32), color=(255, 255, 255)).save(str(path), format=real_format)
+    monkeypatch.setattr(pytesseract, "get_tesseract_version", lambda: "5.0.0")
+    monkeypatch.setattr(pytesseract, "image_to_string", lambda img, **kw: "should not get here")
+
+    with pytest.raises(ExtractionError) as exc_info:
+        extract_image(path)
+    assert "OCR failed" in str(exc_info.value)
+
+
+def test_extract_image_still_reads_jpeg(tmp_path, monkeypatch):
+    import pytesseract  # type: ignore
+    from PIL import Image  # type: ignore
+
+    path = tmp_path / "photo.jpg"
+    Image.new("RGB", (32, 32), color=(255, 255, 255)).save(str(path), format="JPEG")
+    monkeypatch.setattr(pytesseract, "get_tesseract_version", lambda: "5.0.0")
+    monkeypatch.setattr(pytesseract, "image_to_string", lambda img, **kw: "jpeg text")
+
+    assert extract_image(path) == ("jpeg text", "ocr")

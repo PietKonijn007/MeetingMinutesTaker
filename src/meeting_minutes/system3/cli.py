@@ -1297,6 +1297,11 @@ def serve_cmd(
             raise typer.Exit(code=0)
 
     console.print(f"[green]Starting API server on {host}:{port}[/green]")
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        console.print(
+            "[dim]Other devices can open it by IP address. To use a host name "
+            "(e.g. mymac.local), add it to api.allowed_hosts in config.yaml.[/dim]"
+        )
     uvicorn.run(
         "meeting_minutes.api.main:app",
         host=host,

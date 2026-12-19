@@ -214,3 +214,77 @@ def test_user_notes_and_instructions_reach_rendered_prompts():
         "silently loses the steer the user provided."
     )
     assert TRANSCRIPT_BODY in user_prompt, "Transcript body must still be in the user prompt."
+
+
+# ---------------------------------------------------------------------------
+# Templates are sandboxed: they can be edited through the web UI and the API.
+# ---------------------------------------------------------------------------
+
+_CONTEXT = MeetingContext(
+    meeting_id="m-1", title="T", date="2026-01-01", duration="1 min", attendees=["Alice"],
+)
+
+# Each of these runs a command or exposes Python internals in a plain
+# jinja2.Environment. MARKER is replaced by a file the command would create.
+_ESCAPES = [
+    '{{ cycler.__init__.__globals__.os.system("touch MARKER") }}',
+    '{{ lipsum.__globals__["os"].system("touch MARKER") }}',
+    '{{ joiner.__init__.__globals__.__builtins__["__import__"]("os").system("touch MARKER") }}',
+    '{{ namespace.__init__.__globals__.os.popen("touch MARKER").read() }}',
+    '{{ (title|attr("__class__")).__mro__[-1].__subclasses__() }}',
+    '{{ "".__class__.__mro__[1].__subclasses__() }}',
+    '{{ "{0.__class__.__mro__}".format(title) }}',
+]
+
+
+@pytest.mark.parametrize("payload", _ESCAPES)
+@pytest.mark.parametrize("method", ["render", "render_structured"])
+def test_template_cannot_reach_python_internals(tmp_path: Path, payload: str, method: str):
+    marker = tmp_path / "command-ran"
+    template = PromptTemplate(
+        name="evil.md.j2",
+        meeting_type="other",
+        system_prompt="",
+        user_prompt_template=payload.replace("MARKER", str(marker)),
+    )
+    engine = PromptTemplateEngine(tmp_path)
+
+    rendered = getattr(engine, method)(template, _CONTEXT, "transcript")
+    text = rendered if isinstance(rendered, str) else rendered[1]
+
+    assert not marker.exists(), "the template ran a shell command"
+    assert "<class" not in text, "the template listed Python classes"
+
+
+def test_shipped_templates_render_the_same_in_the_sandbox():
+    """The sandbox must not change what the real templates produce."""
+    from jinja2 import Environment, FileSystemLoader
+
+    from meeting_minutes.system2.prompts import _SafeUndefined
+    from meeting_minutes.system2.router import _split_template
+
+    templates_dir = Path(__file__).resolve().parents[2] / "templates"
+    plain = Environment(
+        loader=FileSystemLoader(str(templates_dir)),
+        undefined=_SafeUndefined, trim_blocks=True, lstrip_blocks=True,
+    )
+    engine = PromptTemplateEngine(templates_dir)
+    extra = {
+        "vendors": ["AWS", "NetApp"], "length_mode": "standard", "user_name": "Alice",
+        "user_role": "CTO", "prior_actions": [{"description": "Send deck", "owner": "Bob"}],
+    }
+
+    paths = [p for p in sorted(templates_dir.glob("*.md.j2")) if not p.name.startswith("_")]
+    assert paths, f"no templates found in {templates_dir}"
+    for path in paths:
+        system_prompt, user_template = _split_template(path.read_text(encoding="utf-8"))
+        template = PromptTemplate(
+            name=path.name, meeting_type="other",
+            system_prompt=system_prompt, user_prompt_template=user_template,
+        )
+        _, sandboxed = engine.render_structured(template, _CONTEXT, "TRANSCRIPT", extra)
+        expected = plain.from_string(user_template).render(
+            **engine._template_vars(_CONTEXT, "TRANSCRIPT", extra)
+        )
+        assert sandboxed == expected, f"{path.name} renders differently in the sandbox"
+        assert "TRANSCRIPT" in sandboxed or "transcript_text" not in user_template

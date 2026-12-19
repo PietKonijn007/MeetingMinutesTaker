@@ -319,7 +319,7 @@ POST   /api/attachments/{aid}/reprocess
 
 Validation at boundary (in the handlers):
 - File size against `config.attachments.max_file_size_mb` — reject 413 if over.
-- MIME type against `config.attachments.allowed_mime_types` — reject 415 if not in the list. (We trust the multipart Content-Type but also sniff the first 4096 bytes via `python-magic`.)
+- MIME type against `config.attachments.allowed_mime_types` — reject 415 if not in the list. (The type is read from the file's content by `attachments/sniff.py`; the multipart Content-Type and the file name are not trusted.)
 - URL must parse and have an `http://` or `https://` scheme — reject 422 otherwise.
 - Reject any path traversal in returned filenames — `attachment_id` is uuid-only, never user-supplied.
 

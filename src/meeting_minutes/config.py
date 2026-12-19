@@ -257,6 +257,11 @@ class APIConfig(BaseModel):
         "http://localhost:3000",
         "http://127.0.0.1:3000",
     ]
+    # Extra host names the server may be reached under, e.g. "mymac.local".
+    # localhost, IP addresses and the hosts in cors_origins always work;
+    # any other name is refused, which stops a website from pointing its own
+    # domain at this machine. ["*"] accepts every name.
+    allowed_hosts: list[str] = []
 
 
 class RetentionConfig(BaseModel):
@@ -415,9 +420,8 @@ class AttachmentsConfig(BaseModel):
 
     enabled: bool = True
     max_file_size_mb: int = 50
-    # MIME allowlist enforced at upload. Sniffing-based validation (vs.
-    # trusting the multipart Content-Type alone) lands in a follow-up; for
-    # now we trust the client and lean on the extension whitelist below.
+    # MIME allowlist enforced at upload. The type is read from the file's
+    # content (attachments/sniff.py), not from what the client declares.
     allowed_mime_types: list[str] = Field(
         default_factory=lambda: [
             "application/pdf",

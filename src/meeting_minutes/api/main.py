@@ -11,6 +11,8 @@ from fastapi.staticfiles import StaticFiles
 
 from meeting_minutes.api.auth import ApiKeyMiddleware
 from meeting_minutes.api.rate_limit import RateLimitMiddleware
+from meeting_minutes.api.request_guard import RequestGuardMiddleware
+from meeting_minutes.api.static_files import resolve_static_file
 from meeting_minutes.config import ConfigLoader, resolve_db_path
 from meeting_minutes.env import load_dotenv
 from meeting_minutes.system3.db import get_session_factory
@@ -122,6 +124,15 @@ app.add_middleware(
 # X-Api-Key header.  When empty (default), the middleware is a no-op.
 app.add_middleware(ApiKeyMiddleware, api_key=_boot_config.security.api_key)
 
+# ── Requests sent here by other websites ─────────────────────────────────
+# Added last so it runs first: a page open in the user's browser can reach
+# a localhost server even though no other machine can.
+app.add_middleware(
+    RequestGuardMiddleware,
+    allowed_hosts=_boot_config.api.allowed_hosts,
+    allowed_origins=_boot_config.api.cors_origins,
+)
+
 # ── Routers ───────────────────────────────────────────────────────────────
 from meeting_minutes.api.routes.actions import router as actions_router  # noqa: E402
 from meeting_minutes.api.routes.attachments import router as attachments_router  # noqa: E402
@@ -197,8 +208,8 @@ if _web_build.is_dir():
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa_fallback(full_path: str):
         # If a real file exists in build dir (e.g. robots.txt), serve it
-        requested = _web_build / full_path
-        if requested.is_file() and ".." not in full_path:
+        requested = resolve_static_file(_web_build, full_path)
+        if requested is not None:
             return FileResponse(
                 str(requested), headers=_NO_CACHE if requested.suffix == ".html" else None
             )

@@ -67,14 +67,25 @@ def extract(path: Path, mime_type: str | None) -> tuple[str, str]:
 def _resolve_handler(
     path: Path, mime_type: str | None
 ) -> Callable[[Path], tuple[str, str]] | None:
-    ext = path.suffix.lower()
-    if mime_type == _PDF_MIME or ext == ".pdf":
+    # The recorded type was read from the file's content at upload, so it
+    # wins over the name: a PNG called "report.pdf" is an image.
+    if mime_type == _PDF_MIME:
         return extract_pdf
-    if mime_type == _DOCX_MIME or ext == ".docx":
+    if mime_type == _DOCX_MIME:
         return extract_docx
-    if mime_type == _PPTX_MIME or ext == ".pptx":
+    if mime_type == _PPTX_MIME:
         return extract_pptx
-    if (mime_type and mime_type.startswith("image/")) or ext in _IMAGE_EXTS:
+    if mime_type and mime_type.startswith("image/"):
+        return extract_image
+
+    ext = path.suffix.lower()
+    if ext == ".pdf":
+        return extract_pdf
+    if ext == ".docx":
+        return extract_docx
+    if ext == ".pptx":
+        return extract_pptx
+    if ext in _IMAGE_EXTS:
         return extract_image
     return None
 
@@ -372,16 +383,20 @@ def extract_image(path: Path) -> tuple[str, str]:
             "to pick up the new dependencies."
         ) from exc
 
-    # HEIC support is opt-in: pillow-heif registers itself as a Pillow
-    # plugin when imported. We import lazily so a missing pillow-heif
-    # only matters for HEIC inputs (which is the common case for iPhone
-    # screenshots).
-    if path.suffix.lower() == ".heic":
-        try:
-            import pillow_heif  # type: ignore
+    # Pillow picks a decoder from the file's content, whatever its name
+    # says, and knows some forty formats: a ".png" that is really EPS, TIFF
+    # or FlashPix would reach that format's decoder. Only these may be read.
+    formats = ["PNG", "JPEG"]
 
-            pillow_heif.register_heif_opener()
-        except ImportError as exc:
+    # HEIC (iPhone screenshots) comes from the pillow-heif plugin. A missing
+    # plugin only matters for HEIC inputs.
+    try:
+        import pillow_heif  # type: ignore
+
+        pillow_heif.register_heif_opener()
+        formats.append("HEIF")
+    except ImportError as exc:
+        if path.suffix.lower() == ".heic":
             raise ExtractionError(
                 "HEIC support requires pillow-heif. Reinstall the project "
                 "to pick up the new dependency."
@@ -394,7 +409,7 @@ def extract_image(path: Path) -> tuple[str, str]:
         )
 
     try:
-        with Image.open(path) as img:
+        with Image.open(path, formats=formats) as img:
             # Force-load and convert to a mode tesseract handles cleanly.
             # Some PNGs come in palette mode and produce odd OCR output
             # without normalization.
