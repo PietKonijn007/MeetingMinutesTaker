@@ -8,7 +8,12 @@ so existing installations are unaffected.
 Exemptions:
 - ``GET /api/health`` — monitoring probes should work without credentials.
 - Non-API paths (``/``, ``/_app/*``, static assets) are never gated.
-- WebSocket upgrade requests are handled by ws_tokens.py and are exempt here.
+
+WebSocket connections never reach ``dispatch``: ``BaseHTTPMiddleware`` passes
+them straight through, and they authenticate with a one-time token instead
+(ws_tokens.py). So no HTTP request is let through for looking like one. An
+``Upgrade: websocket`` header on an ordinary request is just a header anyone
+can add, and must not skip the key check.
 """
 
 from __future__ import annotations
@@ -46,10 +51,6 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
         for prefix in _EXEMPT_PREFIXES:
             if path.startswith(prefix):
                 return await call_next(request)
-
-        # WebSocket upgrades are authenticated via one-time tokens
-        if request.headers.get("upgrade", "").lower() == "websocket":
-            return await call_next(request)
 
         provided = request.headers.get("x-api-key", "")
         if not provided or not hmac.compare_digest(provided, self._api_key):

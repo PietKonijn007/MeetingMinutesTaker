@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 from starlette.testclient import TestClient
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 
 from meeting_minutes.api.auth import ApiKeyMiddleware
@@ -29,6 +29,16 @@ def _make_app(api_key: str = "") -> FastAPI:
     @app.get("/other")
     def other():
         return {"page": "home"}
+
+    @app.put("/api/templates/{meeting_type}")
+    def write_template(meeting_type: str):
+        return {"saved": meeting_type}
+
+    @app.websocket("/ws/recording")
+    async def ws_recording(websocket: WebSocket):
+        await websocket.accept()
+        await websocket.send_text("connected")
+        await websocket.close()
 
     return app
 
@@ -82,6 +92,32 @@ class TestKeyConfigured:
         client = TestClient(_make_app(self.KEY))
         resp = client.get("/other")
         assert resp.status_code == 200
+
+    @pytest.mark.parametrize(
+        "headers",
+        [
+            {"Upgrade": "websocket"},
+            {"Upgrade": "WebSocket"},
+            {"Upgrade": "websocket", "Connection": "Upgrade"},
+        ],
+    )
+    def test_upgrade_header_does_not_skip_the_key(self, headers):
+        """Anyone can add this header to an ordinary request."""
+        client = TestClient(_make_app(self.KEY))
+        assert client.get("/api/meetings", headers=headers).status_code == 401
+        assert client.put("/api/templates/standup", headers=headers).status_code == 401
+
+    def test_upgrade_header_with_the_key_is_allowed(self):
+        client = TestClient(_make_app(self.KEY))
+        headers = {"Upgrade": "websocket", "X-Api-Key": self.KEY}
+        assert client.get("/api/meetings", headers=headers).status_code == 200
+
+    def test_websocket_handshake_is_not_gated_here(self):
+        """A real WebSocket never reaches this middleware; its endpoint
+        checks a one-time token instead (see ws_tokens.py)."""
+        client = TestClient(_make_app(self.KEY))
+        with client.websocket_connect("/ws/recording") as ws:
+            assert ws.receive_text() == "connected"
 
 
 class TestRecordingState:
