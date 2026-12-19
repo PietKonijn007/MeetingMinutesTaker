@@ -186,8 +186,13 @@ class PipelineConfig(BaseModel):
     # applies when nothing is unfinished.
     supervisor_interval_seconds: int = Field(default=120, ge=5)
     supervisor_idle_interval_seconds: int = Field(default=900, ge=5)
-    # Report a transcription as stuck after this long without progress.
+    # Stop and retry a transcription after this long without progress.
     stall_minutes: int = Field(default=10, ge=1)
+    # Transcribe in a separate process, so a hang or crash can't affect the
+    # server. Off: a hung transcription is reported but can't be stopped.
+    isolate_transcription: bool = True
+    # macOS: no idle sleep while a meeting is processed (lid close still sleeps).
+    prevent_sleep: bool = True
     # Pick up meetings left unfinished in the last N days that were never
     # queued (e.g. interrupted before an upgrade). 0 turns this off.
     adopt_unfinished_days: int = 7

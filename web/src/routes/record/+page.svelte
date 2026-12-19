@@ -8,6 +8,7 @@
   import { MEETING_TYPE_GROUPS } from '$lib/meetingTypes.js';
   import ConfirmModal from '$lib/components/ConfirmModal.svelte';
   import AttachmentsPanel from '$lib/components/AttachmentsPanel.svelte';
+  import PipelineJobs from '$lib/components/PipelineJobs.svelte';
 
   // sessionStorage keys — survive tab navigation while the recording is in
   // flight, cleared once the user pushes Stop. Scoped to a single browser
@@ -538,23 +539,6 @@
     }
     notesPointerDownSize = null;
   }
-
-  /**
-   * Determine step completion status for a pipeline job.
-   */
-  function stepStatus(job, step) {
-    const stepOrder = ['transcribing', 'generating', 'indexing'];
-    const stepIdx = stepOrder.indexOf(step);
-    const jobIdx = stepOrder.indexOf(job.step);
-
-    if (job.step === 'done' || job.step === 'error') {
-      // If done, all steps are done. If error, mark steps up to where it failed.
-      return job.step === 'done' ? 'done' : (jobIdx > stepIdx ? 'done' : jobIdx === stepIdx ? 'error' : 'pending');
-    }
-    if (jobIdx > stepIdx) return 'done';
-    if (jobIdx === stepIdx) return 'active';
-    return 'pending';
-  }
 </script>
 
 <!--
@@ -1063,65 +1047,8 @@
     onConfirm={cancelRecording}
   />
 
-  <!-- Active Pipelines — always shown below recording controls -->
-  {#if activePipelines.length > 0}
-    <div class="mt-8 w-full">
-      <h3 class="text-sm font-medium text-[var(--text-secondary)] mb-3">Processing</h3>
-      {#each activePipelines as job}
-        <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-4 mb-3">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-sm font-medium text-[var(--text-primary)]">
-              Meeting {job.meeting_id.slice(0, 8)}...
-            </span>
-            <div class="flex items-center gap-3">
-              <span class="text-xs text-[var(--text-muted)]">
-                {Math.round(job.elapsed_seconds)}s
-              </span>
-              {#if job.step === 'done'}
-                <a
-                  href="/meeting/{job.meeting_id}"
-                  class="text-xs text-[var(--accent)] hover:underline"
-                >
-                  View
-                </a>
-              {/if}
-            </div>
-          </div>
-          <!-- Step indicator -->
-          <div class="flex items-center gap-2 text-xs">
-            {#each ['transcribing', 'generating', 'indexing'] as step, i}
-              {@const status = stepStatus(job, step)}
-              <div class="flex items-center gap-1">
-                {#if status === 'done'}
-                  <span class="text-green-500">&#10003;</span>
-                {:else if status === 'active'}
-                  <span class="text-[var(--accent)] animate-pulse">&#9203;</span>
-                {:else if status === 'error'}
-                  <span class="text-red-500">&#10007;</span>
-                {:else}
-                  <span class="text-[var(--text-muted)]">&#9675;</span>
-                {/if}
-                <span class="{status === 'active' ? 'text-[var(--accent)] font-medium' : status === 'done' ? 'text-green-500' : status === 'error' ? 'text-red-500' : 'text-[var(--text-muted)]'}">
-                  {step === 'transcribing' ? 'Transcribe' : step === 'generating' ? 'Generate' : 'Index'}
-                </span>
-              </div>
-              {#if i < 2}
-                <span class="text-[var(--text-muted)]">&rarr;</span>
-              {/if}
-            {/each}
-            {#if job.step === 'done'}
-              <span class="text-green-500 font-medium ml-2">&#10003; Done</span>
-            {:else if job.step === 'error'}
-              <span class="text-red-500 font-medium ml-2">&#10007; Error</span>
-            {/if}
-          </div>
-          {#if job.step === 'error' && job.error}
-            <p class="mt-2 text-xs text-red-500 truncate" title={job.error}>{job.error}</p>
-          {/if}
-        </div>
-      {/each}
-    </div>
-  {/if}
+  <!-- Always shown below recording controls -->
+  <PipelineJobs jobs={activePipelines} />
 </div>
 
 <style>

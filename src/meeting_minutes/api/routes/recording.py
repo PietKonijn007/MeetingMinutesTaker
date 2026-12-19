@@ -406,6 +406,7 @@ async def run_pipeline_job(meeting_id: str, from_stage, first_run: bool, config:
 
         # Done
         job["step"] = "done"
+        job["finished_at"] = time.time()
     except asyncio.CancelledError:
         job["step"] = "error"
         job["error"] = "Interrupted — resumes when the server starts again"
@@ -465,22 +466,11 @@ def recording_status():
 
 
 @router.get("/api/pipelines", response_model=list[PipelineJobStatus])
-def list_pipelines():
-    """Return all active/recent pipeline jobs."""
-    now = time.time()
-    result = []
-    for mid, job in _pipeline_jobs.items():
-        result.append(
-            PipelineJobStatus(
-                meeting_id=mid,
-                step=job["step"],
-                progress=job["progress"],
-                error=job.get("error"),
-                started_at=job["started_at"],
-                elapsed_seconds=round(now - job["started_at"], 1),
-            )
-        )
-    return result
+def list_pipelines(session: Annotated[Session, Depends(get_db_session)]):
+    """Meetings that are waiting, running, retrying, failed or just finished."""
+    from meeting_minutes.api.job_view import pipeline_jobs_view
+
+    return pipeline_jobs_view(session, _pipeline_jobs)
 
 
 @router.get("/api/languages")

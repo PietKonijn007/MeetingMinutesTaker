@@ -358,9 +358,14 @@ class RecordingStatusResponse(BaseModel):
 
 class PipelineJobStatus(BaseModel):
     meeting_id: str
-    step: str  # "saving" | "transcribing" | "generating" | "indexing" | "done" | "error"
+    title: str | None = None
+    status: str  # "queued" | "running" | "retry_wait" | "succeeded" | "failed"
+    step: str  # "transcribing" | "generating" | "indexing" | "done"
     progress: float  # 0.0–1.0
+    detail: str | None = None  # e.g. "transcribed 12:30 of 45:00"
     error: str | None = None
+    attempts: int = 0
+    next_attempt_at: str | None = None
     started_at: float
     elapsed_seconds: float
 

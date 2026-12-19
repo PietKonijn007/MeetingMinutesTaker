@@ -230,6 +230,7 @@ export const api = {
     request('/audio-devices' + (refresh ? '?refresh=true' : '')),
   getLanguages: () => request('/languages'),
   getPipelines: () => request('/pipelines'),
+  resumePipeline: (id) => request(`/meetings/${id}/resume`, { method: 'POST', body: '{}' }),
 
   // Config
   getConfig: () => request('/config'),

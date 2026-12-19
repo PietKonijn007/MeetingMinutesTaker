@@ -39,12 +39,20 @@ async def ws_recording(websocket: WebSocket):
     if not await _authenticate_ws(websocket):
         return
     await websocket.accept()
+    session_factory = websocket.app.state.session_factory
+
+    def _load_jobs() -> list[dict]:
+        from meeting_minutes.api.job_view import pipeline_jobs_view
+        from meeting_minutes.api.routes.recording import _pipeline_jobs
+
+        with session_factory() as session:
+            return pipeline_jobs_view(session, _pipeline_jobs)
+
+    pipelines: list[dict] = []
+    refresh_jobs_at = 0.0
     try:
         while True:
-            from meeting_minutes.api.routes.recording import (
-                _current_recording,
-                _pipeline_jobs,
-            )
+            from meeting_minutes.api.routes.recording import _current_recording
 
             state = _current_recording["state"]
             meeting_id = _current_recording["meeting_id"]
@@ -58,18 +66,10 @@ async def ws_recording(websocket: WebSocket):
                 if engine and hasattr(engine, "get_audio_level"):
                     audio_level = round(engine.get_audio_level(), 3)
 
-            # Build pipelines list
-            now = time.time()
-            pipelines = []
-            for mid, job in _pipeline_jobs.items():
-                pipelines.append({
-                    "meeting_id": mid,
-                    "step": job["step"],
-                    "progress": job["progress"],
-                    "error": job.get("error"),
-                    "started_at": job["started_at"],
-                    "elapsed_seconds": round(now - job["started_at"], 1),
-                })
+            # Audio level needs fast updates; job state doesn't.
+            if time.monotonic() >= refresh_jobs_at:
+                pipelines = await asyncio.to_thread(_load_jobs)
+                refresh_jobs_at = time.monotonic() + 1.0
 
             payload = {
                 "recording": {
