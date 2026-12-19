@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
-from meeting_minutes.api.deps import get_config
+from meeting_minutes.api.deps import get_config, get_db_session
 from meeting_minutes.config import AppConfig
 
 router = APIRouter(tags=["upload"])
@@ -24,6 +24,7 @@ class UploadResponse(BaseModel):
 @router.post("/api/upload-transcript", response_model=UploadResponse)
 async def upload_transcript(
     config: Annotated[AppConfig, Depends(get_config)],
+    session: Annotated[Session, Depends(get_db_session)],
     file: UploadFile = File(...),
     title: str = Form("Uploaded Meeting"),
     date: str = Form(...),  # YYYY-MM-DD
@@ -33,11 +34,7 @@ async def upload_transcript(
     language: str = Form("en"),
 ):
     """Upload an external transcript file and generate meeting minutes."""
-    from meeting_minutes.api.routes.recording import (
-        _ensure_pipeline_worker,
-        _pipeline_jobs,
-        _pipeline_queue,
-    )
+    from meeting_minutes.api.routes.recording import queue_pipeline
     from meeting_minutes.system2.transcript_parser import parse_uploaded_transcript
 
     # Read file content
@@ -92,14 +89,7 @@ async def upload_transcript(
     print(f"  Text length: {len(content):,} chars | Segments: {len(transcript_json.transcript.get('segments', []))}")
 
     # Enqueue pipeline job (generation + ingestion)
-    _pipeline_jobs[meeting_id] = {
-        "step": "queued",
-        "progress": 0.0,
-        "error": None,
-        "started_at": time.time(),
-    }
-    _pipeline_queue.put_nowait((meeting_id, config))
-    _ensure_pipeline_worker()
+    queue_pipeline(session, meeting_id)
 
     return UploadResponse(
         meeting_id=meeting_id,

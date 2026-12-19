@@ -45,14 +45,11 @@ _current_recording: dict = {
     "language": None,
 }
 
-# Background pipeline jobs (many can be tracked, but run sequentially via queue)
+# Live progress of pipeline jobs, for the UI only. The queue itself is the
+# ``pipeline_jobs`` table; the supervisor runs one job at a time from it
+# (Whisper large-v3 uses ~10GB RAM, two concurrent would thrash).
 # { meeting_id: { "step": "transcribing", "progress": 0.5, "error": None, "started_at": time.time() } }
 _pipeline_jobs: dict[str, dict] = {}
-
-# Pipeline queue — ensures only one heavy pipeline runs at a time
-# (Whisper large-v3 uses ~10GB RAM, two concurrent would thrash)
-_pipeline_queue: asyncio.Queue = asyncio.Queue()
-_pipeline_worker_started = False
 
 
 @router.post("/api/recording/start", response_model=RecordingStartResponse)
@@ -154,6 +151,7 @@ def start_recording(
 @router.post("/api/recording/stop")
 async def stop_recording(
     config: Annotated[AppConfig, Depends(get_config)],
+    session: Annotated[Session, Depends(get_db_session)],
     body: RecordingStopRequest = RecordingStopRequest(),
 ):
     """Stop recording and trigger the pipeline. Optionally include notes and speaker names."""
@@ -231,17 +229,7 @@ async def stop_recording(
             stop_language or "unchanged",
         )
 
-    # Create pipeline job entry — starts as "queued" until the worker picks it up
-    _pipeline_jobs[meeting_id] = {
-        "step": "queued",
-        "progress": 0.0,
-        "error": None,
-        "started_at": time.time(),
-    }
-
-    # Enqueue pipeline job (runs sequentially to avoid memory thrashing)
-    _pipeline_queue.put_nowait((meeting_id, config))
-    _ensure_pipeline_worker()
+    queue_pipeline(session, meeting_id)
 
     return {
         "status": "processing",
@@ -340,31 +328,42 @@ async def cancel_recording(
     }
 
 
+def queue_pipeline(session: Session, meeting_id: str, from_stage=None) -> None:
+    """Save the meeting as waiting to be processed and wake the supervisor."""
+    from meeting_minutes.pipeline_jobs import enqueue
+
+    enqueue(session, meeting_id, from_stage)
+    _pipeline_jobs[meeting_id] = {
+        "step": "queued",
+        "progress": 0.0,
+        "error": None,
+        "started_at": time.time(),
+    }
+    _ensure_pipeline_worker()
+
+
 def _ensure_pipeline_worker():
-    """Start the pipeline worker if not already running."""
-    global _pipeline_worker_started
-    if not _pipeline_worker_started:
-        _pipeline_worker_started = True
-        asyncio.create_task(_pipeline_worker())
+    """Let the supervisor pick up newly queued work right away."""
+    from meeting_minutes.pipeline_supervisor import wake_active
+
+    wake_active()
 
 
-async def _pipeline_worker():
-    """Process pipeline jobs one at a time from the queue."""
-    global _pipeline_worker_started
-    try:
-        while True:
-            meeting_id, config = await asyncio.wait_for(_pipeline_queue.get(), timeout=300)
-            await _run_pipeline(meeting_id, config)
-            _pipeline_queue.task_done()
-    except (asyncio.TimeoutError, asyncio.CancelledError, KeyboardInterrupt):
-        pass
-    finally:
-        _pipeline_worker_started = False
+def active_recording_id() -> str | None:
+    """Meeting being recorded right now, if any."""
+    if _current_recording["state"] != "recording":
+        return None
+    return _current_recording["meeting_id"]
 
 
-async def _run_pipeline(meeting_id: str, config: AppConfig):
-    """Run the full pipeline for a meeting as a background task."""
-    job = _pipeline_jobs[meeting_id]
+async def run_pipeline_job(meeting_id: str, from_stage, first_run: bool, config: AppConfig):
+    """Run or resume one meeting's pipeline, tracking progress for the UI."""
+    job = _pipeline_jobs[meeting_id] = {
+        "step": "queued",
+        "progress": 0.0,
+        "error": None,
+        "started_at": time.time(),
+    }
     try:
         from meeting_minutes.pipeline import PipelineOrchestrator
 
@@ -400,25 +399,28 @@ async def _run_pipeline(meeting_id: str, config: AppConfig):
         orchestrator.run_ingestion = _tracked_ingest
 
         # Run the FULL pipeline (includes backup, Obsidian export, retention)
-        await orchestrator.run_full_pipeline(meeting_id)
+        if first_run and from_stage is None:
+            await orchestrator.run_full_pipeline(meeting_id)
+        else:
+            await orchestrator.resume_from(meeting_id, from_stage=from_stage)
 
         # Done
         job["step"] = "done"
-    except (asyncio.CancelledError, KeyboardInterrupt):
+    except asyncio.CancelledError:
         job["step"] = "error"
-        job["error"] = "Cancelled (server shutting down)"
-        return
+        job["error"] = "Interrupted — resumes when the server starts again"
+        raise
     except Exception as exc:
         job["step"] = "error"
         job["error"] = str(exc)
         logger.error("Pipeline error for meeting %s: %s: %s", meeting_id, type(exc).__name__, exc, exc_info=True)
 
-    # Clean up after 60 seconds so UI can see completion
-    try:
-        await asyncio.sleep(60)
-    except (asyncio.CancelledError, KeyboardInterrupt):
-        pass
-    _pipeline_jobs.pop(meeting_id, None)
+    # Keep the result visible for a minute, unless a retry has replaced it.
+    def _forget():
+        if _pipeline_jobs.get(meeting_id) is job:
+            del _pipeline_jobs[meeting_id]
+
+    asyncio.get_running_loop().call_later(60, _forget)
 
 
 @router.get("/api/recording/preflight")

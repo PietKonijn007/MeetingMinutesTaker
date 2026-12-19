@@ -233,6 +233,13 @@ class StorageEngine:
 
         self._session.delete(meeting)
 
+        # Drop queued work. A runner that is mid-flight notices its lease is
+        # gone before the next stage and stops.
+        self._session.execute(
+            text("DELETE FROM pipeline_jobs WHERE meeting_id = :mid"),
+            {"mid": meeting_id},
+        )
+
         # Remove from FTS index
         self._session.execute(
             text("DELETE FROM meetings_fts WHERE meeting_id = :mid"),

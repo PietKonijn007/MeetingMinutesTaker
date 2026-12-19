@@ -239,7 +239,7 @@ pipeline_stages (
   - `next_stage(meeting_id) -> Stage | None` returns the first non-succeeded stage, respecting dependencies.
 - Supervisor at server startup (in `main.py` lifespan):
   - Find any `running` stage with no `finished_at` (crashed mid-run).
-  - Reset to `failed` with `last_error='interrupted'` (not auto-resumed — user decides).
+  - Reset to `failed` with `last_error='interrupted'` (not auto-resumed — user decides). **Superseded:** the pipeline supervisor now resumes automatically (`pipeline_supervisor.py`).
   - Log summary "N meetings have interrupted stages — see /meeting/:id or run `mm resume`".
 - CLI additions:
   - `mm status <meeting_id>` — prints the stage table with colored status.

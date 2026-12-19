@@ -92,6 +92,11 @@ def _record_successful_model(provider: str, model: str) -> None:
         pass  # Non-critical — don't break pipeline for model tracking
 
 
+def _clock(seconds: float) -> str:
+    minutes, secs = divmod(int(seconds), 60)
+    return f"{minutes}:{secs:02d}"
+
+
 class PipelineOrchestrator:
     """Coordinate recording → transcription → generation → ingestion."""
 
@@ -102,6 +107,8 @@ class PipelineOrchestrator:
         self._recordings_dir = self._data_dir / "recordings"
         self._transcripts_dir = self._data_dir / "transcripts"
         self._minutes_dir = self._data_dir / "minutes"
+        self._failed_stage = "pipeline"
+        self._lease = None  # JobLease while this orchestrator runs a pipeline
 
     # -----------------------------------------------------------------------
     # Pipeline state helpers (PIP-1)
@@ -115,6 +122,56 @@ class PipelineOrchestrator:
         db_path.parent.mkdir(parents=True, exist_ok=True)
         session_factory = get_session_factory(f"sqlite:///{db_path}")
         return session_factory()
+
+    def _stage_states(self, meeting_id: str):
+        session = self._state_session()
+        try:
+            return get_stages(session, meeting_id)
+        finally:
+            session.close()
+
+    @contextmanager
+    def _job_lease(self, meeting_id: str):
+        """Hold the exclusive right to process ``meeting_id`` and record the
+        outcome: done, retry later, or failed for good (which notifies)."""
+        from meeting_minutes.pipeline_jobs import JobLease, JobStatus
+        from meeting_minutes.system3.db import get_session_factory
+
+        db_path = resolve_db_path(self._config.storage.sqlite_path)
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        lease = JobLease(
+            get_session_factory(f"sqlite:///{db_path}"),
+            meeting_id,
+            self._config.pipeline.retry_delays_minutes,
+        )
+        lease.acquire()
+        self._lease = lease
+        try:
+            yield
+        except Exception as exc:
+            status = lease.finish(exc)
+            if status == JobStatus.RETRY_WAIT:
+                self._logger.warning("Meeting %s will be retried: %s", meeting_id, exc)
+            elif status == JobStatus.FAILED:
+                self._notify_failed(meeting_id, self._failed_stage, str(exc))
+            raise
+        except BaseException:
+            # Shutdown or Ctrl-C: leave the work for the next run.
+            lease.release()
+            raise
+        else:
+            lease.finish()
+        finally:
+            lease.stop()
+            self._lease = None
+
+    def _report_progress(self, note: str, stall_after_seconds: int | None = None) -> None:
+        if self._lease is None:
+            return
+        if stall_after_seconds is None:
+            self._lease.report_progress(note)
+        else:
+            self._lease.report_progress(note, stall_after_seconds)
 
     # -----------------------------------------------------------------------
     # SPK-1: speaker identity
@@ -218,6 +275,9 @@ class PipelineOrchestrator:
             artifact_path: str | None = None
 
         ctx = _Ctx()
+        if self._lease is not None:
+            self._lease.ensure_owned()
+            self._report_progress(stage.value)
         session = self._state_session()
         try:
             mark_running(session, meeting_id, stage)
@@ -232,12 +292,8 @@ class PipelineOrchestrator:
                 mark_failed(session, meeting_id, stage, str(exc))
             finally:
                 session.close()
-            # NOT-1: fire a desktop notification on stage failure. Wrap
-            # defensively — notifications must never break the pipeline.
-            try:
-                self._notify_failed(meeting_id, stage.value, str(exc))
-            except Exception as notif_exc:  # pragma: no cover - defensive
-                self._logger.debug("Failure notification dispatch failed: %s", notif_exc)
+            # The lease decides whether this is retried or reported to the user.
+            self._failed_stage = stage.value
             raise
         else:
             session = self._state_session()
@@ -355,6 +411,10 @@ class PipelineOrchestrator:
         if meeting_id is None:
             meeting_id = str(uuid.uuid4())
 
+        with self._job_lease(meeting_id):
+            return await self._run_full_pipeline(meeting_id)
+
+    async def _run_full_pipeline(self, meeting_id: str) -> str:
         pipeline_start = time.time()
         self._logger.info("Pipeline start — meeting %s", meeting_id)
         _console(f"\n{'='*60}", "bold")
@@ -503,6 +563,14 @@ class PipelineOrchestrator:
             )
         _console(f"  Transcribing...", "yellow")
 
+        stall_seconds = self._config.pipeline.stall_minutes * 60
+
+        def _on_progress(done: float, total: float | None) -> None:
+            of = f" of {_clock(total)}" if total else ""
+            self._report_progress(f"transcribed {_clock(done)}{of}", stall_seconds)
+
+        engine.progress_callback = _on_progress
+
         t0 = time.time()
         result = await asyncio.get_event_loop().run_in_executor(
             None, lambda: engine.transcribe(audio_path, language=lang)
@@ -541,6 +609,7 @@ class PipelineOrchestrator:
         diarize_engine: DiarizationEngine | None = None
         if self._config.diarization.enabled:
             _console(f"  Speaker diarization...", "yellow")
+            self._report_progress("identifying speakers")
             self._logger.info("Speaker diarization starting (engine=%s)", self._config.diarization.engine)
             if not os.environ.get("HF_TOKEN"):
                 self._logger.warning("HF_TOKEN environment variable not set — diarization will likely fail. Get a token at huggingface.co/settings/tokens and accept the license at huggingface.co/pyannote/speaker-diarization-3.1")
@@ -632,13 +701,16 @@ class PipelineOrchestrator:
 
         # Write transcript JSON
         from meeting_minutes.models import AudioRecordingResult
-        from datetime import datetime, timezone
+        from datetime import datetime, timedelta, timezone
 
+        # The audio is written when recording stops. Using that instead of "now"
+        # keeps the right date when processing is resumed hours or days later.
+        recorded_until = datetime.fromtimestamp(audio_path.stat().st_mtime, timezone.utc)
         recording_result = AudioRecordingResult(
             meeting_id=meeting_id,
             audio_file=str(audio_path),
-            start_time=datetime.now(timezone.utc),
-            end_time=datetime.now(timezone.utc),
+            start_time=recorded_until - timedelta(seconds=duration),
+            end_time=recorded_until,
             duration_seconds=duration,
             sample_rate=self._config.recording.sample_rate,
             recording_device=self._config.recording.audio_device,
@@ -1521,6 +1593,10 @@ class PipelineOrchestrator:
         INGEST / EMBED / EXPORT. CAPTURE is a no-op here (audio is either on
         disk or it isn't). TRANSCRIBE+DIARIZE are covered by run_transcription.
         """
+        with self._job_lease(meeting_id):
+            await self._resume_from(meeting_id, from_stage)
+
+    async def _resume_from(self, meeting_id: str, from_stage: Stage | None) -> None:
         if from_stage is None:
             session = self._state_session()
             try:
@@ -1532,11 +1608,7 @@ class PipelineOrchestrator:
             return
 
         # Snapshot current stage states to decide what to skip.
-        session = self._state_session()
-        try:
-            states = {s.stage: s for s in get_stages(session, meeting_id)}
-        finally:
-            session.close()
+        states = {s.stage: s for s in self._stage_states(meeting_id)}
 
         _console(f"\n{'='*60}", "bold")
         _console(f"  RESUME — Meeting {meeting_id[:12]} from {from_stage.value}", "bold yellow")
@@ -1544,6 +1616,7 @@ class PipelineOrchestrator:
 
         order = Stage.ordered()
         start_idx = order.index(from_stage)
+        newly_ingested = False
 
         for stage in order[start_idx:]:
             state = states.get(stage)
@@ -1562,6 +1635,10 @@ class PipelineOrchestrator:
                     ctx.artifact_path = str(path)
                 with self._track_stage(meeting_id, Stage.DIARIZE) as ctx:
                     ctx.artifact_path = str(path)
+                # One call covers both stages; don't run it again for DIARIZE.
+                states.update({
+                    s.stage: s for s in self._stage_states(meeting_id)
+                })
                 continue
             if stage == Stage.GENERATE:
                 with self._track_stage(meeting_id, Stage.GENERATE) as ctx:
@@ -1571,6 +1648,11 @@ class PipelineOrchestrator:
             if stage == Stage.INGEST:
                 with self._track_stage(meeting_id, Stage.INGEST):
                     await self.run_ingestion(meeting_id)
+                newly_ingested = True
+                try:
+                    self._detect_series()
+                except Exception as exc:
+                    self._logger.warning("REC-1 series detection failed: %s", exc)
                 continue
             if stage == Stage.EMBED:
                 try:
@@ -1592,6 +1674,10 @@ class PipelineOrchestrator:
         _console(f"\n{'='*60}", "bold")
         _console(f"  RESUME COMPLETE — {meeting_id[:12]}", "bold green")
         _console(f"{'='*60}\n")
+
+        if newly_ingested:
+            self._maybe_backup()
+            self._notify_complete(meeting_id)
 
     async def retranscribe(
         self,

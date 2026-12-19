@@ -141,3 +141,19 @@ def notify_pipeline_failed(
         meeting_id=meeting_id,
         config=config,
     )
+
+
+def notify_pipeline_stalled(
+    meeting_id: str,
+    title: str,
+    minutes: int,
+    *,
+    config: "NotificationsConfig | None" = None,
+) -> bool:
+    """Fire a "processing seems stuck" notification."""
+    return _notify(
+        title=f"Processing seems stuck: {title}",
+        message=f"No progress for {minutes} min. Restart the server to resume it.",
+        meeting_id=meeting_id,
+        config=config,
+    )

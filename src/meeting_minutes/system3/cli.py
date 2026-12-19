@@ -915,13 +915,26 @@ def status_cmd(
     meeting_id: str = typer.Argument(..., help="Meeting ID"),
 ):
     """Show per-stage pipeline state for a meeting."""
+    from meeting_minutes.pipeline_jobs import as_utc, get_job
     from meeting_minutes.pipeline_state import Stage, get_stages
 
     session = _get_db_session()
     try:
         states = get_stages(session, meeting_id)
+        job = get_job(session, meeting_id)
     finally:
         session.close()
+
+    if job is not None:
+        line = f"Job: {job.status.replace('_', ' ')}"
+        if job.status == "running" and job.progress_note:
+            line += f" — {job.progress_note}"
+        if job.next_attempt_at is not None:
+            due = as_utc(job.next_attempt_at).astimezone()
+            line += f" — next attempt {due:%Y-%m-%d %H:%M} (failed {job.attempts}x)"
+        console.print(line)
+        if job.last_error:
+            console.print(f"Last error: {job.last_error}", markup=False)
 
     if not states:
         console.print(f"[yellow]No pipeline state recorded for {meeting_id}[/yellow]")

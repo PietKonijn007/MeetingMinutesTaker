@@ -16,6 +16,7 @@ import os
 import platform
 import time
 from pathlib import Path
+from typing import Callable
 
 from meeting_minutes.config import TranscriptionConfig
 from meeting_minutes.language import normalize_language, resolve_model
@@ -72,6 +73,8 @@ class BaseTranscriptionEngine(abc.ABC):
 
     def __init__(self, config: TranscriptionConfig) -> None:
         self._config = config
+        # Called with (seconds transcribed, total seconds or None) while running.
+        self.progress_callback: Callable[[float, float | None], None] | None = None
 
     @abc.abstractmethod
     def transcribe(
@@ -231,6 +234,8 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
         next_progress = 300.0  # log every 5 minutes of audio
 
         for i, seg in enumerate(segments_gen):
+            if self.progress_callback is not None:
+                self.progress_callback(seg.end, total_audio)
             if seg.end >= next_progress:
                 logger.info(
                     "Transcription progress: %d:%02d of audio done (%.0fs elapsed)",

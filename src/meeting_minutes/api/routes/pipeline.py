@@ -4,17 +4,16 @@ from __future__ import annotations
 
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from meeting_minutes.api.deps import get_config, get_db_session
-from meeting_minutes.config import AppConfig
+from meeting_minutes.api.deps import get_db_session
+from meeting_minutes.pipeline_jobs import JobBusyError
 from meeting_minutes.pipeline_state import (
     Stage,
     Status,
     get_stages,
-    next_stage,
 )
 from meeting_minutes.system3.db import PipelineStageORM
 
@@ -61,29 +60,17 @@ def get_pipeline_state(
     ]
 
 
-async def _run_resume(config: AppConfig, meeting_id: str, from_stage: Stage | None):
-    from meeting_minutes.pipeline import PipelineOrchestrator
-
-    orchestrator = PipelineOrchestrator(config)
-    try:
-        await orchestrator.resume_from(meeting_id, from_stage=from_stage)
-    except Exception:
-        # State rows already record the failure; the background task itself
-        # swallows the error so FastAPI doesn't log a second stack.
-        pass
-
-
 @router.post("/api/meetings/{meeting_id}/resume", status_code=202)
 async def resume_meeting(
     meeting_id: str,
     body: ResumeRequest,
-    background_tasks: BackgroundTasks,
-    config: Annotated[AppConfig, Depends(get_config)],
     session: Annotated[Session, Depends(get_db_session)],
 ):
-    """Kick off pipeline resume in the background. Returns a 202 + job ref."""
-    states = get_stages(session, meeting_id)
-    if not states and next_stage(session, meeting_id) is None:
+    """Queue the meeting to resume, with a fresh set of retries."""
+    from meeting_minutes.api.routes.recording import queue_pipeline
+    from meeting_minutes.system3.db import MeetingORM
+
+    if not get_stages(session, meeting_id) and session.get(MeetingORM, meeting_id) is None:
         raise HTTPException(status_code=404, detail=f"No pipeline state for {meeting_id}")
 
     from_stage: Stage | None = None
@@ -93,7 +80,10 @@ async def resume_meeting(
         except ValueError:
             raise HTTPException(status_code=400, detail=f"Unknown stage: {body.from_stage}")
 
-    background_tasks.add_task(_run_resume, config, meeting_id, from_stage)
+    try:
+        queue_pipeline(session, meeting_id, from_stage)
+    except JobBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {
         "status": "accepted",
         "meeting_id": meeting_id,
