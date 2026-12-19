@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, Undefined
+from jinja2.sandbox import SandboxedEnvironment
 
 from meeting_minutes.models import MeetingContext, PromptTemplate
 
@@ -63,9 +64,12 @@ class PromptTemplateEngine:
         self._env: Environment | None = None
 
     def _get_env(self) -> Environment:
+        # Sandboxed: templates can be edited through the web UI and the API,
+        # and a plain Environment lets a template reach Python internals and
+        # run commands (``{{ cycler.__init__.__globals__.os.popen(...) }}``).
         if self._env is None:
             if self._templates_dir.exists():
-                self._env = Environment(
+                self._env = SandboxedEnvironment(
                     loader=FileSystemLoader(str(self._templates_dir)),
                     undefined=_SafeUndefined,
                     trim_blocks=True,
@@ -73,7 +77,7 @@ class PromptTemplateEngine:
                 )
             else:
                 from jinja2 import BaseLoader
-                self._env = Environment(loader=BaseLoader(), undefined=_SafeUndefined)
+                self._env = SandboxedEnvironment(loader=BaseLoader(), undefined=_SafeUndefined)
         return self._env
 
     def _template_vars(

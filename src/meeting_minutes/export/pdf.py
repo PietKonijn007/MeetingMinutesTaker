@@ -71,20 +71,22 @@ def _build_html(meeting: MeetingORM, *, with_transcript: bool) -> str:
             "</section>"
         )
 
+    from html import escape
+
     title = (meeting.title or "Meeting").strip()
     date_str = meeting.date.strftime("%Y-%m-%d") if meeting.date else ""
     attendees = ", ".join(a.name for a in (meeting.attendees or []) if a and a.name)
     duration = meeting.duration or ""
 
+    # Names come from invites, uploads and the LLM: escape them, or a name
+    # containing markup becomes part of the document.
     meta_bits = []
     if date_str:
-        meta_bits.append(f"<strong>Date:</strong> {date_str}")
+        meta_bits.append(f"<strong>Date:</strong> {escape(date_str)}")
     if duration:
-        meta_bits.append(f"<strong>Duration:</strong> {duration}")
+        meta_bits.append(f"<strong>Duration:</strong> {escape(str(duration))}")
     if attendees:
-        meta_bits.append(f"<strong>Attendees:</strong> {attendees}")
-
-    from html import escape
+        meta_bits.append(f"<strong>Attendees:</strong> {escape(attendees)}")
 
     meta_html = " &nbsp;·&nbsp; ".join(meta_bits)
 
@@ -104,11 +106,27 @@ def _build_html(meeting: MeetingORM, *, with_transcript: bool) -> str:
 """
 
 
+def _offline_fetcher():
+    """A WeasyPrint URL fetcher that loads nothing.
+
+    The minutes are written by an LLM from what was said in the meeting and
+    from attached documents, so they can contain an image or link that someone
+    else chose. By default WeasyPrint would fetch it while rendering: a web
+    address tells its server that the PDF was made, and a ``file://`` address
+    reads a local file. Our own document needs no outside resource. WeasyPrint
+    logs the refusal and renders the rest.
+    """
+    from weasyprint.urls import URLFetcher  # type: ignore
+
+    return URLFetcher(allowed_protocols=())
+
+
 def render_pdf(meeting: MeetingORM, *, with_transcript: bool = False) -> bytes:
     """Render ``meeting`` to a PDF byte stream."""
     HTML, CSS = _require_weasyprint()
     html = _build_html(meeting, with_transcript=with_transcript)
 
+    fetcher = _offline_fetcher()
     css_path = _stylesheet_path()
-    css_args = [CSS(filename=str(css_path))] if css_path.exists() else []
-    return HTML(string=html).write_pdf(stylesheets=css_args)
+    css_args = [CSS(filename=str(css_path), url_fetcher=fetcher)] if css_path.exists() else []
+    return HTML(string=html, url_fetcher=fetcher).write_pdf(stylesheets=css_args)

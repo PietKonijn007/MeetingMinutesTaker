@@ -32,7 +32,7 @@ Meeting Minutes Taker is designed as a local-first application. In that context 
 | SQL injection | **Mitigated** — SQLAlchemy ORM used throughout; no raw string interpolation into queries |
 | CLI subprocess injection | **Mitigated** — port argument is typed `int`; git/npm paths are hardcoded |
 | Secrets in git history | **Mitigated** — no API keys committed; config.yaml holds only empty placeholders |
-| Jinja2 template injection | **Mitigated** — user input never reaches Jinja2 templates directly |
+| Jinja2 template injection | **Mitigated** — templates can be edited through the UI and API, so they render in a `SandboxedEnvironment` |
 | UUID-based meeting IDs | **Safe** — upload.py auto-generates UUIDs; users cannot supply meeting_id |
 
 ---

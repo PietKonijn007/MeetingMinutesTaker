@@ -1554,11 +1554,23 @@ api:
 
 Excess requests get `429 Too Many Requests` with a `Retry-After: 60` header. The window is per-IP and in-memory (resets on server restart). Recommended values: 60 for tight protection, 120-300 for typical interactive use.
 
-### 12.5 SQL Injection Hardening
+### 12.5 Requests From Other Websites
+
+Other machines cannot reach a server on `127.0.0.1`, but a web page open in your browser can. The server therefore refuses requests addressed to a host name it does not know (`400`), and requests from another site that would change something (`403`). `localhost` and IP addresses always work. To open the UI under a host name of your own, add it:
+
+```yaml
+# config/config.yaml
+api:
+  allowed_hosts: ["mymac.local"]   # ["*"] accepts any name
+```
+
+Behind a reverse proxy that changes the `Host` header, also add the public address to `api.cors_origins`.
+
+### 12.6 SQL Injection Hardening
 
 All database queries — including the dynamic `IN (...)` clause built from full-text search results — use parameterized SQLAlchemy bind parameters. No user or database-derived input is ever string-interpolated into SQL.
 
-### 12.6 Data Sent to LLM Providers
+### 12.7 Data Sent to LLM Providers
 
 When using cloud-based LLM providers (Anthropic, OpenAI, OpenRouter), transcript text is sent to the provider's API for summarization. Be aware:
 

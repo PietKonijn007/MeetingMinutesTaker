@@ -37,6 +37,7 @@ from sqlalchemy.orm import Session
 
 from meeting_minutes.api.deps import get_config, get_db_session
 from meeting_minutes.attachments import sidecar as sidecar_mod
+from meeting_minutes.attachments import sniff as sniff_mod
 from meeting_minutes.attachments import storage as storage_mod
 from meeting_minutes.attachments import worker as worker_mod
 from meeting_minutes.attachments.storage import DuplicateAttachment
@@ -137,15 +138,25 @@ async def upload_attachment(
     if session.get(MeetingORM, meeting_id) is None:
         raise HTTPException(status_code=404, detail=f"No meeting with ID {meeting_id}")
 
-    # Mime allowlist. We trust the multipart Content-Type for now; sniffing
-    # the first bytes of the upload is a follow-up.
-    if file.content_type and file.content_type not in cfg.allowed_mime_types:
+    # Mime allowlist, judged by what the file contains. The Content-Type and
+    # the file name come from the sender and can say anything; the type found
+    # here is what gets stored and decides which parser reads the file.
+    mime_type = sniff_mod.detect_mime(file.file)
+    if mime_type is None or mime_type not in cfg.allowed_mime_types:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             detail=(
-                f"MIME type {file.content_type!r} not in allowlist. "
+                f"This file is not one of the supported types "
+                f"(sent as {file.content_type!r}). "
                 f"Allowed: {', '.join(cfg.allowed_mime_types)}"
             ),
+        )
+
+    max_bytes = cfg.max_file_size_mb * 1024 * 1024
+    if file.size is not None and file.size > max_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File too large: {file.size} bytes > {cfg.max_file_size_mb} MB cap",
         )
 
     data_dir = Path(config.data_dir).expanduser()
@@ -160,7 +171,7 @@ async def upload_attachment(
             meeting_id=meeting_id,
             fileobj=file.file,
             original_filename=file.filename or "attachment",
-            mime_type=file.content_type,
+            mime_type=mime_type,
             title=title.strip() or None,
             caption=caption.strip() or None,
             source="upload",
@@ -177,10 +188,8 @@ async def upload_attachment(
         # already 404'd above but keep the guard in case of races.
         raise HTTPException(status_code=404, detail=str(exc))
 
-    # Enforce the size cap *after* we know the on-disk size. We could
-    # check ``file.size`` ahead of time, but it's not always set by
-    # clients; comparing the actual bytes-on-disk is authoritative.
-    max_bytes = cfg.max_file_size_mb * 1024 * 1024
+    # Checked again against the bytes on disk, in case ``file.size`` was
+    # not set above.
     if (row.size_bytes or 0) > max_bytes:
         # Roll back — drop the row + file we just wrote.
         storage_mod.delete(session, data_dir, row.attachment_id)
