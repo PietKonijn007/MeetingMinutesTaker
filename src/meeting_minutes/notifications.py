@@ -157,3 +157,14 @@ def notify_pipeline_stalled(
         meeting_id=meeting_id,
         config=config,
     )
+
+
+def notify_recording(
+    meeting_id: str,
+    title: str,
+    message: str,
+    *,
+    config: "NotificationsConfig | None" = None,
+) -> bool:
+    """Fire a notification about a recording (silence, stopped, recovered)."""
+    return _notify(title=title, message=message, meeting_id=meeting_id, config=config)

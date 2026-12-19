@@ -13,7 +13,7 @@
   // Local editable state — maps to AppConfig fields
   let recording_device = $state('auto');
   let recording_sample_rate = $state(16000);
-  let recording_silence_minutes = $state(5);
+  let recording_silence_minutes = $state(15);
   let transcription_engine = $state('whisper');
   let transcription_model = $state('medium');
   let diarization_enabled = $state(true);
@@ -291,7 +291,7 @@
 
         recording_device = r.audio_device || 'auto';
         recording_sample_rate = r.sample_rate || 16000;
-        recording_silence_minutes = r.auto_stop_silence_minutes || 5;
+        recording_silence_minutes = r.stop_after_silence_minutes ?? 15;
         transcription_engine = t.primary_engine || 'whisper';
         transcription_model = t.whisper_model || 'medium';
         diarization_enabled = d.enabled !== false;
@@ -487,7 +487,7 @@
         recording: {
           audio_device: recording_device,
           sample_rate: recording_sample_rate,
-          auto_stop_silence_minutes: recording_silence_minutes
+          stop_after_silence_minutes: recording_silence_minutes
         },
         transcription: {
           primary_engine: transcription_engine,
@@ -773,15 +773,15 @@
 
           <div>
             <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">
-              Auto-stop after silence: {recording_silence_minutes} min
+              Auto-stop after silence: {recording_silence_minutes === 0 ? 'never' : `${recording_silence_minutes} min`}
             </label>
             <input
               type="range"
               bind:value={recording_silence_minutes}
-              min="1" max="30" step="1"
+              min="0" max="60" step="5"
               class="w-full accent-[var(--accent)]"
             />
-            <p class="text-xs text-[var(--text-muted)] mt-1">Stop recording after this many minutes of silence.</p>
+            <p class="text-xs text-[var(--text-muted)] mt-1">Stops and processes the recording after this much silence. You get a warning 2 minutes before. 0 = never.</p>
           </div>
         </div>
       </section>

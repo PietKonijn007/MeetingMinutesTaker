@@ -63,21 +63,34 @@ async def lifespan(app: FastAPI):
         session.close()
 
     # Runs queued meetings and resumes any that were interrupted.
-    from meeting_minutes.api.routes.recording import active_recording_id, run_pipeline_job
+    import asyncio
+
+    from meeting_minutes.api.routes import recording
     from meeting_minutes.pipeline_supervisor import PipelineSupervisor, set_active
 
     supervisor = PipelineSupervisor(
         app.state.session_factory,
         ConfigLoader.load_default,
-        run_pipeline_job,
-        active_recording=active_recording_id,
+        recording.run_pipeline_job,
+        active_recording=recording.active_recording_id,
     )
     supervisor.start()
     set_active(supervisor)
+    watcher = asyncio.create_task(
+        recording.watch_recording(ConfigLoader.load_default, app.state.session_factory)
+    )
     try:
         yield
     finally:
         set_active(None)
+        watcher.cancel()
+        # Restart or upgrade during a meeting: save it, process it next time.
+        if recording.active_recording_id() is not None:
+            try:
+                with app.state.session_factory() as session:
+                    await recording.finish_recording(ConfigLoader.load_default(), session)
+            except Exception:  # noqa: BLE001 - the safety copy remains
+                logging.getLogger("meeting_minutes").exception("Could not save the recording")
         await supervisor.stop()
 
 

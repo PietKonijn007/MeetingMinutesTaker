@@ -365,7 +365,7 @@ recording:
   audio_device: "Meeting Capture"          # Device name from Audio MIDI Setup, or "auto"
   sample_rate: 16000                      # 16000 Hz is optimal for speech recognition
   format: flac                            # Audio format: flac (lossless)
-  auto_stop_silence_minutes: 5            # Stop recording after N minutes of silence
+  stop_after_silence_minutes: 15          # Stop after N minutes of silence (warning 2 min before); 0 = never
 
 # ─── Transcription (System 1) ──────────────────────────
 transcription:
@@ -1663,6 +1663,12 @@ mm resume --all                                # every meeting with a failed sta
 ```
 
 `capture` never re-runs (audio can't be programmatically re-recorded); `transcribe` + `diarize` always re-run together if either needs it.
+
+### Interrupted recordings
+
+While recording, the audio is also written to `data/recordings/<meeting_id>.recording.wav` every 5 seconds. This safety copy takes up to about 350 MB per hour and is deleted once the recording is saved. After a crash it becomes a normal recording at the next start, and you get a notification. Recordings shorter than 10 seconds, or older than `pipeline.adopt_unfinished_days`, are left in the folder.
+
+When the server is stopped, restarted or upgraded during a recording, it saves what was recorded and processes it after the restart. It does not continue recording.
 
 ### Automatic supervisor
 

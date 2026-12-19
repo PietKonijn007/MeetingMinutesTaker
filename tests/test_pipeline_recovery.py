@@ -333,6 +333,17 @@ async def test_queued_meetings_run_one_at_a_time(factory, config):
     assert sorted(done) == ["a", "b", "c"] and peak == 1
 
 
+async def test_run_that_never_starts_is_not_repeated_nonstop(factory, config):
+    runner = AsyncMock(side_effect=ImportError("broken install"))
+    sup = supervisor(factory, config, runner)
+    queue(factory)
+    sup.start()
+    await asyncio.sleep(0.5)
+    await sup.stop()
+    assert runner.await_count == 1
+    assert jobs.as_utc(job(factory).next_attempt_at) > datetime.now(timezone.utc)
+
+
 async def test_wake_from_sleep_triggers_a_check(factory, config, monkeypatch):
     sup = supervisor(factory, config)
     checks = []

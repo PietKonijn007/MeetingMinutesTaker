@@ -43,6 +43,9 @@ _current_recording: dict = {
     "start_time": None,
     "engine": None,
     "language": None,
+    "stopping": False,        # being saved right now
+    "stops_in": None,         # seconds until an automatic stop, once warned
+    "silence_warned": False,
 }
 
 # Live progress of pipeline jobs, for the UI only. The queue itself is the
@@ -148,6 +151,69 @@ def start_recording(
         raise HTTPException(status_code=500, detail=str(exc))
 
 
+def _save_form(config: AppConfig, meeting_id: str, body: RecordingStopRequest) -> None:
+    """Store what the user typed next to the recording (the notes sidecar).
+
+    The pipeline reads it to enhance the transcript and apply the chosen type.
+    ``None`` leaves a field as it is, an empty string clears it. Merged into
+    the sidecar, which already holds the language chosen at start.
+    """
+    from meeting_minutes.language import normalize_language, read_sidecar, update_sidecar
+
+    data_dir = Path(config.data_dir).expanduser()
+    fields: dict = {}
+    for key, value in (
+        ("notes", body.notes),
+        ("instructions", body.instructions),
+        ("meeting_type", body.meeting_type),
+        ("title", body.title),
+    ):
+        if value is not None:
+            fields[key] = value if key in ("notes", "instructions") else value.strip()
+    if body.speakers is not None:
+        fields["speakers"] = [s.strip() for s in body.speakers.split(",") if s.strip()]
+        # Diarization speaker-count hint; meaningless without names.
+        if fields["speakers"] and body.speakers_complete is not None:
+            fields["speakers_complete"] = bool(body.speakers_complete)
+    # Nothing typed and nothing stored: don't create empty entries.
+    stored = read_sidecar(data_dir, meeting_id)
+    fields = {k: v for k, v in fields.items() if v not in ("", []) or stored.get(k)}
+    language = (body.language or "").strip()
+    if language:
+        # Lets the user correct the language while recording ("auto" clears it).
+        fields["language"] = normalize_language(language)
+    if fields:
+        update_sidecar(data_dir, meeting_id, **fields)
+        logger.info("Saved notes for meeting %s: %s", meeting_id, ", ".join(sorted(fields)))
+
+
+async def finish_recording(
+    config: AppConfig, session: Session, body: RecordingStopRequest | None = None
+):
+    """Stop the active recording, save it and queue it for processing."""
+    engine = _current_recording["engine"]
+    meeting_id = _current_recording["meeting_id"]
+    _current_recording["stopping"] = True
+    try:
+        # Writing the FLAC takes a moment; don't block the event loop.
+        result = await asyncio.get_running_loop().run_in_executor(None, engine.stop)
+    finally:
+        # Also on failure: the safety copy is then picked up by recovery.
+        _clear_current_recording()
+        clear_recording_state()
+    if body is not None:
+        _save_form(config, meeting_id, body)
+    queue_pipeline(session, meeting_id)
+    return meeting_id, result
+
+
+def _clear_current_recording() -> None:
+    _current_recording.update(
+        state="idle", meeting_id=None, start_time=None, engine=None, language=None,
+        stopping=False, stops_in=None, silence_warned=False,
+    )
+
+
 @router.post("/api/recording/stop")
 async def stop_recording(
     config: Annotated[AppConfig, Depends(get_config)],
@@ -155,88 +221,103 @@ async def stop_recording(
     body: RecordingStopRequest = RecordingStopRequest(),
 ):
     """Stop recording and trigger the pipeline. Optionally include notes and speaker names."""
-    if _current_recording["state"] != "recording":
+    if _current_recording["state"] != "recording" or _current_recording.get("stopping"):
         raise HTTPException(status_code=409, detail="Not currently recording")
-
-    engine = _current_recording["engine"]
-    if engine is None:
+    if _current_recording["engine"] is None:
         raise HTTPException(status_code=500, detail="Recording engine not available")
-
-    meeting_id = _current_recording["meeting_id"]
-
     try:
-        # Run stop (which writes the FLAC file) in a thread to avoid blocking
-        loop = asyncio.get_event_loop()
-        result = await loop.run_in_executor(None, engine.stop)
+        meeting_id, result = await finish_recording(config, session, body)
     except Exception as exc:
-        _current_recording["state"] = "idle"
-        _current_recording["engine"] = None
+        logger.error("Failed to stop recording: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to stop recording: {exc}")
-
-    # Reset recording state immediately so a new recording can start
-    _current_recording["state"] = "idle"
-    _current_recording["meeting_id"] = None
-    _current_recording["start_time"] = None
-    _current_recording["engine"] = None
-    _current_recording["language"] = None
-
-    # Clean up state file
-    clear_recording_state()
-
-    # Save user notes, speaker names, instructions, and meeting-type override
-    # alongside the recording. Any of these fields being populated triggers a
-    # notes-file write; the pipeline later reads this file to enhance the
-    # transcript and to apply the user's template override (if any).
-    user_meeting_type = (body.meeting_type or "").strip() or None
-    user_title = (body.title or "").strip() or None
-    stop_language = (body.language or "").strip() or None
-    if (
-        body.notes or body.speakers or body.instructions
-        or user_meeting_type or user_title or stop_language
-    ):
-        from meeting_minutes.language import normalize_language, update_sidecar
-
-        data_dir = Path(config.data_dir).expanduser()
-        # Merge into the existing sidecar: it already holds the language chosen
-        # at start, and overwriting it would silently drop that choice.
-        notes_data = {}
-        if body.notes:
-            notes_data["notes"] = body.notes
-        if body.speakers:
-            notes_data["speakers"] = [s.strip() for s in body.speakers.split(",") if s.strip()]
-            # Diarization speaker-count hint (see DiarizationConfig.kwargs_from_sidecar).
-            # Only persisted when actual names were typed — otherwise there's
-            # nothing to anchor the count to.
-            if body.speakers_complete is not None:
-                notes_data["speakers_complete"] = bool(body.speakers_complete)
-        if body.instructions:
-            notes_data["instructions"] = body.instructions
-        if user_meeting_type:
-            notes_data["meeting_type"] = user_meeting_type
-        if user_title:
-            notes_data["title"] = user_title
-        if stop_language:
-            # Lets the user correct the language at stop time ("auto" clears it).
-            notes_data["language"] = normalize_language(stop_language)
-        update_sidecar(data_dir, meeting_id, **notes_data)
-        logger.info(
-            "Saved user notes for meeting %s (%d chars, %d speakers, type=%s, title=%s, language=%s)",
-            meeting_id,
-            len(body.notes or ""),
-            len(notes_data.get("speakers", [])),
-            user_meeting_type or "auto",
-            user_title or "auto",
-            stop_language or "unchanged",
-        )
-
-    queue_pipeline(session, meeting_id)
-
     return {
         "status": "processing",
         "meeting_id": meeting_id,
         "audio_file": result.audio_file,
         "duration_seconds": result.duration_seconds,
     }
+
+
+@router.put("/api/recording/draft/{meeting_id}")
+def save_draft(
+    meeting_id: str,
+    body: RecordingStopRequest,
+    config: Annotated[AppConfig, Depends(get_config)],
+):
+    """Save what has been typed so far, so it survives an automatic stop or a
+    crash. Refused once that recording has ended."""
+    if active_recording_id() != meeting_id:
+        raise HTTPException(status_code=409, detail="This recording has ended")
+    _save_form(config, meeting_id, body)
+    return {"status": "saved"}
+
+
+@router.post("/api/recording/keep")
+def keep_recording():
+    """Keep recording after a silence warning: start counting again."""
+    engine = _current_recording["engine"]
+    if active_recording_id() is None or engine is None:
+        raise HTTPException(status_code=409, detail="Not currently recording")
+    engine.reset_silence()
+    _current_recording.update(stops_in=None, silence_warned=False)
+    return {"status": "recording"}
+
+
+# How long before an automatic stop the user is warned.
+SILENCE_WARNING_SECONDS = 120
+
+
+async def check_recording(config: AppConfig, session_factory) -> None:
+    """Warn about silence, and stop when it lasts or the disk is full."""
+    from meeting_minutes.notifications import notify_recording
+
+    meeting_id = active_recording_id()
+    engine = _current_recording["engine"]
+    if meeting_id is None or engine is None or _current_recording.get("stopping"):
+        return
+
+    reason = None
+    limit = config.recording.stop_after_silence_minutes * 60
+    if not engine.is_recording():
+        reason = "The disk is almost full."
+    elif limit:
+        left = limit - engine.silent_seconds()
+        warning = min(SILENCE_WARNING_SECONDS, limit / 2)
+        if left <= 0:
+            reason = f"Nothing was heard for {config.recording.stop_after_silence_minutes} minutes."
+        elif left <= warning:
+            _current_recording["stops_in"] = left
+            if not _current_recording.get("silence_warned"):
+                _current_recording["silence_warned"] = True
+                notify_recording(
+                    meeting_id, "Still recording?",
+                    f"It has been quiet for a while. Recording stops in {max(1, round(left / 60))} min.",
+                    config=config.notifications,
+                )
+        else:
+            _current_recording.update(stops_in=None, silence_warned=False)
+    if reason is None:
+        return
+
+    logger.warning("Stopping recording %s automatically: %s", meeting_id, reason)
+    with session_factory() as session:
+        await finish_recording(config, session)
+    notify_recording(
+        meeting_id, "Recording stopped", f"{reason} The meeting is being processed.",
+        config=config.notifications,
+    )
+
+
+async def watch_recording(load_config, session_factory, interval: float = 2.0) -> None:
+    """Background task of the server; see :func:`check_recording`."""
+    while True:
+        await asyncio.sleep(interval)
+        if active_recording_id() is None:
+            continue
+        try:
+            await check_recording(load_config(), session_factory)
+        except Exception:  # noqa: BLE001 - keep watching
+            logger.exception("Could not check the running recording")
 
 
 @router.post("/api/recording/cancel")
@@ -251,7 +332,7 @@ async def cancel_recording(
     deleted, along with any autosave file and any user-notes sidecar that
     might already have been written.
     """
-    if _current_recording["state"] != "recording":
+    if _current_recording["state"] != "recording" or _current_recording.get("stopping"):
         raise HTTPException(status_code=409, detail="Not currently recording")
 
     engine = _current_recording["engine"]
@@ -265,18 +346,18 @@ async def cancel_recording(
     # stop() (rather than fishing out an internal abort path) because it
     # cleanly tears down the stream + autosave timer + watchdog thread.
     audio_file_path: str | None = None
+    _current_recording["stopping"] = True
     try:
         loop = asyncio.get_event_loop()
         result = await loop.run_in_executor(None, engine.stop)
         audio_file_path = result.audio_file
     except Exception as exc:
         logger.warning("engine.stop() failed during cancel for %s: %s", meeting_id, exc)
+        # Remove the safety copy before recovery can bring the recording back.
+        for leftover in (Path(config.data_dir).expanduser() / "recordings").glob(f"{meeting_id}*"):
+            leftover.unlink(missing_ok=True)
     finally:
-        _current_recording["state"] = "idle"
-        _current_recording["meeting_id"] = None
-        _current_recording["start_time"] = None
-        _current_recording["engine"] = None
-        _current_recording["language"] = None
+        _clear_current_recording()
 
     # Clean up the watchdog state file (mirrors stop_recording).
     clear_recording_state()
@@ -294,15 +375,6 @@ async def cancel_recording(
             logger.warning("Failed to delete cancelled audio %s: %s", audio_file_path, exc)
 
     data_dir = Path(config.data_dir).expanduser()
-    audio_dir = data_dir / "audio"
-    autosave_file = audio_dir / f"{meeting_id}_autosave.flac"
-    try:
-        if autosave_file.exists():
-            autosave_file.unlink()
-            deleted.append(autosave_file.name)
-    except Exception as exc:
-        logger.warning("Failed to delete autosave %s: %s", autosave_file, exc)
-
     notes_file = data_dir / "notes" / f"{meeting_id}.json"
     try:
         if notes_file.exists():
