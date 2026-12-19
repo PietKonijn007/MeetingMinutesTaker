@@ -228,3 +228,81 @@ def test_fts_phrase_matching(storage, search_engine):
 
     ids = [r.meeting_id for r in results.results]
     assert mid in ids
+
+
+# -- Issue #57: ordinary text must never break search --------------------------
+
+
+@pytest.mark.parametrize("query", [
+    "follow-up", "Jon's budget", "what did we decide?", "Q3 (draft)", "AT&T", "budget: 2026",
+    "c++", "50%", "a/b", "jon@acme.com", "title:budget", "NOT", "AND budget", "budget NEAR",
+    'unfinished "quote', "*", "^", "{x}", "-", "\\", "\0", "OR", "budget OR", "budget NOT", "a OR NOT b",
+])
+def test_any_text_is_a_valid_query(storage, search_engine, query):
+    _store_meeting(storage, search_engine, minutes_text="something else")
+    search_engine.search(search_engine.parse_query(query))
+
+
+@pytest.mark.parametrize("query,text,found", [
+    ("follow-up", "Plan a follow-up with legal", True),
+    ("Jon's budget", "We discussed Jon's budget", True),
+    ("AT&T", "Contract with AT&T", True),
+    ("budget: 2026", "The budget for 2026", True),
+    ("what did we decide?", "So what did we decide in the end", True),
+    ("budget legal", "Only the budget", False),
+    ('"budget for 2026"', "The budget for 2026", True),
+    ('"2026 budget"', "The budget for 2026", False),
+    ("migr*", "Database migration", True),
+    ("legal OR budget", "Only the budget", True),
+    ("budget AND legal", "Only the budget", False),
+    ("budget legal OR hr", "The budget and hr", True),
+    ("budget legal OR hr", "Only hr", False),
+    ("budget NOT legal", "Only the budget", True),
+    ("budget NOT legal", "The legal budget", False),
+    ("planning", "We planned it", True),
+])
+def test_what_a_query_finds(storage, search_engine, query, text, found):
+    mid = _store_meeting(storage, search_engine, minutes_text=text)
+    results = search_engine.search(search_engine.parse_query(query))
+    assert ([r.meeting_id for r in results.results] == [mid]) is found
+
+
+def test_only_punctuation_finds_nothing(storage, search_engine):
+    _store_meeting(storage, search_engine)
+    assert search_engine.search(search_engine.parse_query("???")).total_count == 0
+
+
+def test_best_match_is_first_even_when_oldest(storage, search_engine):
+    best = _store_meeting(
+        storage, search_engine, title="Kubernetes", minutes_text="kubernetes " * 10, date="2020-01-01"
+    )
+    for day in range(1, 6):
+        _store_meeting(
+            storage, search_engine, date=f"2025-01-0{day}",
+            minutes_text="kubernetes " + "other words here " * 60,
+        )
+    query = search_engine.parse_query("kubernetes")
+    query.limit = 2
+    first = search_engine.search(query)
+    assert first.results[0].meeting_id == best and first.total_count == 6
+
+    seen = []
+    for query.offset in (0, 2, 4):
+        seen += [r.meeting_id for r in search_engine.search(query).results]
+    assert len(set(seen)) == 6
+
+
+def test_filters_combine_with_text(storage, search_engine):
+    hit = _store_meeting(storage, search_engine, minutes_text="budget", date="2025-03-01")
+    _store_meeting(storage, search_engine, minutes_text="budget", date="2025-03-01", meeting_type="planning")
+    _store_meeting(storage, search_engine, minutes_text="budget", date="2024-03-01")
+    results = search_engine.search(
+        search_engine.parse_query("budget type:standup after:2025-01-01 before:2025-12-31")
+    )
+    assert [r.meeting_id for r in results.results] == [hit] and results.total_count == 1
+
+
+def test_snippet_comes_from_the_matching_text(storage, search_engine):
+    _store_meeting(storage, search_engine, minutes_text="We approved the budget today")
+    result = search_engine.search(search_engine.parse_query("budget")).results[0]
+    assert "<b>budget</b>" in result.snippet

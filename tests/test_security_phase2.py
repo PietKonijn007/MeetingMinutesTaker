@@ -113,11 +113,15 @@ class TestBackupEncryption:
 # ---------------------------------------------------------------------------
 
 class TestSearchParameterized:
-    def test_in_clause_uses_bind_params(self):
-        """The search query must use :_fts_id_N bind params, not string interpolation."""
-        import inspect
-        from meeting_minutes.system3 import search
+    def test_search_text_cannot_inject_sql(self, db_session):
+        from meeting_minutes.system3.db import MeetingORM
+        from meeting_minutes.system3.search import SearchEngine
 
-        source = inspect.getsource(search)
-        assert "f\"'{mid}'\"" not in source, "String interpolation in IN clause still present"
-        assert "_fts_id_" in source, "Parameterized _fts_id_ placeholders not found"
+        db_session.add(MeetingORM(meeting_id="m1", title="T"))
+        db_session.commit()
+        engine = SearchEngine(db_session)
+        for attack in (
+            "x' OR '1'='1", "x'; DROP TABLE meetings; --", "type:standup' OR 1=1 --", '") OR 1=1 --',
+        ):
+            assert engine.search(engine.parse_query(attack)).total_count == 0
+        assert db_session.query(MeetingORM).count() == 1

@@ -812,6 +812,16 @@ mm search "sprint" --after 2026-03-01 --before 2026-03-31
 mm search "onboarding" --limit 5
 ```
 
+Results are ordered by relevance. All words must appear, and punctuation is fine (`follow-up`, `AT&T`, `what did we decide?`). In the web UI and on the command line you can also use:
+
+| Type | To find |
+|------|---------|
+| `"database migration"` | The exact phrase |
+| `migr*` | Words that start with "migr" |
+| `budget legal OR hr` | "budget" together with "legal" or "hr" |
+| `budget NOT legal` | "budget" without "legal" |
+| `budget type:standup after:2026-01-01 before:2026-03-31` | Filtered by type and date |
+
 ### 6.3 Browsing meetings
 
 ```bash

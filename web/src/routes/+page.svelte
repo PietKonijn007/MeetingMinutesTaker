@@ -28,6 +28,8 @@
   let isSearching = $state(false);
   let searchActive = $state(false);
   let searchTimer = null;
+  let searchError = $state('');
+  let searchSeq = 0; // ignore answers to older queries
 
   // Derived: group meetings by date string
   const meetingsByDate = $derived(groupByDate(meetingsForMonth));
@@ -152,14 +154,20 @@
   // Search functions
   async function handleSearch() {
     if (!searchQuery.trim()) {
+      searchSeq++;
+      isSearching = false;
+      searchError = '';
       searchActive = false;
       searchResults = [];
       return;
     }
     isSearching = true;
     searchActive = true;
+    searchError = '';
+    const seq = ++searchSeq;
     try {
       const data = await api.search({ q: searchQuery, limit: '50' });
+      if (seq !== searchSeq) return;
       searchResults = (data.items || []).map(r => ({
         id: r.meeting_id,
         title: r.title,
@@ -168,13 +176,27 @@
         snippet: r.snippet || '',
       }));
     } catch (e) {
+      if (seq !== searchSeq) return;
       searchResults = [];
+      searchError = e.message || 'Unknown error';
     } finally {
-      isSearching = false;
+      if (seq === searchSeq) isSearching = false;
     }
   }
 
+  // The server marks matches with <b>…</b>. Split instead of rendering HTML:
+  // the text around it comes from transcripts and documents.
+  function snippetParts(snippet) {
+    return snippet.split(/(<b>.*?<\/b>)/s).filter(Boolean).map((part) => {
+      const match = part.match(/^<b>(.*)<\/b>$/s);
+      return match ? { text: match[1], hit: true } : { text: part, hit: false };
+    });
+  }
+
   function clearSearch() {
+    searchSeq++;
+    isSearching = false;
+    searchError = '';
     searchQuery = '';
     searchActive = false;
     searchResults = [];
@@ -251,6 +273,8 @@
             </div>
             {#if isSearching}
               <p class="text-sm text-[var(--text-muted)] py-4 text-center">Searching...</p>
+            {:else if searchError}
+              <p class="text-sm text-red-500 py-4 text-center" role="alert">Search failed: {searchError}</p>
             {:else if searchResults.length === 0}
               <p class="text-sm text-[var(--text-muted)] py-4 text-center">No results found</p>
             {:else}
@@ -269,7 +293,7 @@
                       <span class="text-xs text-[var(--text-muted)]">{formatSearchDate(result.date)}</span>
                     </div>
                     {#if result.snippet}
-                      <p class="text-xs text-[var(--text-secondary)] mt-1 line-clamp-2">{result.snippet}</p>
+                      <p class="text-xs text-[var(--text-secondary)] mt-1 line-clamp-2">{#each snippetParts(result.snippet) as part}{#if part.hit}<mark class="bg-transparent font-semibold text-[var(--text-primary)]">{part.text}</mark>{:else}{part.text}{/if}{/each}</p>
                     {/if}
                   </button>
                 {/each}
