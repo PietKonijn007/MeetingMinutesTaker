@@ -1990,7 +1990,7 @@ After adding the config, restart Claude Code. The tools will appear automaticall
 | `search` | Full-text search with inline filters | "Search for discussions about deployment" |
 | `list_action_items` | Open/overdue items by owner or status | "What are my open action items?" |
 | `update_action_item` | Change status, owner, or due date | "Mark action ai-xyz as done" |
-| `get_transcript` | Raw transcript text for a meeting | "Show me the transcript from yesterday's sync" |
+| `get_transcript` | Full transcript with speakers and timestamps. Long ones come in parts, which the agent requests one by one | "Show me the transcript from yesterday's sync" |
 | `list_decisions` | Decisions filtered by meeting or person | "What decisions did the team make this month?" |
 | `post_note` | Attach an annotation to a meeting | "Flag the auth discussion as a blocker" |
 | `list_notes` | List annotations on a meeting | "What notes are on the planning meeting?" |
