@@ -62,6 +62,14 @@
   let submittingTypeChange = $state(false);
   let showTypeChangeModal = $state(false);
 
+  // Re-transcribe state. Lets the user redo the transcript in the right
+  // language when the recording was made with the wrong one (or auto-detect
+  // guessed badly). Runs in the background and reuses the regen poller.
+  let showRetranscribe = $state(false);
+  let retranscribeLang = $state('fr');
+  let languageOptions = $state([]);
+  let submittingRetranscribe = $state(false);
+
   // Title-edit state. Inline-editable header; on save we PATCH the meeting
   // and the server rewrites the on-disk minutes JSON/MD + Obsidian export.
   let editingTitle = $state(false);
@@ -330,6 +338,37 @@
     }, 4000);
   }
 
+  async function openRetranscribe() {
+    retranscribeLang = meeting?.language || meeting?.transcript_language || 'fr';
+    showRetranscribe = true;
+    if (languageOptions.length === 0) {
+      try {
+        languageOptions = await api.getLanguages();
+      } catch {
+        languageOptions = [{ code: 'auto', name: 'Auto-detect' }, { code: 'en', name: 'English' }, { code: 'fr', name: 'French' }];
+      }
+    }
+  }
+
+  async function confirmRetranscribe() {
+    if (!retranscribeLang) return;
+    submittingRetranscribe = true;
+    try {
+      await api.retranscribeMeeting(meetingId, retranscribeLang);
+      showRetranscribe = false;
+      addToast('Transcribing again — this can take several minutes…', 'info');
+      await loadMeeting(meetingId);
+      startRegenPolling({
+        successToast: 'Meeting re-transcribed and minutes regenerated',
+        errorPrefix: 'Re-transcribe failed',
+      });
+    } catch (e) {
+      addToast(`Failed to re-transcribe: ${e.message}`, 'error');
+    } finally {
+      submittingRetranscribe = false;
+    }
+  }
+
   function openTypeEditor() {
     pendingType = meeting?.type || null;
     editingType = true;
@@ -563,6 +602,9 @@
         external_notes_error: raw.external_notes_error || null,
         regen_status: raw.regen_status || null,
         regen_error: raw.regen_error || null,
+        language: raw.language || null,
+        transcript_language: raw.transcript_language || null,
+        language_low_confidence: !!raw.language_low_confidence,
       };
       // Keep the textarea in sync with whatever the server currently has.
       // On first load this pre-fills the paste; on status-poll refreshes
@@ -855,6 +897,56 @@
             </button>
           {/if}
         </div>
+      {/if}
+      {#if meeting.transcript_text && meeting.regen_status !== 'processing'}
+        {#if showRetranscribe}
+          <div class="inline-flex items-center gap-2 flex-wrap">
+            <select
+              bind:value={retranscribeLang}
+              disabled={submittingRetranscribe}
+              class="px-2.5 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-full text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+            >
+              {#each languageOptions as l}
+                <option value={l.code}>{l.name}</option>
+              {/each}
+            </select>
+            <button
+              onclick={confirmRetranscribe}
+              disabled={submittingRetranscribe}
+              class="px-2.5 py-1 bg-[var(--accent)] text-white rounded-full text-xs font-medium hover:opacity-90 disabled:opacity-40"
+              title="Replaces the transcript and regenerates the minutes. The old transcript is kept as a backup."
+            >
+              Re-transcribe
+            </button>
+            <button
+              onclick={() => (showRetranscribe = false)}
+              disabled={submittingRetranscribe}
+              class="px-2.5 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] rounded-full text-xs hover:text-[var(--text-primary)]"
+            >
+              Cancel
+            </button>
+          </div>
+        {:else}
+          <span class="inline-flex items-center gap-1.5">
+            <span
+              class="px-2.5 py-1 rounded-full text-xs border {meeting.language_low_confidence
+                ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)]'}"
+              title={meeting.language_low_confidence
+                ? 'Language auto-detection was unsure. If the transcript looks wrong, re-transcribe in the right language.'
+                : 'Language of the transcript'}
+            >
+              {(meeting.transcript_language || 'auto').toUpperCase()}{meeting.language_low_confidence ? ' ?' : ''}
+            </span>
+            <button
+              onclick={openRetranscribe}
+              class="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] underline-offset-2 hover:underline"
+              title="Transcribe the audio again in another language"
+            >
+              Re-transcribe
+            </button>
+          </span>
+        {/if}
       {/if}
       {#if meeting.regen_status === 'error'}
         <span

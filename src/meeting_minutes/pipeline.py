@@ -433,8 +433,24 @@ class PipelineOrchestrator:
 
         return meeting_id
 
-    async def run_transcription(self, meeting_id: str) -> Path:
-        """Run System 1: transcribe audio → produce transcript JSON."""
+    async def run_transcription(
+        self,
+        meeting_id: str,
+        language: str | None = None,
+        model: str | None = None,
+    ) -> Path:
+        """Run System 1: transcribe audio → produce transcript JSON.
+
+        Language precedence: ``language`` argument > the language chosen for
+        this meeting (notes sidecar, set when recording started) > the global
+        ``transcription.language`` config. ``model`` overrides the configured
+        Whisper model for this run only.
+        """
+        from meeting_minutes.language import (
+            LOW_CONFIDENCE_THRESHOLD,
+            effective_language,
+            resolve_model,
+        )
         from meeting_minutes.system1.output import TranscriptJSONWriter
         from meeting_minutes.system1.transcribe import get_transcription_engine
         from meeting_minutes.system1.diarize import DiarizationEngine
@@ -465,16 +481,31 @@ class PipelineOrchestrator:
         _console(f"  Audio file: {audio_path.name} ({audio_size_mb:.1f} MB)")
 
         # Transcribe
-        engine = get_transcription_engine(self._config.transcription)
-        model_name = self._config.transcription.whisper_model
-        lang = self._config.transcription.language
-        engine_name = self._config.transcription.primary_engine
-        _console(f"  Engine: {engine_name} | Model: {model_name} | Language: {lang}")
+        t_config = self._config.transcription
+        if model:
+            t_config = t_config.model_copy(update={"whisper_model": model})
+        engine = get_transcription_engine(t_config)
+        lang = effective_language(
+            language, self._data_dir, meeting_id, t_config.language
+        )
+        model_name = resolve_model(
+            t_config.whisper_model, lang, t_config.multilingual_model
+        )
+        engine_name = t_config.primary_engine
+        _console(
+            f"  Engine: {engine_name} | Model: {model_name} | "
+            f"Language: {lang or 'auto-detect'}"
+        )
+        if model_name != t_config.whisper_model:
+            _console(
+                f"  (configured model {t_config.whisper_model} is English-only; "
+                f"using {model_name})", "dim",
+            )
         _console(f"  Transcribing...", "yellow")
 
         t0 = time.time()
         result = await asyncio.get_event_loop().run_in_executor(
-            None, engine.transcribe, audio_path
+            None, lambda: engine.transcribe(audio_path, language=lang)
         )
         result.meeting_id = meeting_id
         t_transcribe = time.time() - t0
@@ -485,7 +516,21 @@ class PipelineOrchestrator:
         self._logger.info("Transcription done in %.1fs — segments=%d words=%d duration=%.0fs", t_transcribe, num_segments, total_words, duration)
         _console(f"  ✓ Transcription done in {t_transcribe:.1f}s", "green")
         _console(f"    Segments: {num_segments} | Words: {total_words} | Audio duration: {duration:.0f}s")
-        _console(f"    Language detected: {result.language}")
+        _console(f"    Language: {result.language} ({result.language_source})")
+        if (
+            result.language_source == "auto"
+            and result.language_probability is not None
+            and result.language_probability < LOW_CONFIDENCE_THRESHOLD
+        ):
+            self._logger.warning(
+                "Low language-detection confidence for %s: %s (p=%.2f). "
+                "Re-run with: mm retranscribe %s --language <code>",
+                meeting_id, result.language, result.language_probability, meeting_id,
+            )
+            _console(
+                f"    ⚠ Low confidence ({result.language_probability:.2f}) — if wrong, "
+                f"run: mm retranscribe {meeting_id[:8]} --language <code>", "yellow",
+            )
         if result.segments:
             preview = result.segments[0].text[:100]
             _console(f"    First segment: \"{preview}...\"", "dim")
@@ -928,6 +973,10 @@ class PipelineOrchestrator:
                 "cyan",
             )
 
+        from meeting_minutes.language import read_sidecar as _read_sidecar
+
+        _sidecar_for_lang = _read_sidecar(self._data_dir, meeting_id)
+
         # Build custom system prompt additions from user instructions
         custom_system_addendum = ""
         if user_instructions:
@@ -937,6 +986,15 @@ class PipelineOrchestrator:
                 f"Follow them carefully in addition to your standard analysis:\n\n"
                 f"{user_instructions}"
             )
+
+        # Minutes language (config / per-meeting override / "same as transcript").
+        from meeting_minutes.language import minutes_language_instruction
+
+        custom_system_addendum += minutes_language_instruction(
+            gen_config.output_language,
+            (_sidecar_for_lang.get("output_language") if _sidecar_for_lang else None),
+            (tj.metadata.language if getattr(tj, "metadata", None) else None),
+        )
 
         # Build extra template vars: vendor list, length mode, prior actions, user identity.
         extra_vars = {
@@ -1534,6 +1592,92 @@ class PipelineOrchestrator:
         _console(f"\n{'='*60}", "bold")
         _console(f"  RESUME COMPLETE — {meeting_id[:12]}", "bold green")
         _console(f"{'='*60}\n")
+
+    async def retranscribe(
+        self,
+        meeting_id: str,
+        language: str | None = None,
+        model: str | None = None,
+        regenerate: bool = True,
+    ) -> Path:
+        """Throw away the transcript and transcribe the audio again.
+
+        Use when the language was wrong or auto-detect guessed badly. The old
+        transcript is kept under ``transcripts/backup/``. ``language`` is saved
+        as the meeting's language so later re-runs keep using it. Diarization
+        runs again as part of transcription; speaker names typed at recording
+        time still apply because they live in the notes sidecar.
+
+        With ``regenerate`` the minutes are rebuilt and re-ingested too.
+        """
+        from datetime import datetime, timezone
+
+        from meeting_minutes.language import normalize_language, set_meeting_language
+
+        _console(f"\n{'='*60}", "bold")
+        _console(f"  RETRANSCRIBE — Meeting {meeting_id[:12]}...", "bold yellow")
+        _console(f"{'='*60}\n")
+
+        transcript_path = self._transcripts_dir / f"{meeting_id}.json"
+        backup_path: Path | None = None
+        if transcript_path.exists():
+            backup_dir = self._transcripts_dir / "backup"
+            backup_dir.mkdir(parents=True, exist_ok=True)
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            backup_path = backup_dir / f"{meeting_id}.{stamp}.json"
+            transcript_path.rename(backup_path)
+            _console(f"  Old transcript saved to {backup_path.name}", "dim")
+
+        if language is not None:
+            set_meeting_language(self._data_dir, meeting_id, language)
+
+        try:
+            path = await self.run_transcription(
+                meeting_id, language=normalize_language(language), model=model
+            )
+        except Exception:
+            # Don't leave the meeting without a transcript if this run failed.
+            if backup_path is not None and not transcript_path.exists():
+                backup_path.rename(transcript_path)
+                _console("  Restored the previous transcript.", "yellow")
+            raise
+
+        if backup_path is not None:
+            self._carry_over_recording_metadata(backup_path, path)
+
+        if regenerate:
+            await self.reprocess(meeting_id)
+            # Same as the UI path (regen.run_background_regen): keep the vault
+            # copy in step with the regenerated minutes.
+            self._export_to_obsidian_from_file(meeting_id)
+        return path
+
+    def _carry_over_recording_metadata(self, old_path: Path, new_path: Path) -> None:
+        """Keep the original recording time/device on a re-transcribed meeting.
+
+        ``run_transcription`` stamps the transcript with "now", which is right
+        for a fresh recording but would move a re-transcribed meeting to the
+        day it was re-run (the meeting date comes from ``timestamp_start``).
+        """
+        import json as _json
+
+        keys = ("timestamp_start", "timestamp_end", "recording_device", "platform")
+        try:
+            old = _json.loads(old_path.read_text(encoding="utf-8"))
+            new = _json.loads(new_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, UnicodeDecodeError) as exc:
+            # Encrypted transcripts can't be read here; the date then follows
+            # the re-run, which is logged so it is not silent.
+            self._logger.warning(
+                "Could not carry recording metadata over to %s: %s", new_path.name, exc
+            )
+            return
+        old_meta = old.get("metadata") or {}
+        carried = {k: old_meta[k] for k in keys if old_meta.get(k) is not None}
+        if not carried:
+            return
+        new.setdefault("metadata", {}).update(carried)
+        new_path.write_text(_json.dumps(new, indent=2, default=str), encoding="utf-8")
 
     async def reprocess(self, meeting_id: str) -> None:
         """Re-run System 2 and System 3 for an existing meeting."""

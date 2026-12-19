@@ -15,6 +15,7 @@ from meeting_minutes.models import (
     TranscriptMetadata,
     TranscriptionResult,
 )
+from meeting_minutes.language import LOW_CONFIDENCE_THRESHOLD
 from meeting_minutes.system1.diarize import DiarizationEngine
 
 
@@ -72,6 +73,13 @@ class TranscriptJSONWriter:
             timestamp_end=recording.end_time,
             duration_seconds=recording.duration_seconds,
             language=transcription.language,
+            language_probability=transcription.language_probability,
+            language_source=transcription.language_source,
+            language_low_confidence=(
+                transcription.language_source == "auto"
+                and transcription.language_probability is not None
+                and transcription.language_probability < LOW_CONFIDENCE_THRESHOLD
+            ),
             transcription_engine=transcription.transcription_engine,
             transcription_model=transcription.transcription_model,
             audio_file=recording.audio_file,

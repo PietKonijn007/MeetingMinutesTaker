@@ -73,6 +73,13 @@ export const api = {
     method: 'POST', body: JSON.stringify({ meeting_type: meetingType }),
   }),
 
+  // Transcribe the meeting's audio again in a chosen language (e.g. 'fr', or
+  // 'auto'). Returns 202 and runs in the background; poll getMeeting(id) and
+  // watch regen_status flip from "processing" to "ready" (or "error").
+  retranscribeMeeting: (id, language, model = null) => request(`/meetings/${id}/retranscribe`, {
+    method: 'POST', body: JSON.stringify({ language, model }),
+  }),
+
   // Search
   search: (params) => {
     const qs = new URLSearchParams(params).toString();
