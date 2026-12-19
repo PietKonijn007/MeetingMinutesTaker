@@ -143,6 +143,11 @@ async def test_temporary_failure_is_retried_then_given_up(config, factory):
     o._notify_failed.assert_called_once()
     o.run_transcription.assert_not_called()
 
+    # Resuming by hand gets a fresh set of retries.
+    with pytest.raises(ConnectionError):
+        await o.resume_from("m1")
+    assert (job(factory).status, job(factory).attempts) == ("retry_wait", 1)
+
 
 async def test_permanent_failure_is_reported_at_once(config, factory):
     error = RuntimeError("ANTHROPIC_API_KEY environment variable not set")

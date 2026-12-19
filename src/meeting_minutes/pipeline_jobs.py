@@ -380,6 +380,10 @@ class JobLease:
             if job is None:
                 enqueue(session, self.meeting_id)
                 job = get_job(session, self.meeting_id)
+            if job.status in (JobStatus.FAILED.value, JobStatus.SUCCEEDED.value):
+                # Only a manual resume claims a finished job: start counting anew.
+                job.attempts = 0
+                session.flush()
             claimable = PipelineJobORM.status != JobStatus.RUNNING.value
             if job.status == JobStatus.RUNNING.value and _lease_is_dead(job, now):
                 claimable = PipelineJobORM.owner == job.owner
