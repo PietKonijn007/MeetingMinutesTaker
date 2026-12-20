@@ -1,10 +1,10 @@
 <script>
   /**
-   * One meeting in a list. `data-meeting-row` lets the Meetings page move
+   * One meeting in a list, on two lines so that many fit on the screen. The
+   * summary is the tooltip. `data-meeting-row` lets the Meetings page move
    * between rows with the keyboard.
    */
   import MeetingTypeBadge from './MeetingTypeBadge.svelte';
-  import { formatDuration } from '$lib/format.js';
 
   /** @type {{
    *   meeting: ReturnType<typeof import('$lib/meetings.js').toMeeting>,
@@ -16,7 +16,7 @@
   let { meeting, selected = false, when = '', onSelect, onDelete } = $props();
 
   const people = $derived(meeting.attendees || []);
-  // The summary is markdown; the one-line preview shows it as plain text.
+  // The summary is markdown; a tooltip shows plain text.
   const summaryText = $derived(
     (meeting.summary || '')
       .replace(/^\s*(?:[-*+]|\d+\.)\s+/gm, '')
@@ -31,49 +31,35 @@
     onclick={() => onSelect(meeting.id)}
     data-meeting-row={meeting.id}
     aria-current={selected ? 'true' : undefined}
-    class="w-full text-left py-[7px] pr-9 pl-2.5 rounded-lg border-l-2 transition-colors duration-150 scroll-mt-10
+    title={summaryText || undefined}
+    class="w-full text-left py-2 px-2.5 rounded-lg border-l-2 transition-colors duration-150 scroll-mt-10
            {selected
              ? 'bg-accent/10 border-[var(--accent)]'
              : 'hover:bg-[var(--bg-surface-hover)] border-transparent'}"
   >
-    <h4 class="text-sm font-medium text-[var(--text-primary)] truncate">
-      {meeting.title || 'Untitled Meeting'}
-    </h4>
-    <div class="flex items-center gap-x-2 gap-y-1 mt-1.5 flex-wrap text-xs text-[var(--text-muted)]">
-      {#if when}<span>{when}</span>{/if}
-      <MeetingTypeBadge type={meeting.type} />
-      {#if formatDuration(meeting.duration)}<span>{formatDuration(meeting.duration)}</span>{/if}
-      {#if meeting.effectiveness_score > 0}
-        <span class="inline-flex gap-px" title="Effectiveness: {meeting.effectiveness_score}/5">
-          {#each Array(5) as _, i}
-            <span class={i < meeting.effectiveness_score ? 'text-yellow-400' : 'opacity-30'}>★</span>
-          {/each}
+    <span class="flex items-baseline justify-between gap-3">
+      <span class="min-w-0 truncate text-sm font-medium text-[var(--text-primary)]">{meeting.title || 'Untitled Meeting'}</span>
+      {#if when}<span class="shrink-0 text-xs text-[var(--text-muted)] group-hover:invisible">{when}</span>{/if}
+    </span>
+    <span class="flex items-center gap-2 mt-1 text-xs text-[var(--text-muted)]">
+      <span class="shrink-0"><MeetingTypeBadge type={meeting.type} /></span>
+      <span class="flex-1 min-w-0 truncate">
+        {people.slice(0, 3).join(', ')}{people.length > 3 ? ` +${people.length - 3}` : ''}
+      </span>
+      {#if meeting.proposed_action_count > 0}
+        <span
+          class="shrink-0 px-1.5 py-0.5 rounded bg-accent/10 text-[var(--accent)] font-medium"
+          title="{meeting.proposed_action_count === 1 ? '1 proposed action needs' : `${meeting.proposed_action_count} proposed actions need`} review"
+        >
+          {meeting.proposed_action_count} to review
         </span>
       {/if}
-    </div>
-    {#if people.length || meeting.proposed_action_count > 0}
-      <div class="flex items-center justify-between gap-2 mt-1 text-xs text-[var(--text-muted)]">
-        <span class="truncate">
-          {people.slice(0, 3).join(', ')}{people.length > 3 ? ` +${people.length - 3}` : ''}
-        </span>
-        {#if meeting.proposed_action_count > 0}
-          <span
-            class="shrink-0 px-1.5 py-0.5 rounded bg-accent/10 text-[var(--accent)] font-medium"
-            title="{meeting.proposed_action_count} proposed action{meeting.proposed_action_count === 1 ? '' : 's'} need review"
-          >
-            {meeting.proposed_action_count} to review
-          </span>
-        {/if}
-      </div>
-    {/if}
-    {#if meeting.summary}
-      <p class="text-xs text-[var(--text-secondary)] mt-1 truncate">{summaryText}</p>
-    {/if}
+    </span>
   </button>
   <button
     type="button"
     onclick={() => onDelete(meeting)}
-    class="absolute top-2 right-2 p-1 rounded text-[var(--text-muted)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--danger-text)] hover:bg-[var(--bg-surface-hover)] transition-opacity duration-150"
+    class="absolute top-1.5 right-2 p-1 rounded text-[var(--text-muted)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--danger-text)] hover:bg-[var(--bg-surface-hover)] transition-opacity duration-150"
     title="Delete meeting"
     aria-label="Delete {meeting.title || 'meeting'}"
   >

@@ -3,6 +3,7 @@
   import { page } from '$app/stores';
   import { theme } from '$lib/stores/theme.js';
   import { recording } from '$lib/stores/recording.js';
+  import { pageTitle } from '$lib/stores/title.js';
   import { onMount } from 'svelte';
   import { authHeaders } from '$lib/api.js';
   import SearchBar from '$lib/components/SearchBar.svelte';
@@ -38,6 +39,14 @@
     return pathname.startsWith(href);
   }
 
+  // The browser tab: the meeting or person that is open, or else the page.
+  const APP = 'Meeting Minutes';
+  const tabTitle = $derived.by(() => {
+    const path = $page.url.pathname;
+    const name = $pageTitle || (path !== '/' && [...navItems, ...bottomItems].find((i) => i.href !== '/' && isActive(i.href, path))?.label);
+    return name ? `${name} · ${APP}` : APP;
+  });
+
   // The search box follows ?q= in the address, and the home page shows its
   // results. `searchedFor` is the last value this box sent, so that typing on
   // while the address catches up isn't overwritten.
@@ -56,9 +65,12 @@
     const onHome = $page.url.pathname === '/';
     if (!q && !onHome) return;
     searchedFor = q;
-    goto(q ? `/?q=${encodeURIComponent(q)}` : '/', {
-      keepFocus: true, noScroll: true, replaceState: onHome,
-    });
+    // On the Meetings page, what is open stays open.
+    const params = new URLSearchParams(onHome ? $page.url.searchParams : '');
+    if (q) params.set('q', q);
+    else params.delete('q');
+    const search = params.toString();
+    goto(search ? `/?${search}` : '/', { keepFocus: true, noScroll: true, replaceState: onHome });
   }
 
   const isMac = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(navigator.platform);
@@ -121,6 +133,8 @@
     };
   });
 </script>
+
+<svelte:head><title>{tabTitle}</title></svelte:head>
 
 <svelte:window onkeydown={handleShortcut} />
 

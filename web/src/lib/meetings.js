@@ -13,6 +13,12 @@ export function toMeeting(m) {
   };
 }
 
+/** "14:30", or '' when only the day is known (stored as midnight). */
+export function timeOf(meeting) {
+  const time = meeting.date?.split('T')[1]?.slice(0, 5) ?? '';
+  return time === '00:00' ? '' : time;
+}
+
 /** "2026-01-05" for a Date, in local time. */
 export function dateKey(d) {
   const month = String(d.getMonth() + 1).padStart(2, '0');
