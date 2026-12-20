@@ -151,6 +151,30 @@ def test_list_meetings_reverse_chronological(storage):
     assert dates == sorted(dates, reverse=True)
 
 
+def test_paging_over_one_day_is_newest_first_and_complete(storage):
+    """Meetings of one day share a date; only created_at tells them apart."""
+    from datetime import timedelta
+
+    from meeting_minutes.models import SearchQuery
+    from meeting_minutes.system3.db import MeetingORM
+    from meeting_minutes.system3.search import SearchEngine
+
+    session = storage._session
+    start = datetime(2026, 1, 5, 9)
+    for i in (3, 0, 5, 1, 4, 2):  # stored in another order than they happened
+        session.add(MeetingORM(
+            meeting_id=f"m{i}", date=datetime(2026, 1, 5), created_at=start + timedelta(hours=i)
+        ))
+    session.commit()
+    newest_first = ["m5", "m4", "m3", "m2", "m1", "m0"]
+
+    paged = [m.meeting_id for at in (0, 2, 4) for m in storage.list_meetings(limit=2, offset=at)]
+    assert paged == newest_first
+
+    found = SearchEngine(session).search(SearchQuery(raw_query="", fts_query="", limit=10))
+    assert [r.meeting_id for r in found.results] == newest_first
+
+
 def test_get_action_items(storage):
     """get_action_items returns action items."""
     data = _make_minutes_data()
