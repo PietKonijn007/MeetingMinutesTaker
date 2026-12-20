@@ -149,6 +149,7 @@ from meeting_minutes.api.routes.config import router as config_router  # noqa: E
 from meeting_minutes.api.routes.decisions import router as decisions_router  # noqa: E402
 from meeting_minutes.api.routes.invite import router as invite_router  # noqa: E402
 from meeting_minutes.api.routes.meetings import router as meetings_router  # noqa: E402
+from meeting_minutes.api.routes.notes import router as notes_router  # noqa: E402
 from meeting_minutes.api.routes.people import router as people_router  # noqa: E402
 from meeting_minutes.api.routes.recording import router as recording_router  # noqa: E402
 from meeting_minutes.api.routes.search import router as search_router  # noqa: E402
@@ -174,6 +175,7 @@ app.include_router(meetings_router)
 app.include_router(search_router)
 app.include_router(actions_router)
 app.include_router(decisions_router)
+app.include_router(notes_router)
 app.include_router(people_router)
 app.include_router(stats_router)
 app.include_router(recording_router)

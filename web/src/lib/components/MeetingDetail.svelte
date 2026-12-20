@@ -14,6 +14,7 @@
   import Skeleton from './Skeleton.svelte';
   import ConfirmModal from './ConfirmModal.svelte';
   import ExportMenu from './ExportMenu.svelte';
+  import AssistantNotes from './AssistantNotes.svelte';
   import AttachmentsPanel from './AttachmentsPanel.svelte';
   import InviteBox from './InviteBox.svelte';
   import { pageTitle } from '$lib/stores/title.js';
@@ -1167,6 +1168,7 @@
     <!-- Tab content -->
     <div class="mb-8">
       {#if activeTab === 'minutes'}
+        <AssistantNotes {meetingId} />
         {#if meeting.minutes_markdown || meeting.summary || meeting.detailed_notes || meeting.discussion_points?.length || meeting.sections?.length}
           {#snippet viewToggle()}
             <button

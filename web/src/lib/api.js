@@ -87,6 +87,11 @@ export const api = {
   submitExternalNotes: (id, text) => request(`/meetings/${id}/external-notes`, {
     method: 'POST', body: JSON.stringify({ text }),
   }),
+  // Notes an AI assistant left through the MCP server.
+  getMeetingNotes: (id) => request(`/meetings/${id}/notes`),
+  resolveNote: (noteId, resolved) => request(`/notes/${noteId}`, {
+    method: 'PATCH', body: JSON.stringify({ resolved }),
+  }),
   // Switch a meeting's type and rebuild the summary against the new template.
   // Returns 202 — server kicks off a background reprocess. Poll getMeeting(id)
   // and watch meeting_type_status for "ready" (or "error").
