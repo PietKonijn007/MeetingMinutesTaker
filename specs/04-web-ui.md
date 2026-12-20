@@ -119,66 +119,43 @@ Active item has accent-colored left border and tinted background.
 
 The default landing page. Shows all meetings with powerful filtering.
 
-#### 3.1.1 View Modes
+#### 3.1.1 Layout
 
-Three view modes, toggleable via segmented control in the top-right:
-
-**List View** (default):
+A list on the left, the selected meeting (3.2) on the right. In windows narrower than 1024px only one of them is shown.
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│  🔍 Search meetings...          [Type ▾] [Date ▾] [≡ ▦ 📅]│
-├─────────────────────────────────────────────────────────────┤
-│                                                             │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │  Daily Standup                          Mar 28, 2026│   │
-│  │  standup · 15 min · Alice, Bob, Carol               │   │
-│  │  Sprint velocity discussed. Bob blocked on API...   │   │
-│  │  ✅ 2 actions · 📌 1 decision                       │   │
-│  └─────────────────────────────────────────────────────┘   │
-│                                                             │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │  Q2 Pricing Decision                   Mar 27, 2026│   │
-│  │  decision_meeting · 45 min · Alice, Dave, Eve       │   │
-│  │  Decided to adopt tiered pricing model...           │   │
-│  │  ✅ 4 actions · 📌 3 decisions                      │   │
-│  └─────────────────────────────────────────────────────┘   │
-│                                                             │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │  1:1 with Bob                          Mar 26, 2026│   │
-│  │  one_on_one · 30 min · Alice, Bob                   │   │
-│  │  Career growth discussion. Bob interested in...     │   │
-│  │  ✅ 1 action                                        │   │
-│  └─────────────────────────────────────────────────────┘   │
-│                                                             │
-│                     Load More ↓                             │
-└─────────────────────────────────────────────────────────────┘
+┌───────────────────────────────┬─────────────────────────────┐
+│ [List|Calendar]  + Upload     │  Roadmap Q1 planning        │
+├───────────────────────────────┤  …                          │
+│ DECEMBER 2026                 │                             │
+│ 1-on-1 Alex       Fri 18, 13:00                             │
+│ (1-on-1) Alex, Priya  1 to review                           │
+│ Roadmap Q1 planning  Fri 18, 11:30                          │
+│ (Planning) Jonas, Priya +2    │                             │
+└───────────────────────────────┴─────────────────────────────┘
 ```
 
-Each meeting card shows:
-- **Title** (bold, large)
-- **Date** (right-aligned, secondary text)
-- **Metadata row**: meeting type badge (colored pill), duration, attendee names (truncated with `+N more`)
-- **Summary snippet**: first 1-2 lines of the summary, faded overflow
-- **Counts row**: action item count (confirmed-only, matching the global tracker), decision count — clickable to jump to those sections
-- **"N to review" pill**: when the meeting has any `proposal_state == "proposed"` items, a small accent-colored pill appears on the metadata row (`MeetingListItem.proposed_action_count` from the API). One click jumps to the meeting's Actions tab so the user can review without context-switching.
-- **Hover**: subtle lift shadow, entire card is clickable
+**List** (default): all meetings, newest first, under Today, Yesterday, This week and months. A row has two lines, so that about a dozen fit on a screen:
+- Title, and on the right what the heading doesn't say yet: the time, the weekday or the day of the month
+- Type (colored badge), up to 3 people and `+N`, and `N to review` when there are proposed actions (`MeetingListItem.proposed_action_count`)
+- The summary is the tooltip. Delete appears on hover.
 
-**Grid View**:
+**Calendar**: a month with dots in the color of the meeting type's group. A day shows its meetings below the calendar. The view is remembered in the browser.
 
-Same data, displayed as a 2-3 column card grid. Better for visual scanning. Cards are taller, show a colored strip on top based on meeting type.
+#### 3.1.2 Address and Search
 
-**Calendar View**:
+The address is what the page shows, so refresh, Back, Forward and bookmarks work:
 
-Month calendar with dots/pills on days that have meetings. Clicking a day shows that day's meetings in a side panel. Meeting type indicated by dot color.
+| Parameter | Meaning | Adds a step for Back |
+|-----------|---------|----------------------|
+| `meeting` | The open meeting. Without it, the latest one is shown, or the first of the day | yes |
+| `tab` | The open tab, also on `/meeting/:id`. Left out for Minutes | no |
+| `day` | The day in the calendar (`YYYY-MM-DD`); opens the calendar | yes |
+| `q` | The search | no |
 
-#### 3.1.2 Filters & Search
+**Search** is the box in the top bar, the only one. It searches while typing (300ms) and shows the results with the matching text in place of the list. What is open on the right stays open.
 
-- **Search bar**: Full-text search with debounced input (300ms). Shows results inline, replacing the list.
-- **Type filter**: Dropdown multi-select with colored meeting type badges
-- **Date filter**: Date range picker (presets: Today, This Week, This Month, This Quarter, Custom)
-- **Person filter**: Searchable dropdown of known attendees
-- **Active filters** shown as dismissible chips below the search bar
+The browser tab shows the title of the open meeting, person or series, or else the name of the page (`web/src/lib/stores/title.js`).
 
 #### 3.1.3 Empty States
 
@@ -446,7 +423,7 @@ Chronological log of all decisions across meetings.
 
 - Grouped by date
 - Each decision links to source meeting
-- Searchable
+- All decisions are loaded, 200 per request. The search looks in the decision, the person and the meeting title
 
 ---
 
@@ -512,11 +489,11 @@ Dashboard with meeting analytics. Uses lightweight charting (Chart.js or uPlot).
 |-------|------|------|
 | **Meetings over time** | Area chart | Meetings per week over the last 3 months |
 | **By type** | Horizontal bar | Meetings per type, most first, in the color of the type's group (§4.2) |
-| **Time in meetings** | Bar chart | Hours per week spent in meetings |
-| **Action item velocity** | Line chart | Created vs. completed action items per week |
-| **Top attendees** | Horizontal bar | People with most meetings this month |
+| **Action items per week** | Line chart | Created vs. completed action items per week |
 
-Charts should use the accent color palette, be interactive (hover for tooltips), and respect dark mode.
+Charts should use the accent color palette, be interactive (hover for tooltips), and respect dark mode. Lines are straight, because a curve shows values that were never measured.
+
+**Effectiveness** is a table and not a chart: four values for up to 23 types don't fit in one. Each cell has a small bar and the percentage. Types without minutes that have this information say so (`meetings_with_data`).
 
 ---
 
@@ -548,19 +525,21 @@ Controls for starting/stopping recording. Shows live status.
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                                                             │
-│                    🔴 Recording...                          │
-│                      04:32                                  │
-│                                                             │
-│   ▁▂▃▅▃▂▁▂▃▅▇▅▃▂▁▂▃▅▃▂   (live audio waveform)          │
-│                                                             │
-│   Meeting ID: a1b2c3d4-...                                 │
-│   Audio Device: MeetingCapture                              │
-│                                                             │
-│              [ ⏸ Pause ]  [ ⏹ Stop ]                       │
-│                                                             │
+│ 🔴 Recording  04:32  ▁▂▃▅▃▂▁▂▃                    [⏹ Stop] │
+├─────────────────────────────────────────────────────────────┤
+│  Your notes                  [Preview]  │  Title            │
+│  ┌───────────────────────────────────┐  │  Who's in the     │
+│  │                                   │  │  meeting?         │
+│  │                                   │  │  Kind of meeting  │
+│  │                                   │  │  Spoken language  │
+│  └───────────────────────────────────┘  │                   │
+│  Anything specific to focus on?         │                   │
+│  Meeting invite · Attached files                            │
+│                  [Cancel Recording]                         │
 └─────────────────────────────────────────────────────────────┘
 ```
 
+- Notes come first and get most of the space. What the minutes need to know is beside them, below them in a narrow window
 - Pulsing red dot animation
 - Live elapsed time counter
 - Audio level visualizer (waveform or VU meter) using logarithmic dB-scaled levels
@@ -597,6 +576,11 @@ Controls for starting/stopping recording. Shows live status.
 
 Visual config editor. Changes write to `config/config.yaml`.
 
+- The sections are links on the left (`?section=`), one shown at a time: General, Recording, AI model, Minutes, Storage & backup, Security, Export, Advanced
+- **Never save what was not loaded**: when the settings can't be loaded, the page shows the error and no form. Otherwise saving would replace everything with defaults, including the database path
+- **Save only what changed**: the form is compared with what was loaded, and only the top-level parts of the config that differ are sent
+- With unsaved changes, a bar with Save and Undo changes stays at the bottom. Going to another page asks first, except when a recording is about to start
+
 #### 3.8.1 Sections
 
 | Section | Settings |
@@ -608,7 +592,7 @@ Visual config editor. Changes write to `config/config.yaml`.
 | **Minutes Generation** | LLM provider (Anthropic, OpenAI, OpenRouter, Ollama), model (dynamic dropdown fetched from provider APIs — including Ollama local models with size/family info), Ollama status indicator (running/version/not installed), hardware-aware model recommendations, custom model text input, temperature slider, max tokens |
 | **Pipeline** | Mode selector (automatic / semi-automatic / manual) |
 | **Storage** | Database path, data directory |
-| **Appearance** | Dark mode toggle, accent color (optional) |
+| **Appearance** | Dark mode toggle |
 
 **Local AI features in Settings:**
 - **Transcription engine selector**: Dropdown to choose between Faster Whisper (GPU-accelerated, best accuracy) and Whisper.cpp (lower memory, faster on CPU). Install status badges show which engines are available.
@@ -616,7 +600,7 @@ Visual config editor. Changes write to `config/config.yaml`.
 - **Ollama integration**: When Ollama is selected as provider, the model dropdown is populated by querying the local Ollama instance (`GET /api/config/provider-models?provider=ollama`). Models show parameter size and disk size. An Ollama status badge shows whether the server is running and its version.
 - **Model refresh**: All providers (including Ollama) support a Refresh button to re-fetch available models.
 
-Each setting has a label, description, and appropriate input control (dropdown, slider, toggle, text input). Changes are saved on blur or via a "Save" button at the bottom.
+Each setting has a label, description, and appropriate input control (dropdown, slider, toggle, text input). Clicking a label goes to its field.
 
 ---
 
@@ -851,6 +835,7 @@ web/
 - Color is never the only differentiator (icons + text accompany color coding)
 - Respects `prefers-reduced-motion` (disables transitions)
 - Minimum contrast ratios meet WCAG AA (4.5:1 for text)
+- A page that can't load its content says so, with "Try again" (`LoadError.svelte`). It never looks empty
 
 ---
 
