@@ -410,7 +410,7 @@ notifications:
 
 ## Exports (EXP-1)
 
-Export meeting minutes to PDF, DOCX, or Markdown — with an optional `--with-transcript` flag to append the full diarized transcript. The meeting detail page has an **Export ▾** menu; the series page has an **Export all meetings (ZIP)** button that bundles every member meeting into one archive.
+Export meeting minutes to PDF, DOCX, or Markdown — with an optional `--with-transcript` flag to append the full diarized transcript. The meeting detail page has an **Export** menu beside the tabs; the series page has an **Export all meetings (ZIP)** button that bundles every member meeting into one archive.
 
 ```bash
 mm export <meeting_id> --format=pdf --with-transcript

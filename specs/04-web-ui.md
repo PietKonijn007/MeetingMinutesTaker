@@ -214,11 +214,14 @@ The richest page. Shows everything about a single meeting.
 │  (A)(B)(C) Alice, Bob, Carol                                │
 │                                                             │
 │  ┌─────────┬──────────┬────────────┬────────────┐          │
-│  │ Minutes │Transcript│ Actions (2)│ Decisions(1)│          │
+│  │ Minutes │Transcript│ Actions (2)│ Decisions(1)│ [Export] │
 │  ├─────────┴──────────┴────────────┴────────────┤          │
 │  │                                               │          │
 │  │  ## Summary                                   │          │
 │  │  Sprint velocity discussed. Team agreed to...│          │
+│  │                                               │          │
+│  │  ## Decisions           ## Risks & Concerns   │          │
+│  │  ◆ Ship on Thursday     ⚠ API spec is late    │          │
 │  │                                               │          │
 │  │  ## Alice                                     │          │
 │  │  - **Done**: Completed the API refactor...   │          │
@@ -240,7 +243,7 @@ The richest page. Shows everything about a single meeting.
 │  │ 🏷 Tags: engineering, sprint-14   │  [+ Add tag]       │
 │  └───────────────────────────────────┘                     │
 │                                                             │
-│  [Regenerate] [Export ▾] [Delete]                           │
+│  [Regenerate]                                     [Delete]  │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -257,6 +260,8 @@ The richest page. Shows everything about a single meeting.
 
 Tabs stay on one line and scroll sideways when they don't fit. The open tab is kept in view.
 
+The row with the tabs and **Export** is sticky: it stays at the top while the page scrolls. Opening another tab after scrolling shows that tab from its start. **Export** offers PDF, Word and Markdown, and is only an icon in windows narrower than 1400px.
+
 #### 3.2.3 Header Section
 
 - **Edit panel**: one **Edit** button opens the title, type and language together. Each has its own button, because the server runs one job per meeting at a time (409 otherwise). **Change type** and **Transcribe again** ask for confirmation and save a changed title first. While minutes are being written, only the title can be changed. `Esc` closes the panel.
@@ -267,18 +272,19 @@ Tabs stay on one line and scroll sideways when they don't fit. The open tab is k
 
 #### 3.2.4 Minutes Tab
 
-Structured card layout (replaces the old flat markdown render):
+Structured card layout (replaces the old flat markdown render), in this order: the summary, what was decided and what can go wrong, the minutes themselves, and last what has to be done.
 
 - **TL;DR card**: prominent top card showing the `tldr` field (~100-word executive digest). Always present. Omitted only when the field is blank (rare).
 - **Confidentiality pill**: badge next to the meeting title showing `public` / `internal` / `confidential` / `restricted` with escalating color (green → blue → amber → red).
 - **Summary card**: accent left-border, sentiment badge in the corner, summary text.
+- **Decisions** (◆) and **Risks & Concerns** (yellow left border, ⚠ per item): side by side when both fit, otherwise below each other. Both show all items. "Details →" opens the Decisions tab.
+- **Detailed notes**: collapsible card, open at first.
 - **Key topics chips**: hashtag-style chips from `key_topics`.
 - **Discussion section**: collapsible cards for each item in `discussion_points`. Header bar shows topic title, sentiment badge, and participant avatars (up to 3 + overflow). Click to expand for full summary and complete participant list. "Expand all / Collapse all" toggle beside the heading.
-- **Outcomes grid** (2 columns): Decisions (◆) and Action items preview. Each shows the top 3 with "View all →" deep-link to the respective tab. The Actions card subhead reads `{C} confirmed` (when nothing's pending) or `{C} confirmed · {M} to review` (when proposals are queued); the deep-link label flips from "View all →" to "Review →" while there's anything to triage. Each preview row uses `○` for confirmed/done items and `?` for proposed ones; rejected items are line-through.
-- **Risks & Concerns**: yellow left-border card with ⚠ icon per item.
 - **Open Questions**: blue left-border card with ? icon per item; shows `raised_by` and `owner` chips.
-- **Follow-ups**: card with owner/timeframe badges per item.
 - **Parking lot**: dashed-border card.
+- **Follow-ups**: card with owner/timeframe badges per item.
+- **Action items**, last: every item except the rejected ones, `○` for confirmed and done, `?` for proposed. The subhead reads `{C} confirmed`, plus `· {M} to review` while there are proposals. The link to the Actions tab reads "Review →" in that case and "Details →" otherwise.
 - **Prior Action Item Updates**: card listing each `{action_item_id, new_status, evidence}` with a status pill (done / in_progress / cancelled) — the system auto-closed these during ingestion based on the LLM's acknowledged-closure detection.
 - **Follow-up Email Draft**: card with a "Copy" button; renders `subject`, `to`, `cc`, and `body`. Only shown when `email_draft` is non-null.
 - **Sections fallback**: when `discussion_points` is empty but `sections[]` (from text+regex path) has content, renders sections as collapsible cards identical to Discussion. Deduplicates sections whose headings match already-rendered cards.
@@ -308,6 +314,7 @@ Card data comes from `MinutesResponse`: `tldr`, `confidentiality`, `sentiment`, 
 - **Audio player**: Minimal, at the top. Play/pause, seek bar, current time, volume. Only shown if audio file exists.
 - **Speaker legend bar**: above the segments, shows each unique speaker with a color dot (up to 8 cycling colors). Speaker labels (`SPEAKER_00`) are resolved to real names via the `speakers[].name` mapping in the transcript JSON.
 - **Transcript segments**: Each segment shows timestamp (clickable — seeks audio), speaker name with a colored dot matching the legend, and text.
+- **Search**: a field in the sticky row, under the tabs. It shows only the lines whose text or speaker matches, with the matches marked and a count, and ignores case and accents (`web/src/lib/textSearch.js`). "Show in transcript" clears the search and goes to that line. `Esc` clears it.
 - **Active segment highlighting**: The currently playing segment has a tinted background that follows playback.
 - **"✎ Name speakers" button** (top-right of legend bar): when any generic `SPEAKER_XX` labels are present, this button opens an inline editor with one text input per unique speaker. Saving calls `PATCH /api/meetings/:id/transcript/speakers` which rewrites segments and the speakers array in the transcript JSON, updates `data/notes/{id}.json` so reprocess/regenerate use the names, and optionally regenerates minutes with the new names. Use "Save only" to update transcript without regenerating.
 - **Click-to-seek**: Click any timestamp to jump audio to that point.
@@ -341,18 +348,17 @@ LLM-extracted action items land as **proposals** on this tab and only become tra
 
 Per-row Accept / Reject calls `PATCH /api/action-items/{id}` with `{proposal_state: "confirmed" | "rejected"}`. **Edit** opens an inline editor that PATCHes `{description, owner, due_date}` and (when the user clicks the green Accept on the form) flips `proposal_state` to `confirmed` in the same request.
 
-After any Accept / Reject / Edit, the parent `MeetingDetail` refetches the meeting via `onActionRowUpdate` so counts, the tab label, the outcomes preview card, and the rendered minutes markdown all stay in sync. The server side already re-rendered the on-disk `## Action Items` section + Obsidian export via `resync_action_items_artifacts`, so an Obsidian user pivots to their vault and sees the curated set immediately.
+After any Accept / Reject / Edit, the parent `MeetingDetail` refetches the meeting via `onActionRowUpdate` so counts, the tab label, the list on the Minutes tab, and the rendered minutes markdown all stay in sync. The server side already re-rendered the on-disk `## Action Items` section + Obsidian export via `resync_action_items_artifacts`, so an Obsidian user pivots to their vault and sees the curated set immediately.
 
 **Regenerate caveat.** Hitting **Regenerate** on a meeting wipes and re-extracts action items; every fresh item lands back as `proposed` and the user re-reviews. This is intentional and called out in the regenerate confirmation modal.
 
 #### 3.2.8 Action Bar
 
-Bottom of the page, sticky on scroll:
+Bottom of the page. **Export** is beside the tabs (3.2.2).
 
 | Button | Style | Action |
 |--------|-------|--------|
 | **Regenerate** | Ghost/outlined | Re-run LLM generation with current transcript |
-| **Export** | Ghost/outlined, dropdown | Export as Markdown, PDF, or Google Doc |
 | **Delete** | Ghost/outlined, danger color | Confirmation modal, then delete all data |
 
 ---
