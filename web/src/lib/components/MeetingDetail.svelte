@@ -77,7 +77,7 @@
 
   const editorField = `px-3 py-1.5 text-sm text-[var(--text-primary)] bg-[var(--bg-primary)] border border-[var(--border-subtle)]
     rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--accent)]`;
-  const editorButton = `shrink-0 px-3 py-1.5 text-sm font-medium bg-[var(--accent)] text-white rounded-lg
+  const editorButton = `shrink-0 px-3 py-1.5 text-sm font-medium bg-[var(--accent)] text-on-accent rounded-lg
     hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed`;
 
   const editorJobButton = `shrink-0 px-3 py-1.5 text-sm font-medium text-[var(--text-primary)] border border-[var(--border-subtle)]
@@ -876,7 +876,7 @@
   {:else if meeting}
     <!-- Header: title, one line of details, people -->
     <div class="flex items-start justify-between gap-3 mb-1.5">
-      <h1 class="min-w-0 text-2xl font-bold text-[var(--text-primary)] break-words">
+      <h1 class="min-w-0 text-2xl font-semibold text-[var(--text-primary)] break-words">
         {meeting.title || 'Untitled Meeting'}
       </h1>
       <button
@@ -1068,7 +1068,7 @@
               <span class="text-xs font-normal text-[var(--text-muted)]">{tab.count}</span>
             {/if}
             {#if tab.flag}
-              <span class="px-1.5 py-0.5 rounded text-[11px] leading-none
+              <span class="px-1.5 py-0.5 rounded text-xs leading-none
                            {tab.flag === 'failed' ? 'bg-red-500/15 text-[var(--danger-text)]' : 'bg-accent/10 text-[var(--accent)]'}">{tab.flag}</span>
             {/if}
           </button>
@@ -1091,12 +1091,12 @@
 
           {#if showRawMarkdown}
             <!-- Raw markdown fallback for users who prefer it -->
-            <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5">
+            <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-4 py-3.5">
               <div class="flex justify-end mb-2">{@render viewToggle()}</div>
               <MarkdownRenderer content={meeting.minutes_markdown} />
             </div>
           {:else}
-            <div class="space-y-5">
+            <div class="space-y-3">
               {#if !meeting.summary}
                 <div class="flex justify-end">{@render viewToggle()}</div>
               {/if}
@@ -1105,7 +1105,7 @@
                 <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden">
                   <div class="flex">
                     <div class="w-1 bg-[var(--accent)]"></div>
-                    <div class="flex-1 p-5">
+                    <div class="flex-1 px-4 py-3.5">
                       <div class="flex items-center justify-between mb-2">
                         <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Summary</h3>
                         <div class="flex items-center gap-3">
@@ -1118,7 +1118,7 @@
                           {@render viewToggle()}
                         </div>
                       </div>
-                      <p class="text-sm text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap">{meeting.summary}</p>
+                      <p class="text-read text-[var(--text-primary)] whitespace-pre-wrap">{meeting.summary}</p>
                     </div>
                   </div>
                 </div>
@@ -1127,13 +1127,13 @@
               <!-- Detailed narrative notes -->
               {#if meeting.detailed_notes}
                 <details class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden group" open>
-                  <summary class="cursor-pointer px-5 py-3 flex items-center justify-between hover:bg-[var(--bg-surface-hover)]">
+                  <summary class="cursor-pointer px-4 py-2.5 flex items-center justify-between hover:bg-[var(--bg-surface-hover)]">
                     <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Detailed Notes</h3>
                     <svg class="w-4 h-4 text-[var(--text-muted)] transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
                     </svg>
                   </summary>
-                  <div class="px-5 pb-5 pt-1 border-t border-[var(--border-subtle)]">
+                  <div class="px-4 pb-4 pt-3 border-t border-[var(--border-subtle)]">
                     <MarkdownRenderer content={meeting.detailed_notes} />
                   </div>
                 </details>
@@ -1170,7 +1170,7 @@
                       <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden transition-colors hover:border-[var(--text-muted)]">
                         <button
                           onclick={() => toggleTopic(idx)}
-                          class="w-full flex items-start gap-3 p-4 text-left"
+                          class="w-full flex items-start gap-3 px-3.5 py-2.5 text-left"
                         >
                           <svg
                             class="w-4 h-4 mt-0.5 text-[var(--text-muted)] shrink-0 transition-transform {isOpen ? 'rotate-90' : ''}"
@@ -1183,7 +1183,7 @@
                               <h4 class="text-sm font-semibold text-[var(--text-primary)]">{topic.topic || 'Untitled topic'}</h4>
                               <div class="flex items-center gap-2">
                                 {#if topic.sentiment}
-                                  <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[10px] font-medium {sentimentBadgeClass(topic.sentiment)}">
+                                  <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-xs font-medium {sentimentBadgeClass(topic.sentiment)}">
                                     {sentimentLabel(topic.sentiment)}
                                   </span>
                                 {/if}
@@ -1195,7 +1195,7 @@
                                       </div>
                                     {/each}
                                     {#if topic.participants.length > 3}
-                                      <span class="ring-2 ring-[var(--bg-surface)] w-6 h-6 rounded-full bg-[var(--bg-surface-hover)] text-[10px] text-[var(--text-muted)] flex items-center justify-center">
+                                      <span class="ring-2 ring-[var(--bg-surface)] w-6 h-6 rounded-full bg-[var(--bg-surface-hover)] text-xs text-[var(--text-muted)] flex items-center justify-center">
                                         +{topic.participants.length - 3}
                                       </span>
                                     {/if}
@@ -1209,14 +1209,14 @@
                           </div>
                         </button>
                         {#if isOpen}
-                          <div class="px-4 pb-4 pl-11">
+                          <div class="px-3.5 pb-3.5 pl-[42px]">
                             {#if topic.summary}
-                              <p class="text-sm text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap">{topic.summary}</p>
+                              <p class="text-read text-[var(--text-secondary)] whitespace-pre-wrap">{topic.summary}</p>
                             {/if}
                             {#if topic.participants?.length}
                               <div class="mt-3 flex flex-wrap gap-1.5">
                                 {#each topic.participants as p}
-                                  <span class="inline-flex items-center gap-1 px-2 py-0.5 bg-[var(--bg-surface-hover)] rounded-full text-[11px] text-[var(--text-secondary)]">
+                                  <span class="inline-flex items-center gap-1 px-2 py-0.5 bg-[var(--bg-surface-hover)] rounded-full text-xs text-[var(--text-secondary)]">
                                     <PersonAvatar name={p} size="sm" />
                                     {p}
                                   </span>
@@ -1256,7 +1256,7 @@
                         <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden transition-colors hover:border-[var(--text-muted)]">
                           <button
                             onclick={() => toggleTopic(1000 + idx)}
-                            class="w-full flex items-start gap-3 p-4 text-left"
+                            class="w-full flex items-start gap-3 px-3.5 py-2.5 text-left"
                           >
                             <svg
                               class="w-4 h-4 mt-0.5 text-[var(--text-muted)] shrink-0 transition-transform {isOpen ? 'rotate-90' : ''}"
@@ -1272,8 +1272,8 @@
                             </div>
                           </button>
                           {#if isOpen && section.content}
-                            <div class="px-4 pb-4 pl-11">
-                              <p class="text-sm text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap">{section.content}</p>
+                            <div class="px-3.5 pb-3.5 pl-[42px]">
+                              <p class="text-read text-[var(--text-secondary)] whitespace-pre-wrap">{section.content}</p>
                             </div>
                           {/if}
                         </div>
@@ -1285,16 +1285,16 @@
 
               <!-- Outcomes grid: Decisions + Actions (compact preview, full lists in tabs) -->
               {#if meeting.decisions?.length || meeting.actions?.length}
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {#if meeting.decisions?.length}
-                    <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5">
+                    <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-4 py-3.5">
                       <div class="flex items-center justify-between mb-3">
                         <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                           Decisions ({meeting.decisions.length})
                         </h3>
                         <button
                           onclick={() => openTab('decisions')}
-                          class="text-[11px] text-[var(--accent)] hover:underline"
+                          class="text-xs text-[var(--accent)] hover:underline"
                         >
                           View all →
                         </button>
@@ -1310,7 +1310,7 @@
                     </div>
                   {/if}
                   {#if meeting.actions?.length}
-                    <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5">
+                    <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-4 py-3.5">
                       <div class="flex items-center justify-between mb-3">
                         <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                           Action items
@@ -1320,7 +1320,7 @@
                         </h3>
                         <button
                           onclick={() => openTab('actions')}
-                          class="text-[11px] text-[var(--accent)] hover:underline"
+                          class="text-xs text-[var(--accent)] hover:underline"
                         >
                           {proposedActions.length ? 'Review →' : 'View all →'}
                         </button>
@@ -1351,7 +1351,7 @@
                 <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden">
                   <div class="flex">
                     <div class="w-1 bg-yellow-500"></div>
-                    <div class="flex-1 p-5">
+                    <div class="flex-1 px-4 py-3.5">
                       <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-3">
                         Risks & Concerns ({meeting.risks_and_concerns.length})
                       </h3>
@@ -1375,7 +1375,7 @@
 
               <!-- Follow-ups -->
               {#if meeting.follow_ups?.length}
-                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5">
+                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-4 py-3.5">
                   <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-3">
                     Follow-ups ({meeting.follow_ups.length})
                   </h3>
@@ -1389,7 +1389,7 @@
                             <span class="text-xs text-[var(--text-muted)] ml-1">— {f.owner}</span>
                           {/if}
                           {#if f.timeframe}
-                            <span class="inline-flex items-center px-1.5 py-0.5 ml-2 bg-[var(--bg-surface-hover)] rounded text-[10px] text-[var(--text-muted)]">{f.timeframe}</span>
+                            <span class="inline-flex items-center px-1.5 py-0.5 ml-2 bg-[var(--bg-surface-hover)] rounded text-xs text-[var(--text-muted)]">{f.timeframe}</span>
                           {/if}
                         </div>
                       </li>
@@ -1400,7 +1400,7 @@
 
               <!-- Parking lot -->
               {#if meeting.parking_lot?.length}
-                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] border-dashed rounded-lg p-5">
+                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] border-dashed rounded-lg px-4 py-3.5">
                   <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-3">
                     Parking lot ({meeting.parking_lot.length})
                   </h3>
@@ -1641,14 +1641,14 @@
                       />
                       {#if tier === 'high' && sugg.suggested_name}
                         <span
-                          class="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-green-500/15 text-[var(--success-text)] border border-green-500/30 shrink-0"
+                          class="inline-flex items-center gap-1 text-xs font-medium px-1.5 py-0.5 rounded bg-green-500/15 text-[var(--success-text)] border border-green-500/30 shrink-0"
                           title="Matched {sugg.suggested_name} with {(sugg.suggestion_score * 100).toFixed(0)}% similarity"
                         >
                           suggested
                         </span>
                       {:else if tier === 'medium' && sugg.suggested_name}
                         <span
-                          class="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-yellow-500/15 text-[var(--warning-text)] border border-yellow-500/30 shrink-0"
+                          class="inline-flex items-center gap-1 text-xs font-medium px-1.5 py-0.5 rounded bg-yellow-500/15 text-[var(--warning-text)] border border-yellow-500/30 shrink-0"
                           title="Best guess: {sugg.suggested_name} ({(sugg.suggestion_score * 100).toFixed(0)}% similarity) — confirm or replace"
                         >
                           ? {sugg.suggested_name}
@@ -1662,17 +1662,17 @@
                         - Empty → nothing
                     -->
                     {#if speakerEdits[label]?.trim() && matchedPerson}
-                      <div class="ml-[9px] pl-6 text-[11px] text-[var(--text-muted)]">
+                      <div class="ml-[9px] pl-6 text-xs text-[var(--text-muted)]">
                         Will link to existing person <span class="text-[var(--text-secondary)]">{matchedPerson.name}</span>
                         {#if matchedPerson.email}<span class="text-[var(--text-muted)]"> · {matchedPerson.email}</span>{/if}
                       </div>
                     {:else if speakerEdits[label]?.trim() && !speakerEdits[label].startsWith('SPEAKER_')}
-                      <div class="ml-[9px] pl-6 text-[11px] text-[var(--text-muted)]">
+                      <div class="ml-[9px] pl-6 text-xs text-[var(--text-muted)]">
                         New name — a person will be created and the voice signature stored.
                       </div>
                     {/if}
                     {#if canCreateNew && !newPersonForms[label]?.open}
-                      <div class="ml-[9px] pl-6 text-[11px] text-[var(--text-muted)]">
+                      <div class="ml-[9px] pl-6 text-xs text-[var(--text-muted)]">
                         {Math.round(speechSec)}s of speech, no match.
                         <button
                           type="button"
@@ -1703,7 +1703,7 @@
                           type="button"
                           disabled={newPersonForms[label].saving}
                           onclick={() => submitNewPerson(label)}
-                          class="px-2 py-1 bg-[var(--accent)] text-white text-xs rounded hover:opacity-90 disabled:opacity-50"
+                          class="px-2 py-1 bg-[var(--accent)] text-on-accent text-xs rounded hover:opacity-90 disabled:opacity-50"
                         >
                           {newPersonForms[label].saving ? 'Saving…' : 'Add'}
                         </button>
@@ -1723,7 +1723,7 @@
                 <button
                   onclick={() => saveSpeakerEdits(true)}
                   disabled={savingSpeakers}
-                  class="px-3 py-1.5 bg-[var(--accent)] text-white text-xs font-medium rounded
+                  class="px-3 py-1.5 bg-[var(--accent)] text-on-accent text-xs font-medium rounded
                          hover:opacity-90 disabled:opacity-50 transition-opacity"
                 >
                   {savingSpeakers ? 'Saving...' : 'Save & regenerate minutes'}
@@ -1774,7 +1774,7 @@
           </div>
         {:else if transcript?.full_text}
           <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5">
-            <p class="text-sm text-[var(--text-primary)] whitespace-pre-wrap leading-relaxed">{transcript.full_text}</p>
+            <p class="text-read text-[var(--text-primary)] whitespace-pre-wrap">{transcript.full_text}</p>
           </div>
         {:else}
           <p class="text-sm text-[var(--text-muted)] italic">No transcript available.</p>
@@ -1799,7 +1799,7 @@
                 <button
                   onclick={acceptAllProposed}
                   disabled={bulkReviewing}
-                  class="text-xs px-3 py-1.5 rounded bg-[var(--accent)] text-white hover:opacity-90 disabled:opacity-40"
+                  class="text-xs px-3 py-1.5 rounded bg-[var(--accent)] text-on-accent hover:opacity-90 disabled:opacity-40"
                 >
                   Accept all
                 </button>
@@ -1908,15 +1908,15 @@
           <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5">
             <div class="grid grid-cols-3 gap-4 text-center">
               <div>
-                <div class="text-2xl font-bold text-[var(--text-primary)]">{Math.round(analytics.total_duration_seconds / 60)}</div>
+                <div class="text-2xl font-semibold text-[var(--text-primary)]">{Math.round(analytics.total_duration_seconds / 60)}</div>
                 <div class="text-xs text-[var(--text-muted)]">Minutes</div>
               </div>
               <div>
-                <div class="text-2xl font-bold text-[var(--text-primary)]">{analytics.speakers.length}</div>
+                <div class="text-2xl font-semibold text-[var(--text-primary)]">{analytics.speakers.length}</div>
                 <div class="text-xs text-[var(--text-muted)]">Speakers</div>
               </div>
               <div>
-                <div class="text-2xl font-bold text-[var(--text-primary)]">{analytics.speakers.reduce((sum, s) => sum + s.question_count, 0)}</div>
+                <div class="text-2xl font-semibold text-[var(--text-primary)]">{analytics.speakers.reduce((sum, s) => sum + s.question_count, 0)}</div>
                 <div class="text-xs text-[var(--text-muted)]">Questions</div>
               </div>
             </div>

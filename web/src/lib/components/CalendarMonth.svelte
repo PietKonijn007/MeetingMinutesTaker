@@ -114,7 +114,7 @@
   <!-- Day names header -->
   <div class="grid grid-cols-7 gap-0 mb-1">
     {#each dayNames as name}
-      <div class="text-center text-[10px] font-medium text-[var(--text-muted)] py-1">
+      <div class="text-center text-xs font-medium text-[var(--text-muted)] py-1">
         {name}
       </div>
     {/each}
@@ -131,7 +131,7 @@
         onclick={() => onSelectDate(cell.dateStr)}
         class="relative flex flex-col items-center justify-center h-9 rounded-lg text-xs transition-colors duration-150
                {isSelected
-                 ? 'bg-[var(--accent)] text-white font-semibold'
+                 ? 'bg-[var(--accent)] text-on-accent font-semibold'
                  : isToday
                    ? 'font-semibold text-[var(--accent)]'
                    : cell.currentMonth
@@ -148,7 +148,7 @@
             {#each meetingGroups as { group, color } (group)}
               <span
                 class="w-1 h-1 rounded-full"
-                style="background-color: {isSelected ? 'white' : color};"
+                style="background-color: {isSelected ? 'var(--on-accent)' : color};"
               ></span>
             {/each}
           </div>

@@ -303,7 +303,7 @@
     {:else}
       <span class="text-[var(--text-primary)] font-medium">Drop files here</span>
       <span class="text-[var(--text-muted)]"> or click to browse · paste a screenshot</span>
-      <div class="text-[10px] text-[var(--text-muted)] mt-1">
+      <div class="text-xs text-[var(--text-muted)] mt-1">
         PDF · DOCX · PPTX · PNG · JPG · HEIC (≤ 50 MB)
       </div>
     {/if}
@@ -353,7 +353,7 @@
       <button
         onclick={submitLink}
         disabled={linkSubmitting || !linkUrl.trim()}
-        class="px-3 py-1.5 text-xs font-medium rounded bg-[var(--accent)] text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+        class="px-3 py-1.5 text-xs font-medium rounded bg-[var(--accent)] text-on-accent hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {linkSubmitting ? 'Adding…' : 'Add link'}
       </button>
@@ -385,12 +385,12 @@
                 {att.title}
               </button>
               <span
-                class="text-[10px] px-1.5 py-0.5 rounded border {statusClass(att.status)}"
+                class="text-xs px-1.5 py-0.5 rounded border {statusClass(att.status)}"
               >
                 {statusLabel(att.status)}
               </span>
             </div>
-            <div class="text-[11px] text-[var(--text-muted)] truncate">
+            <div class="text-xs text-[var(--text-muted)] truncate">
               {att.original_filename || att.kind === 'link' ? '' : ''}
               {#if att.original_filename}{att.original_filename}{/if}
               {#if att.size_bytes != null}
@@ -401,7 +401,7 @@
               {/if}
             </div>
             {#if att.status === 'error' && att.error}
-              <div class="text-[11px] text-[var(--danger-text)] mt-1">{att.error}</div>
+              <div class="text-xs text-[var(--danger-text)] mt-1">{att.error}</div>
             {/if}
           </div>
           <div class="flex items-center gap-1 shrink-0">
@@ -409,7 +409,7 @@
               <a
                 href={api.attachmentRawUrl(att.attachment_id)}
                 onclick={downloadOriginal}
-                class="text-[11px] px-2 py-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
+                class="text-xs px-2 py-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
                 title="Download the original file"
               >
                 Open
@@ -417,7 +417,7 @@
             {/if}
             <button
               onclick={() => deleteAttachment(att)}
-              class="text-[11px] px-2 py-1 rounded text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:bg-red-500/10"
+              class="text-xs px-2 py-1 rounded text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:bg-red-500/10"
               title="Delete"
             >
               Remove
@@ -463,12 +463,12 @@
               {detail.title}
             </h2>
             <span
-              class="text-[10px] px-1.5 py-0.5 rounded border whitespace-nowrap {statusClass(detail.status)}"
+              class="text-xs px-1.5 py-0.5 rounded border whitespace-nowrap {statusClass(detail.status)}"
             >
               {statusLabel(detail.status)}
             </span>
           </div>
-          <div class="text-[11px] text-[var(--text-muted)] mt-1 truncate">
+          <div class="text-xs text-[var(--text-muted)] mt-1 truncate">
             {#if detail.url}
               <a href={detail.url} target="_blank" rel="noopener" class="hover:text-[var(--accent)]">{detail.url}</a>
             {:else}
@@ -520,7 +520,7 @@
       <!-- Two-pane body: metadata sidebar (left) + tabbed content (right) -->
       <div class="flex-1 overflow-hidden flex">
         <!-- Sidebar: kind / source / status / extraction method / counts -->
-        <aside class="w-56 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-primary)] overflow-y-auto p-4 space-y-4 text-[11px]">
+        <aside class="w-56 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-primary)] overflow-y-auto p-4 space-y-4 text-xs">
           <div>
             <div class="uppercase tracking-wide text-[var(--text-muted)] mb-1">Kind</div>
             <div class="text-[var(--text-primary)] capitalize">{detail.kind}</div>

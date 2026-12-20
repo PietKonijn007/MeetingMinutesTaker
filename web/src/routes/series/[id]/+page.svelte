@@ -52,7 +52,7 @@
 
     <div class="flex items-start justify-between mb-4 gap-4 flex-wrap">
       <div>
-        <h1 class="text-2xl font-bold text-[var(--text-primary)] mb-2">{detail.title}</h1>
+        <h1 class="text-2xl font-semibold text-[var(--text-primary)] mb-2">{detail.title}</h1>
         <div class="flex items-center gap-2 flex-wrap">
           <span class="px-2 py-0.5 rounded-full text-xs {cadenceBadgeClass(detail.cadence)}">
             {detail.cadence || 'irregular'}
@@ -75,7 +75,7 @@
           {@const briefUrl = `/brief?${detail.attendee_ids.map(id => `person=${encodeURIComponent(id)}`).join('&')}&type=${encodeURIComponent(detail.meeting_type)}`}
           <a
             href={briefUrl}
-            class="px-3 py-1.5 text-sm text-white bg-[var(--accent)] rounded-lg hover:opacity-90 transition-opacity"
+            class="px-3 py-1.5 text-sm text-on-accent bg-[var(--accent)] rounded-lg hover:opacity-90 transition-opacity"
             title="Prepare for the next meeting in this series"
           >
             Start a briefing for the next one →

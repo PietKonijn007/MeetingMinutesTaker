@@ -354,7 +354,7 @@
 </script>
 
 <div class="max-w-5xl mx-auto">
-  <h1 class="text-2xl font-bold text-[var(--text-primary)] mb-6">Stats</h1>
+  <h1 class="text-2xl font-semibold text-[var(--text-primary)] mb-6">Stats</h1>
 
   <!-- Tab bar -->
   <div class="flex gap-1 border-b border-[var(--border-subtle)] mb-6 overflow-x-auto">
@@ -381,19 +381,19 @@
     {:else}
       <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
         <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 text-center">
-          <div class="text-3xl font-bold text-[var(--text-primary)]">{stats?.total_meetings ?? 0}</div>
+          <div class="text-3xl font-semibold text-[var(--text-primary)]">{stats?.total_meetings ?? 0}</div>
           <div class="text-xs text-[var(--text-muted)] mt-1">Total Meetings</div>
         </div>
         <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 text-center">
-          <div class="text-3xl font-bold text-[var(--text-primary)]">{stats?.meetings_this_week ?? 0}</div>
+          <div class="text-3xl font-semibold text-[var(--text-primary)]">{stats?.meetings_this_week ?? 0}</div>
           <div class="text-xs text-[var(--text-muted)] mt-1">This Week</div>
         </div>
         <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 text-center">
-          <div class="text-3xl font-bold text-[var(--text-primary)]">{stats?.open_actions ?? 0}</div>
+          <div class="text-3xl font-semibold text-[var(--text-primary)]">{stats?.open_actions ?? 0}</div>
           <div class="text-xs text-[var(--text-muted)] mt-1">Open Actions</div>
         </div>
         <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 text-center">
-          <div class="text-3xl font-bold text-[var(--text-primary)]">{stats?.avg_duration_minutes ?? 0} min</div>
+          <div class="text-3xl font-semibold text-[var(--text-primary)]">{stats?.avg_duration_minutes ?? 0} min</div>
           <div class="text-xs text-[var(--text-muted)] mt-1">Avg Duration</div>
         </div>
       </div>

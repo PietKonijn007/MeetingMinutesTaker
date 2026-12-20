@@ -13,31 +13,36 @@ A visually polished, browser-based single-page application. In production, every
 - **Clean, warm, professional** — think Linear meets Notion. Not sterile or clinical.
 - **Generous whitespace** — content breathes. No cramped tables or walls of text.
 - **Soft color palette** — muted backgrounds, accent colors for interactive elements, never garish.
-- **Typography-first** — readable body text (16px Inter/System), clear heading hierarchy, monospace only for IDs and timestamps.
+- **Typography-first** — IBM Plex Sans, served by the app itself (`web/src/lib/fonts`). 14px for the interface, 15px for text to read (`text-read` and `.markdown-content`), never smaller than 12px. Monospace only for IDs and timestamps.
 - **Subtle motion** — transitions on route changes (150-200ms fade), hover states, skeleton loaders instead of spinners.
 
 ### 1.2 Color System
 
 | Token | Light Mode | Dark Mode | Usage |
 |-------|-----------|-----------|-------|
-| `bg-primary` | `#FAFAFA` | `#111113` | Page background |
-| `bg-surface` | `#FFFFFF` | `#1A1A1D` | Cards, panels, modals |
-| `bg-surface-hover` | `#F5F5F5` | `#222225` | Hover state on surfaces |
-| `border-subtle` | `#E8E8EC` | `#2E2E32` | Dividers, card borders |
-| `text-primary` | `#1A1A1A` | `#ECECEC` | Headings, body text |
-| `text-secondary` | `#55555F` | `#A8A8B3` | Metadata, timestamps, labels |
-| `text-muted` | `#6B6B76` | `#8E8E99` | Hints, dates and names in lists, placeholders |
-| `accent` | `#6366F1` | `#818CF8` | Links, active states, primary buttons |
-| `accent-hover` | `#4F46E5` | `#6366F1` | Hover on accent elements |
+| `bg-primary` | `#EEF2F3` | `#0C1518` | Page background |
+| `bg-surface` | `#FFFFFF` | `#132024` | Cards, panels, modals |
+| `bg-surface-hover` | `#E6ECEE` | `#1B2B30` | Hover state on surfaces |
+| `border-subtle` | `#D3DCDF` | `#263A40` | Dividers, card borders |
+| `text-primary` | `#0F2127` | `#E6EFF1` | Headings, body text |
+| `text-secondary` | `#405158` | `#A9BBC1` | Metadata, timestamps, labels |
+| `text-muted` | `#54656C` | `#8CA0A7` | Hints, dates and names in lists, placeholders |
+| `accent` | `#0B6673` | `#62C9D6` | Links, active states, primary buttons |
+| `accent-hover` | `#084F5A` | `#86DAE4` | Hover on accent elements |
+| `on-accent` | `#FFFFFF` | `#04252B` | Text and icons on an accent background |
 | `success` | `#22C55E` | `#4ADE80` | Completed actions, positive indicators |
 | `warning` | `#F59E0B` | `#FBBF24` | Overdue items, alerts |
 | `danger` | `#EF4444` | `#F87171` | Destructive actions, errors |
 | `success-text` | `#166534` | `#4ADE80` | Text: completed, OK |
 | `warning-text` | `#854D0E` | `#FBBF24` | Text: overdue, warnings |
-| `danger-text` | `#B91C1C` | `#F87171` | Text: errors, delete |
+| `danger-text` | `#A61B1B` | `#F87171` | Text: errors, delete |
 | `info-text` | `#1D4ED8` | `#60A5FA` | Text: neutral status |
 
-Text needs a contrast of at least 4.5:1 on every background it is used on, including the hover and selected ones. `success`, `warning` and `danger` are for fills and borders: as text they are too light in light mode.
+Text needs a contrast of at least 4.5:1 on every background it is used on, including the hover and selected ones. `success`, `warning` and `danger` are for fills and borders: as text they are too light in light mode. White text goes on `green-700`, `red-600` or darker, and text on `accent` uses `text-on-accent`, because the accent is light in dark mode.
+
+The sidebar is dark in both themes. It sets its own values for these tokens in `.sidebar` in `app.css`.
+
+Corners are 4px on controls and cards and 6px on dialogs. Badges and avatars are round.
 
 For a tint of `accent`, `danger` or `text-muted`, use the Tailwind color (`bg-accent/10`). `bg-[var(--accent)]/10` has no effect.
 

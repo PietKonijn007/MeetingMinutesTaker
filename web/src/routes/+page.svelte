@@ -590,7 +590,7 @@
 />
 
 {#if uploadToastMsg}
-  <div class="fixed bottom-4 right-4 z-40 px-4 py-2 rounded-lg bg-[var(--accent)] text-white text-sm shadow-lg">
+  <div class="fixed bottom-4 right-4 z-40 px-4 py-2 rounded-lg bg-[var(--accent)] text-on-accent text-sm shadow-lg">
     {uploadToastMsg}
   </div>
 {/if}

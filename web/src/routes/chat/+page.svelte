@@ -111,7 +111,7 @@
     <div class="p-3 border-b border-[var(--border-subtle)]">
       <button
         onclick={startNewChat}
-        class="w-full px-3 py-2 bg-[var(--accent)] text-white text-sm font-medium rounded-lg
+        class="w-full px-3 py-2 bg-[var(--accent)] text-on-accent text-sm font-medium rounded-lg
                hover:opacity-90 transition-opacity flex items-center justify-center gap-2"
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -192,7 +192,7 @@
         {#each messages as msg, i}
           <div class="flex {msg.role === 'user' ? 'justify-end' : 'justify-start'}">
             <div class="max-w-[80%] {msg.role === 'user'
-              ? 'bg-[var(--accent)] text-white rounded-2xl rounded-br-md px-4 py-3'
+              ? 'bg-[var(--accent)] text-on-accent rounded-2xl rounded-br-md px-4 py-3'
               : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl rounded-bl-md px-5 py-4'}">
 
               {#if msg.role === 'assistant'}
@@ -202,12 +202,12 @@
 
                 {#if msg.citations?.length}
                   <div class="mt-3 pt-3 border-t border-[var(--border-subtle)]">
-                    <p class="text-[10px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Sources</p>
+                    <p class="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Sources</p>
                     <div class="flex flex-wrap gap-1.5">
                       {#each msg.citations as cite}
                         <a
                           href="/meeting/{cite.meeting_id}"
-                          class="inline-flex items-center gap-1 px-2 py-0.5 bg-[var(--bg-surface-hover)] rounded text-[11px] text-[var(--accent)] hover:underline"
+                          class="inline-flex items-center gap-1 px-2 py-0.5 bg-[var(--bg-surface-hover)] rounded text-xs text-[var(--accent)] hover:underline"
                         >
                           <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
@@ -262,7 +262,7 @@
         <button
           onclick={sendMessage}
           disabled={loading || !inputText.trim()}
-          class="shrink-0 p-3 bg-[var(--accent)] text-white rounded-xl
+          class="shrink-0 p-3 bg-[var(--accent)] text-on-accent rounded-xl
                  hover:opacity-90 disabled:opacity-50 transition-opacity"
         >
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

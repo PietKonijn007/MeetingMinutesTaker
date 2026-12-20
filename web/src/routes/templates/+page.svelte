@@ -112,7 +112,7 @@
       <h2 class="text-sm font-semibold text-[var(--text-primary)]">Templates</h2>
       <button
         onclick={startNew}
-        class="px-2.5 py-1 text-xs font-medium rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] transition-colors"
+        class="px-2.5 py-1 text-xs font-medium rounded-md bg-[var(--accent)] text-on-accent hover:bg-[var(--accent-hover)] transition-colors"
       >
         + New
       </button>
@@ -139,7 +139,7 @@
               <div class="flex items-center gap-2">
                 <span class="text-sm font-medium text-[var(--text-primary)] truncate">{humanize(t.meeting_type)}</span>
                 {#if t.builtin}
-                  <span class="shrink-0 px-1.5 py-0.5 text-[10px] font-medium rounded bg-accent/10 text-[var(--accent)]">Built-in</span>
+                  <span class="shrink-0 px-1.5 py-0.5 text-xs font-medium rounded bg-accent/10 text-[var(--accent)]">Built-in</span>
                 {/if}
               </div>
               <p class="text-xs text-[var(--text-muted)] mt-0.5 truncate">{t.description}</p>
@@ -256,7 +256,7 @@
             <button
               onclick={save}
               disabled={saving}
-              class="px-5 py-2 bg-[var(--accent)] text-white rounded-lg text-sm font-medium
+              class="px-5 py-2 bg-[var(--accent)] text-on-accent rounded-lg text-sm font-medium
                      hover:bg-[var(--accent-hover)] disabled:opacity-50 transition-colors duration-150"
             >
               {saving ? 'Saving...' : 'Save Template'}

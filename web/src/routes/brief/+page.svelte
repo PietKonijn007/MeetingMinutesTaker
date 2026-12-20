@@ -225,7 +225,7 @@
 </script>
 
 <div class="max-w-5xl mx-auto pb-40">
-  <h1 class="text-2xl font-bold mb-1 text-[var(--text-primary)]">Pre-meeting briefing</h1>
+  <h1 class="text-2xl font-semibold mb-1 text-[var(--text-primary)]">Pre-meeting briefing</h1>
   <p class="text-sm text-[var(--text-secondary)] mb-6">
     Everything you should know before you walk in, plus a shortcut to start recording.
   </p>
@@ -351,7 +351,7 @@
           <button
             onclick={regenerateWithTopic}
             disabled={regenerating || downloading}
-            class="px-4 py-1.5 text-sm font-medium rounded-lg bg-[var(--accent)] text-white hover:opacity-90 disabled:opacity-50"
+            class="px-4 py-1.5 text-sm font-medium rounded-lg bg-[var(--accent)] text-on-accent hover:opacity-90 disabled:opacity-50"
           >
             {regenerating ? 'Generating…' : (brief.topic || brief.focus_items?.length ? 'Refresh brief' : 'Generate with topic')}
           </button>
@@ -400,13 +400,13 @@
               {/if}
               <div class="flex flex-wrap gap-1.5 mt-1.5">
                 {#if tp.priority && tp.priority !== 'medium'}
-                  <span class="px-1.5 py-0.5 text-[10px] rounded uppercase tracking-wide
+                  <span class="px-1.5 py-0.5 text-xs rounded uppercase tracking-wide
                     {tp.priority === 'high' ? 'bg-red-500/10 text-[var(--danger-text)]' : 'bg-[var(--bg-surface-hover)] text-[var(--text-secondary)]'}">
                     {tp.priority}
                   </span>
                 {/if}
                 {#each tp.citations as c}
-                  <span class="px-1.5 py-0.5 text-[10px] rounded bg-[var(--bg-surface-hover)] text-[var(--text-secondary)] font-mono">
+                  <span class="px-1.5 py-0.5 text-xs rounded bg-[var(--bg-surface-hover)] text-[var(--text-secondary)] font-mono">
                     {c.kind}:{c.ref_id?.slice(0, 12) || ''}
                   </span>
                 {/each}
@@ -434,12 +434,12 @@
               {#if f.related_actions?.length || f.related_decisions?.length}
                 <div class="flex flex-wrap gap-1.5 mt-2">
                   {#each f.related_actions as a}
-                    <span class="px-1.5 py-0.5 text-[10px] rounded bg-[var(--bg-surface-hover)] text-[var(--text-secondary)] font-mono">
+                    <span class="px-1.5 py-0.5 text-xs rounded bg-[var(--bg-surface-hover)] text-[var(--text-secondary)] font-mono">
                       ACT:{a.slice(0, 12)}
                     </span>
                   {/each}
                   {#each f.related_decisions as d}
-                    <span class="px-1.5 py-0.5 text-[10px] rounded bg-[var(--bg-surface-hover)] text-[var(--text-secondary)] font-mono">
+                    <span class="px-1.5 py-0.5 text-xs rounded bg-[var(--bg-surface-hover)] text-[var(--text-secondary)] font-mono">
                       DEC:{d.slice(0, 12)}
                     </span>
                   {/each}
@@ -650,7 +650,7 @@
         <button
           onclick={startRecording}
           disabled={starting}
-          class="self-end px-4 py-1.5 text-sm font-medium rounded-lg bg-red-500 text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
+          class="self-end px-4 py-1.5 text-sm font-medium rounded-lg bg-red-600 text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
         >
           {starting ? 'Starting…' : 'Start recording'}
         </button>

@@ -9,7 +9,7 @@
 
 <span
   class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap"
-  style="color: color-mix(in srgb, {config.color} 65%, var(--text-primary));
+  style="color: color-mix(in srgb, {config.color} 60%, var(--text-primary));
          background-color: color-mix(in srgb, {config.color} 14%, transparent);"
 >
   {config.label}

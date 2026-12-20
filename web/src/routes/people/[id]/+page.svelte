@@ -170,7 +170,7 @@
               />
             </div>
           {:else}
-            <h1 class="text-2xl font-bold text-[var(--text-primary)] truncate">{person.name || 'Unknown'}</h1>
+            <h1 class="text-2xl font-semibold text-[var(--text-primary)] truncate">{person.name || 'Unknown'}</h1>
             {#if person.email}
               <p class="text-sm text-[var(--text-secondary)] truncate">{person.email}</p>
             {/if}
@@ -183,7 +183,7 @@
           <button
             onclick={savePerson}
             disabled={saving}
-            class="px-3 py-1.5 bg-[var(--accent)] text-white text-sm font-medium rounded-lg
+            class="px-3 py-1.5 bg-[var(--accent)] text-on-accent text-sm font-medium rounded-lg
                    hover:opacity-90 disabled:opacity-50 transition-opacity"
           >
             {saving ? 'Saving...' : 'Save'}
@@ -199,7 +199,7 @@
         {:else}
           <a
             href={`/brief?person=${id}`}
-            class="px-3 py-1.5 text-sm text-white bg-[var(--accent)] rounded-lg
+            class="px-3 py-1.5 text-sm text-on-accent bg-[var(--accent)] rounded-lg
                    hover:opacity-90 transition-opacity"
             title="Open the pre-meeting briefing for this person"
           >
@@ -235,15 +235,15 @@
     <!-- Stats row -->
     <div class="grid grid-cols-3 gap-4 mb-8">
       <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-4 text-center">
-        <div class="text-2xl font-bold text-[var(--text-primary)]">{person.meeting_count ?? meetings.length}</div>
+        <div class="text-2xl font-semibold text-[var(--text-primary)]">{person.meeting_count ?? meetings.length}</div>
         <div class="text-xs text-[var(--text-muted)] mt-1">Meetings</div>
       </div>
       <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-4 text-center">
-        <div class="text-2xl font-bold text-[var(--text-primary)]">{person.open_action_count ?? 0}</div>
+        <div class="text-2xl font-semibold text-[var(--text-primary)]">{person.open_action_count ?? 0}</div>
         <div class="text-xs text-[var(--text-muted)] mt-1">Open Actions</div>
       </div>
       <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-4 text-center">
-        <div class="text-2xl font-bold text-[var(--text-primary)]">{person.decision_count ?? 0}</div>
+        <div class="text-2xl font-semibold text-[var(--text-primary)]">{person.decision_count ?? 0}</div>
         <div class="text-xs text-[var(--text-muted)] mt-1">Decisions</div>
       </div>
     </div>
@@ -342,7 +342,7 @@
         <button
           onclick={performMerge}
           disabled={merging || !mergeTargetId}
-          class="px-3 py-1.5 text-sm font-medium text-white bg-[var(--accent)] rounded-lg
+          class="px-3 py-1.5 text-sm font-medium text-on-accent bg-[var(--accent)] rounded-lg
                  hover:opacity-90 disabled:opacity-50 transition-opacity"
         >
           {merging ? 'Merging…' : 'Merge'}

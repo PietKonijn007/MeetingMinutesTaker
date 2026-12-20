@@ -18,12 +18,19 @@ export default {
         'text-muted': tintable('--text-muted'),
         accent: tintable('--accent'),
         'accent-hover': 'var(--accent-hover)',
+        'on-accent': 'var(--on-accent)',
         success: 'var(--success)',
         warning: 'var(--warning)',
         danger: tintable('--danger')
       },
+      borderRadius: { DEFAULT: '3px', md: '4px', lg: '4px', xl: '6px', '2xl': '8px' },
+      fontSize: {
+        '2xl': ['1.625rem', { lineHeight: '1.2', letterSpacing: '-0.01em' }],
+        // Text to read, such as the summary. text-sm is for the interface.
+        read: ['0.9375rem', '1.55'],
+      },
       fontFamily: {
-        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'system-ui', 'sans-serif']
+        sans: ['IBM Plex Sans', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'system-ui', 'sans-serif']
       }
     }
   },

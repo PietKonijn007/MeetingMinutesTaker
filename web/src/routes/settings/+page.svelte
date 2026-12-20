@@ -699,7 +699,7 @@
 </script>
 
 <div class="max-w-2xl mx-auto">
-  <h1 class="text-2xl font-bold text-[var(--text-primary)] mb-8">Settings</h1>
+  <h1 class="text-2xl font-semibold text-[var(--text-primary)] mb-8">Settings</h1>
 
   {#if loading}
     <div class="space-y-6">
@@ -1000,7 +1000,7 @@
                       type="button"
                       onclick={savePyannoteApiKey}
                       disabled={saving_pyannote_key || !diarization_pyannote_ai_api_key_input.trim()}
-                      class="px-3 py-2 bg-[var(--accent)] text-white rounded-lg text-sm font-medium disabled:opacity-50"
+                      class="px-3 py-2 bg-[var(--accent)] text-on-accent rounded-lg text-sm font-medium disabled:opacity-50"
                     >{saving_pyannote_key ? 'Saving…' : 'Save key'}</button>
                   </div>
                   <p class="text-xs text-[var(--text-muted)] mt-1">Stored in <code class="text-xs">.env</code> (gitignored, file mode 600). Server restart required to take effect. Get a key at <a href="https://dashboard.pyannote.ai" target="_blank" rel="noopener" class="text-[var(--accent)] hover:underline">dashboard.pyannote.ai</a>.</p>
@@ -1055,12 +1055,12 @@
           <div>
             <span class="text-sm font-medium text-[var(--text-primary)]">Enable MPS CPU fallback (Apple Silicon)</span>
             <p class="text-xs text-[var(--text-muted)] mt-0.5">
-              Sets <code class="text-[11px] bg-[var(--bg-surface)] px-1 py-0.5 rounded">PYTORCH_ENABLE_MPS_FALLBACK=1</code>.
+              Sets <code class="text-xs bg-[var(--bg-surface)] px-1 py-0.5 rounded">PYTORCH_ENABLE_MPS_FALLBACK=1</code>.
               When Metal GPU doesn't support an operation, quietly fall back to CPU instead of crashing.
               Recommended on Apple Silicon — ~5–10× faster diarization than pure CPU. No effect on Intel/NVIDIA hardware.
             </p>
             <p class="text-xs text-[var(--warning-text)] mt-1">
-              Requires service restart (<code class="text-[11px]">mm service stop &amp;&amp; mm service start</code>) to take effect.
+              Requires service restart (<code class="text-xs">mm service stop &amp;&amp; mm service start</code>) to take effect.
             </p>
           </div>
         </label>
@@ -1686,11 +1686,11 @@
                          focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                 />
                 <p class="text-xs text-[var(--text-muted)] mt-1">
-                  Name of an environment variable holding the API key (e.g. <code class="text-[11px] bg-[var(--bg-surface)] px-1 py-0.5 rounded">MY_LOCAL_LLM_KEY</code>). The value never lives in YAML. Most local servers don't authenticate — leave empty if yours doesn't.
+                  Name of an environment variable holding the API key (e.g. <code class="text-xs bg-[var(--bg-surface)] px-1 py-0.5 rounded">MY_LOCAL_LLM_KEY</code>). The value never lives in YAML. Most local servers don't authenticate — leave empty if yours doesn't.
                 </p>
               </div>
               <p class="text-xs text-[var(--text-muted)] mt-2">
-                Point at any server speaking the OpenAI chat-completions API. URL should end in <code class="text-[11px]">/v1</code>. LM Studio: <code class="text-[11px]">http://localhost:1234/v1</code>. vLLM: <code class="text-[11px]">http://localhost:8000/v1</code>.
+                Point at any server speaking the OpenAI chat-completions API. URL should end in <code class="text-xs">/v1</code>. LM Studio: <code class="text-xs">http://localhost:1234/v1</code>. vLLM: <code class="text-xs">http://localhost:8000/v1</code>.
               </p>
             </div>
           {/if}
@@ -2214,7 +2214,7 @@
           <div class="pt-4 mt-4 border-t border-[var(--border-subtle)]">
             <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">API Key Authentication</label>
             <p class="text-xs text-[var(--text-muted)] mb-3">
-              When set, all API requests must include this key in an <code class="text-[11px] bg-[var(--bg-surface)] px-1 py-0.5 rounded">X-Api-Key</code> header. Prevents unauthorized access to your meeting data.
+              When set, all API requests must include this key in an <code class="text-xs bg-[var(--bg-surface)] px-1 py-0.5 rounded">X-Api-Key</code> header. Prevents unauthorized access to your meeting data.
             </p>
 
             {#if security_api_key_status.is_set}
@@ -2243,7 +2243,7 @@
                 type="button"
                 onclick={saveApiKey}
                 disabled={saving_api_key || !security_api_key_input.trim()}
-                class="px-3 py-2 bg-[var(--accent)] text-white rounded-lg text-sm font-medium disabled:opacity-50"
+                class="px-3 py-2 bg-[var(--accent)] text-on-accent rounded-lg text-sm font-medium disabled:opacity-50"
               >{saving_api_key ? 'Saving...' : 'Save key'}</button>
               <button
                 type="button"
@@ -2261,7 +2261,7 @@
               >Generate</button>
             </div>
             <p class="text-xs text-[var(--text-muted)] mt-1">
-              Stored in <code class="text-[11px] bg-[var(--bg-surface)] px-1 py-0.5 rounded">.env</code> as <code class="text-[11px] bg-[var(--bg-surface)] px-1 py-0.5 rounded">MM_API_KEY</code>. Restart the server after changing. The key is saved to this browser automatically so the UI keeps working.
+              Stored in <code class="text-xs bg-[var(--bg-surface)] px-1 py-0.5 rounded">.env</code> as <code class="text-xs bg-[var(--bg-surface)] px-1 py-0.5 rounded">MM_API_KEY</code>. Restart the server after changing. The key is saved to this browser automatically so the UI keeps working.
             </p>
           </div>
         </div>
@@ -2391,7 +2391,7 @@
             class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
                    focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
           />
-          <p class="text-xs text-[var(--text-muted)] mt-1">Relative paths resolve against <code class="text-[11px]">data_dir</code>.</p>
+          <p class="text-xs text-[var(--text-muted)] mt-1">Relative paths resolve against <code class="text-xs">data_dir</code>.</p>
         </div>
       </section>
 
@@ -2537,7 +2537,7 @@
         <button
           onclick={saveConfig}
           disabled={saving}
-          class="px-6 py-2.5 bg-[var(--accent)] text-white rounded-lg text-sm font-medium
+          class="px-6 py-2.5 bg-[var(--accent)] text-on-accent rounded-lg text-sm font-medium
                  hover:bg-[var(--accent-hover)] disabled:opacity-50 transition-colors duration-150"
         >
           {saving ? 'Saving...' : 'Save Settings'}

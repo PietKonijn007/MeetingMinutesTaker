@@ -55,7 +55,7 @@
     {#if warning}
       <button
         onclick={() => recording.keep()}
-        class="px-3 py-1.5 rounded-lg text-sm font-medium bg-[var(--accent)] text-white hover:opacity-90"
+        class="px-3 py-1.5 rounded-lg text-sm font-medium bg-[var(--accent)] text-on-accent hover:opacity-90"
       >
         Keep recording
       </button>
@@ -72,7 +72,7 @@
       onclick={() => recording.stop()}
       disabled={$recording.busy || !$recording.connected}
       title="Stop and process{shortcut ? ` (${shortcut})` : ''}"
-      class="px-4 py-1.5 rounded-lg text-sm font-medium bg-red-500 hover:bg-red-600 text-white disabled:opacity-50 flex items-center gap-2"
+      class="px-4 py-1.5 rounded-lg text-sm font-medium bg-red-600 hover:bg-red-700 text-white disabled:opacity-50 flex items-center gap-2"
     >
       <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
         <rect x="5" y="5" width="14" height="14" rx="2"/>

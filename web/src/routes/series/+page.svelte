@@ -59,11 +59,11 @@
 
 <div class="max-w-5xl mx-auto">
   <div class="flex items-center justify-between mb-6">
-    <h1 class="text-2xl font-bold text-[var(--text-primary)]">Meeting Series</h1>
+    <h1 class="text-2xl font-semibold text-[var(--text-primary)]">Meeting Series</h1>
     <button
       onclick={detect}
       disabled={detecting}
-      class="px-3 py-1.5 text-xs font-medium rounded-lg bg-[var(--accent)] text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
+      class="px-3 py-1.5 text-xs font-medium rounded-lg bg-[var(--accent)] text-on-accent hover:opacity-90 disabled:opacity-50 transition-opacity"
     >
       {detecting ? 'Detecting…' : 'Re-run detection'}
     </button>
