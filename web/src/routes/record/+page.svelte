@@ -528,9 +528,9 @@
   {#if preflightModal}
     {@const tier = preflightModal.tier}
     {@const tierStyle = {
-      red: { text: 'text-red-500', button: 'bg-red-500 hover:bg-red-600' },
-      orange: { text: 'text-orange-500', button: 'bg-orange-500 hover:bg-orange-600' },
-    }[tier] ?? { text: 'text-yellow-500', button: 'bg-yellow-500 hover:bg-yellow-600' }}
+      red: { text: 'text-[var(--danger-text)]', button: 'bg-red-500 hover:bg-red-600' },
+      orange: { text: 'text-orange-700 dark:text-orange-500', button: 'bg-orange-500 hover:bg-orange-600' },
+    }[tier] ?? { text: 'text-[var(--warning-text)]', button: 'bg-yellow-500 hover:bg-yellow-600' }}
     <div class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
       <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
         <div class="p-5 border-b border-[var(--border-subtle)]">
@@ -679,7 +679,7 @@
           <p class="mt-1.5 text-xs text-[var(--text-muted)]">
             {audioDevices.length} device{audioDevices.length !== 1 ? 's' : ''} detected ({inputDevices.length} with input)
             {#if deviceSource && selectedDevice === preselectedDevice}
-              <span class="text-[var(--success)]"> — {deviceSource === 'settings' ? 'from Settings' : 'auto-detected'}</span>
+              <span class="text-[var(--success-text)]"> — {deviceSource === 'settings' ? 'from Settings' : 'auto-detected'}</span>
             {/if}
           </p>
           {#if onlyMicrophone}
@@ -723,7 +723,7 @@
         <div class="px-4 pb-4">
           <InviteBox applyLabel="Use for this meeting" onapply={handleInvite} />
           {#each appliedInvites as label}
-            <p class="text-xs text-[var(--success)] mt-2">✓ {label}</p>
+            <p class="text-xs text-[var(--success-text)] mt-2">✓ {label}</p>
           {/each}
         </div>
       </details>
@@ -980,7 +980,7 @@
         <div class="px-4 pb-4">
           <InviteBox applyLabel="Use for this meeting" onapply={handleInvite} />
           {#each appliedInvites as label}
-            <p class="text-xs text-[var(--success)] mt-2">✓ {label}</p>
+            <p class="text-xs text-[var(--success-text)] mt-2">✓ {label}</p>
           {/each}
         </div>
       </details>

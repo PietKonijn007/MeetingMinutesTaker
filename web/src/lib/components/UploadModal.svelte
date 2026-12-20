@@ -163,7 +163,7 @@
       <div
         class="relative border-2 border-dashed rounded-lg p-6 text-center transition-colors duration-150 mb-4
                {dragging
-                 ? 'border-[var(--accent)] bg-[var(--accent)]/5'
+                 ? 'border-[var(--accent)] bg-accent/5'
                  : file
                    ? 'border-[var(--border-subtle)] bg-[var(--bg-surface-hover)]'
                    : 'border-[var(--border-subtle)] hover:border-[var(--text-muted)]'}"
@@ -222,7 +222,7 @@
             type="text"
             bind:value={title}
             placeholder="Meeting title"
-            class="w-full px-3 py-2 text-sm bg-[var(--bg-base)] border border-[var(--border-subtle)] rounded-lg
+            class="w-full px-3 py-2 text-sm bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
                    text-[var(--text-primary)] placeholder:text-[var(--text-muted)]
                    focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
           />
@@ -236,7 +236,7 @@
               id="upload-date"
               type="date"
               bind:value={dateValue}
-              class="w-full px-3 py-2 text-sm bg-[var(--bg-base)] border border-[var(--border-subtle)] rounded-lg
+              class="w-full px-3 py-2 text-sm bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
                      text-[var(--text-primary)]
                      focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
             />
@@ -247,7 +247,7 @@
               id="upload-time"
               type="time"
               bind:value={timeValue}
-              class="w-full px-3 py-2 text-sm bg-[var(--bg-base)] border border-[var(--border-subtle)] rounded-lg
+              class="w-full px-3 py-2 text-sm bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
                      text-[var(--text-primary)]
                      focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
             />
@@ -262,7 +262,7 @@
             type="text"
             bind:value={attendees}
             placeholder="Alice, Bob, Charlie"
-            class="w-full px-3 py-2 text-sm bg-[var(--bg-base)] border border-[var(--border-subtle)] rounded-lg
+            class="w-full px-3 py-2 text-sm bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
                    text-[var(--text-primary)] placeholder:text-[var(--text-muted)]
                    focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
           />
@@ -275,7 +275,7 @@
             <select
               id="upload-type"
               bind:value={meetingType}
-              class="w-full px-3 py-2 text-sm bg-[var(--bg-base)] border border-[var(--border-subtle)] rounded-lg
+              class="w-full px-3 py-2 text-sm bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
                      text-[var(--text-primary)]
                      focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
             >
@@ -290,7 +290,7 @@
             <select
               id="upload-lang"
               bind:value={language}
-              class="w-full px-3 py-2 text-sm bg-[var(--bg-base)] border border-[var(--border-subtle)] rounded-lg
+              class="w-full px-3 py-2 text-sm bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
                      text-[var(--text-primary)]
                      focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
             >
@@ -308,7 +308,7 @@
       <!-- Error message -->
       {#if errorMsg}
         <div class="mt-3 p-2 rounded-lg bg-red-500/10 border border-red-500/20">
-          <p class="text-xs text-red-400">{errorMsg}</p>
+          <p class="text-xs text-[var(--danger-text)]">{errorMsg}</p>
         </div>
       {/if}
 

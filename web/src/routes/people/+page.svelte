@@ -77,8 +77,8 @@
     </div>
   {:else if error}
     <div class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
-      <p class="text-sm text-red-700 dark:text-red-400">Failed to load people: {error}</p>
-      <button onclick={loadPeople} class="mt-2 text-xs text-red-700 dark:text-red-400 underline">Retry</button>
+      <p class="text-sm text-[var(--danger-text)]">Failed to load people: {error}</p>
+      <button onclick={loadPeople} class="mt-2 text-xs text-[var(--danger-text)] underline">Retry</button>
     </div>
   {:else if people.length === 0}
     <EmptyState

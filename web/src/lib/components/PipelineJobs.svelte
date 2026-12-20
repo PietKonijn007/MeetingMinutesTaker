@@ -12,9 +12,9 @@
   const BADGES = {
     queued: { label: 'Waiting', cls: 'text-[var(--text-muted)]' },
     running: { label: 'Processing', cls: 'text-[var(--accent)]' },
-    retry_wait: { label: 'Will retry', cls: 'text-yellow-500' },
-    failed: { label: 'Failed', cls: 'text-red-500' },
-    succeeded: { label: 'Done', cls: 'text-green-500' },
+    retry_wait: { label: 'Will retry', cls: 'text-[var(--warning-text)]' },
+    failed: { label: 'Failed', cls: 'text-[var(--danger-text)]' },
+    succeeded: { label: 'Done', cls: 'text-[var(--success-text)]' },
   };
 
   let retrying = $state({});
@@ -88,7 +88,7 @@
           {#each STEPS as step, i (step.id)}
             {@const status = stepStatus(job, step.id)}
             <span
-              class="flex items-center gap-1 {status === 'active' ? 'text-[var(--accent)] font-medium' : status === 'done' ? 'text-green-500' : status === 'error' ? 'text-red-500' : status === 'retry' ? 'text-yellow-500' : 'text-[var(--text-muted)]'}"
+              class="flex items-center gap-1 {status === 'active' ? 'text-[var(--accent)] font-medium' : status === 'done' ? 'text-[var(--success-text)]' : status === 'error' ? 'text-[var(--danger-text)]' : status === 'retry' ? 'text-[var(--warning-text)]' : 'text-[var(--text-muted)]'}"
             >
               <span aria-hidden="true" class={status === 'active' ? 'animate-pulse' : ''}>
                 {status === 'done' ? '✓' : status === 'error' ? '✗' : status === 'retry' ? '↻' : status === 'active' ? '●' : '○'}
@@ -107,10 +107,10 @@
           <p class="mt-2 text-xs text-[var(--text-muted)]">{retryText(job)}</p>
         {/if}
         {#if job.error}
-          <p class="mt-1 text-xs break-words line-clamp-3 {job.status === 'failed' ? 'text-red-500' : 'text-[var(--text-muted)]'}" title={job.error}>{job.error}</p>
+          <p class="mt-1 text-xs break-words line-clamp-3 {job.status === 'failed' ? 'text-[var(--danger-text)]' : 'text-[var(--text-muted)]'}" title={job.error}>{job.error}</p>
         {/if}
         {#if retryErrors[job.meeting_id]}
-          <p class="mt-1 text-xs text-red-500" role="alert">Could not retry: {retryErrors[job.meeting_id]}</p>
+          <p class="mt-1 text-xs text-[var(--danger-text)]" role="alert">Could not retry: {retryErrors[job.meeting_id]}</p>
         {/if}
       </div>
     {/each}

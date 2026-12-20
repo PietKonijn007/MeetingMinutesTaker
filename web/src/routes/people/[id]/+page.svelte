@@ -223,7 +223,7 @@
           </button>
           <button
             onclick={() => { showDeleteModal = true; }}
-            class="px-3 py-1.5 text-sm text-[var(--danger)] border border-[var(--danger)] border-opacity-30 rounded-lg
+            class="px-3 py-1.5 text-sm text-[var(--danger-text)] border border-danger/30 rounded-lg
                    hover:bg-danger/10 transition-colors"
           >
             Delete

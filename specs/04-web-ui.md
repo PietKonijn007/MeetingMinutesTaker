@@ -25,13 +25,21 @@ A visually polished, browser-based single-page application. In production, every
 | `bg-surface-hover` | `#F5F5F5` | `#222225` | Hover state on surfaces |
 | `border-subtle` | `#E8E8EC` | `#2E2E32` | Dividers, card borders |
 | `text-primary` | `#1A1A1A` | `#ECECEC` | Headings, body text |
-| `text-secondary` | `#6B6B76` | `#8B8B96` | Metadata, timestamps, labels |
-| `text-muted` | `#9B9BA5` | `#5B5B65` | Placeholders, disabled |
+| `text-secondary` | `#55555F` | `#A8A8B3` | Metadata, timestamps, labels |
+| `text-muted` | `#6B6B76` | `#8E8E99` | Hints, dates and names in lists, placeholders |
 | `accent` | `#6366F1` | `#818CF8` | Links, active states, primary buttons |
 | `accent-hover` | `#4F46E5` | `#6366F1` | Hover on accent elements |
 | `success` | `#22C55E` | `#4ADE80` | Completed actions, positive indicators |
 | `warning` | `#F59E0B` | `#FBBF24` | Overdue items, alerts |
 | `danger` | `#EF4444` | `#F87171` | Destructive actions, errors |
+| `success-text` | `#166534` | `#4ADE80` | Text: completed, OK |
+| `warning-text` | `#854D0E` | `#FBBF24` | Text: overdue, warnings |
+| `danger-text` | `#B91C1C` | `#F87171` | Text: errors, delete |
+| `info-text` | `#1D4ED8` | `#60A5FA` | Text: neutral status |
+
+Text needs a contrast of at least 4.5:1 on every background it is used on, including the hover and selected ones. `success`, `warning` and `danger` are for fills and borders: as text they are too light in light mode.
+
+For a tint of `accent`, `danger` or `text-muted`, use the Tailwind color (`bg-accent/10`). `bg-[var(--accent)]/10` has no effect.
 
 ### 1.3 Dark Mode
 
@@ -486,7 +494,7 @@ Dashboard with meeting analytics. Uses lightweight charting (Chart.js or uPlot).
 | Chart | Type | Data |
 |-------|------|------|
 | **Meetings over time** | Area chart | Meetings per week over the last 3 months |
-| **By type** | Donut chart | Distribution of meeting types |
+| **By type** | Horizontal bar | Meetings per type, most first, in the color of the type's group (§4.2) |
 | **Time in meetings** | Bar chart | Hours per week spent in meetings |
 | **Action item velocity** | Line chart | Created vs. completed action items per week |
 | **Top attendees** | Horizontal bar | People with most meetings this month |
@@ -602,7 +610,7 @@ Each setting has a label, description, and appropriate input control (dropdown, 
 | Component | Description |
 |-----------|-------------|
 | `MeetingCard` | Clickable card showing meeting summary. Used in list/grid views. |
-| `MeetingTypeBadge` | Colored pill showing meeting type (e.g., green for standup, blue for decision). |
+| `MeetingTypeBadge` | Pill with the meeting type, in the color of its group (§4.2). |
 | `ActionItemRow` | Checkbox + description + owner + due date. Toggle updates DB. |
 | `DecisionCard` | Decision description with maker and source meeting link. |
 | `PersonAvatar` | Circle with initials, color derived from name hash. |
@@ -619,28 +627,19 @@ Each setting has a label, description, and appropriate input control (dropdown, 
 
 ### 4.2 Meeting Type Colors
 
-| Type | Color | Hex |
-|------|-------|-----|
-| `standup` | Green | `#22C55E` |
-| `one_on_one` | Sky | `#0EA5E9` |
-| `one_on_one_direct_report` | Sky | `#0EA5E9` |
-| `one_on_one_leader` | Sky (darker) | `#0284C7` |
-| `one_on_one_peer` | Sky (lighter) | `#38BDF8` |
-| `team_meeting` | Indigo | `#6366F1` |
-| `leadership_meeting` | Violet | `#8B5CF6` |
-| `board_meeting` | Slate (dark) | `#334155` |
-| `decision_meeting` | Amber | `#F59E0B` |
-| `architecture_review` | Blue | `#3B82F6` |
-| `incident_review` | Red | `#EF4444` |
-| `customer_meeting` | Purple | `#A855F7` |
-| `vendor_meeting` | Fuchsia | `#D946EF` |
-| `interview_debrief` | Lime | `#84CC16` |
-| `brainstorm` | Pink | `#EC4899` |
-| `retrospective` | Orange | `#F97316` |
-| `planning` | Teal | `#14B8A6` |
-| `other` | Gray | `#6B7280` |
+A type has the color of its group. 23 separate colors can't be told apart, least of all as calendar dots.
 
-Add a new color when you add a new meeting type template; if no color is mapped, the `MeetingTypeBadge` falls back to the `other` gray.
+| Group | Types | Token | Light Mode | Dark Mode |
+|-------|-------|-------|-----------|-----------|
+| Team meetings | `standup`, `team_meeting`, `retrospective`, `planning`, `brainstorm`, `decision_meeting` | `type-team` | `#19966E` | `#1EA87B` |
+| 1-on-1s | `one_on_one_direct_report`, `one_on_one_leader`, `one_on_one_peer`, `one_on_one` | `type-one-on-one` | `#1D6FD8` | `#4F8AFB` |
+| Leadership & reviews | `leadership_meeting`, `board_meeting`, `business_review`, `performance_review`, `architecture_review`, `incident_review` | `type-leadership` | `#A3279E` | `#C04BB9` |
+| Customers, vendors & interviews | `customer_meeting`, `account_strategy`, `partner_meeting`, `vendor_meeting`, `interview`, `interview_debrief` | `type-external` | `#C2570C` | `#C96A1A` |
+| Other | `other` and types without a group | `type-other` | `#6B7280` | `#8B909C` |
+
+The four colors stay distinguishable with red-green color blindness. The calendar shows one dot per group.
+
+The values are in `web/src/app.css`; which type is in which group is in `web/src/lib/meetingTypes.js`. Every badge, dot and chart reads that list, so a new meeting type only has to be added there.
 
 ---
 

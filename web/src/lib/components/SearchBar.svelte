@@ -84,7 +84,7 @@
           {filter.label}
           <button
             onclick={() => onRemoveFilter?.(filter.value)}
-            class="hover:text-[var(--danger)] transition-colors"
+            class="hover:text-[var(--danger-text)] transition-colors"
             aria-label="Remove filter {filter.label}"
           >
             <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">

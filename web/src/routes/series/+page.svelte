@@ -42,10 +42,10 @@
 
   function cadenceBadgeClass(cadence) {
     switch (cadence) {
-      case 'weekly': return 'bg-green-500/10 text-green-400';
-      case 'biweekly': return 'bg-blue-500/10 text-blue-400';
-      case 'monthly': return 'bg-purple-500/10 text-purple-400';
-      default: return 'bg-gray-500/10 text-gray-400';
+      case 'weekly': return 'bg-green-500/10 text-[var(--success-text)]';
+      case 'biweekly': return 'bg-blue-500/10 text-[var(--info-text)]';
+      case 'monthly': return 'bg-purple-500/10 text-purple-700 dark:text-purple-400';
+      default: return 'bg-gray-500/10 text-gray-700 dark:text-gray-400';
     }
   }
 

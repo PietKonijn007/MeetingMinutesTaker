@@ -65,7 +65,7 @@
   <button
     type="button"
     onclick={() => onDelete(meeting)}
-    class="absolute top-2 right-2 p-1 rounded text-[var(--text-muted)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--danger)] hover:bg-[var(--bg-surface-hover)] transition-opacity duration-150"
+    class="absolute top-2 right-2 p-1 rounded text-[var(--text-muted)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--danger-text)] hover:bg-[var(--bg-surface-hover)] transition-opacity duration-150"
     title="Delete meeting"
     aria-label="Delete {meeting.title || 'meeting'}"
   >

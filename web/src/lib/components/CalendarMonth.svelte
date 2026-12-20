@@ -1,4 +1,6 @@
 <script>
+  import { getMeetingTypeDisplay } from '$lib/meetingTypes.js';
+
   /** @type {{
    *   year: number,
    *   month: number,
@@ -9,17 +11,6 @@
    *   onNextMonth: () => void
    * }} */
   let { year, month, meetingsByDate = {}, selectedDate = '', onSelectDate, onPrevMonth, onNextMonth } = $props();
-
-  const typeColors = {
-    standup: '#22C55E',
-    one_on_one: '#0EA5E9',
-    customer_meeting: '#A855F7',
-    decision_meeting: '#F59E0B',
-    brainstorm: '#EC4899',
-    retrospective: '#F97316',
-    planning: '#14B8A6',
-    other: '#6B7280'
-  };
 
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -83,11 +74,14 @@
     return days;
   }
 
-  function getUniqueMeetingTypes(dateStr) {
-    const meetings = meetingsByDate[dateStr];
-    if (!meetings || meetings.length === 0) return [];
-    const types = [...new Set(meetings.map(m => m.type || 'other'))];
-    return types.slice(0, 3); // max 3 dots
+  /** The groups of that day's meetings: one dot each, as { group, color }. */
+  function getMeetingGroups(dateStr) {
+    const groups = new Map();
+    for (const m of meetingsByDate[dateStr] ?? []) {
+      const { group, color } = getMeetingTypeDisplay(m.type);
+      groups.set(group, { group, color });
+    }
+    return [...groups.values()];
   }
 </script>
 
@@ -131,8 +125,8 @@
     {#each calendarDays as cell}
       {@const isToday = cell.dateStr === todayStr}
       {@const isSelected = cell.dateStr === selectedDate}
-      {@const meetingTypes = getUniqueMeetingTypes(cell.dateStr)}
-      {@const hasMeetings = meetingTypes.length > 0}
+      {@const meetingGroups = getMeetingGroups(cell.dateStr)}
+      {@const groupNames = meetingGroups.map((g) => g.group).join(', ')}
       <button
         onclick={() => onSelectDate(cell.dateStr)}
         class="relative flex flex-col items-center justify-center h-9 rounded-lg text-xs transition-colors duration-150
@@ -143,17 +137,18 @@
                    : cell.currentMonth
                      ? 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
                      : 'text-[var(--text-muted)] opacity-40 hover:bg-[var(--bg-surface-hover)]'}"
-        aria-label="{cell.dateStr}{hasMeetings ? `, ${meetingTypes.length} meeting types` : ''}"
+        aria-label="{cell.dateStr}{groupNames ? `, ${groupNames}` : ''}"
+        title={groupNames || undefined}
       >
         <span class="{isToday && !isSelected ? 'w-6 h-6 flex items-center justify-center rounded-full ring-2 ring-[var(--accent)]' : ''}">
           {cell.day}
         </span>
-        {#if hasMeetings}
+        {#if meetingGroups.length}
           <div class="flex gap-0.5 mt-0.5 absolute bottom-0.5">
-            {#each meetingTypes as type}
+            {#each meetingGroups as { group, color } (group)}
               <span
                 class="w-1 h-1 rounded-full"
-                style="background-color: {isSelected ? 'white' : (typeColors[type] || typeColors.other)};"
+                style="background-color: {isSelected ? 'white' : color};"
               ></span>
             {/each}
           </div>

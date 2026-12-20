@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { api } from '$lib/api.js';
+  import { getMeetingTypeDisplay, MEETING_TYPE_GROUPS, MEETING_TYPE_MAP } from '$lib/meetingTypes.js';
   import { theme } from '$lib/stores/theme.js';
   import Skeleton from '$lib/components/Skeleton.svelte';
 
@@ -107,17 +108,42 @@
   }
 
   function getChartColors() {
-    const isDark = $theme === 'dark';
+    // A canvas can't use var(), so pass on the values app.css has now.
+    const accent = cssColor('var(--accent)');
     return {
-      text: isDark ? '#ECECEC' : '#1A1A1A',
-      textMuted: isDark ? '#5B5B65' : '#9B9BA5',
-      grid: isDark ? '#2E2E32' : '#E8E8EC',
-      accent: isDark ? '#818CF8' : '#6366F1',
-      accentBg: isDark ? 'rgba(129,140,248,0.15)' : 'rgba(99,102,241,0.1)',
-      success: isDark ? '#4ADE80' : '#22C55E',
-      danger: isDark ? '#F87171' : '#EF4444'
+      text: cssColor('var(--text-primary)'),
+      textMuted: cssColor('var(--text-muted)'),
+      grid: cssColor('var(--border-subtle)'),
+      accent,
+      accentBg: `${accent}20`, // 12% opaque
+      success: cssColor('var(--success)'),
+      warning: cssColor('var(--warning)'),
+      danger: cssColor('var(--danger)')
     };
   }
+
+  /** "#1a2b3c" for "var(--name)", in the current theme. */
+  function cssColor(variable) {
+    const name = variable.slice(4, -1);
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  // By type: a bar per type, most meetings first, in the color of its group.
+  const typeRows = $derived(
+    (byType?.distribution ?? [])
+      .map((d) => ({
+        count: d.count,
+        ...getMeetingTypeDisplay(d.meeting_type),
+        // Types from own templates have no label here; show their name.
+        ...(MEETING_TYPE_MAP[d.meeting_type] ? {} : { label: d.meeting_type }),
+      }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+  );
+  const typeGroups = $derived(
+    MEETING_TYPE_GROUPS
+      .map(({ group, items }) => ({ group, color: items[0].color }))
+      .filter(({ group }) => typeRows.some((r) => r.group === group))
+  );
 
   async function initCharts() {
     const { Chart, registerables } = await import('chart.js');
@@ -159,28 +185,26 @@
     }
 
     if (typeCanvas && byType) {
-      const data = byType.distribution || [];
-      const typeColors = {
-        standup: '#22C55E', one_on_one: '#0EA5E9', customer_meeting: '#A855F7',
-        decision_meeting: '#F59E0B', brainstorm: '#EC4899', retrospective: '#F97316',
-        planning: '#14B8A6', other: '#6B7280'
-      };
       typeChart = new Chart(typeCanvas, {
-        type: 'doughnut',
+        type: 'bar',
         data: {
-          labels: data.map((d) => d.meeting_type),
+          labels: typeRows.map((r) => r.label),
           datasets: [{
-            data: data.map((d) => d.count),
-            backgroundColor: data.map((d) => typeColors[d.meeting_type] || '#6B7280'),
-            borderWidth: 0
+            label: 'Meetings',
+            data: typeRows.map((r) => r.count),
+            backgroundColor: typeRows.map((r) => cssColor(r.color)),
+            borderRadius: 4,
+            maxBarThickness: 12
           }]
         },
         options: {
+          indexAxis: 'y',
           responsive: true,
           maintainAspectRatio: false,
-          cutout: '65%',
-          plugins: {
-            legend: { position: 'right', labels: { color: colors.text, font: { size: 11 }, padding: 12 } }
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { color: colors.grid }, ticks: { color: colors.textMuted, font: { size: 11 }, precision: 0 }, beginAtZero: true },
+            y: { grid: { display: false }, ticks: { color: colors.text, font: { size: 11 }, autoSkip: false } }
           }
         }
       });
@@ -275,7 +299,7 @@
         datasets: [
           { label: 'Clear agenda', data: rows.map(r => (r.had_clear_agenda_pct || 0) * 100), backgroundColor: colors.accent },
           { label: 'Decisions made', data: rows.map(r => (r.decisions_made_pct || 0) * 100), backgroundColor: colors.success },
-          { label: 'Actions assigned', data: rows.map(r => (r.action_items_assigned_pct || 0) * 100), backgroundColor: '#F59E0B' },
+          { label: 'Actions assigned', data: rows.map(r => (r.action_items_assigned_pct || 0) * 100), backgroundColor: colors.warning },
           { label: 'Unresolved items', data: rows.map(r => (r.unresolved_items_pct || 0) * 100), backgroundColor: colors.danger },
         ]
       },
@@ -381,7 +405,15 @@
         </div>
         <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5">
           <h3 class="text-sm font-semibold text-[var(--text-primary)] mb-4">By Type</h3>
-          <div class="h-64"><canvas bind:this={typeCanvas}></canvas></div>
+          <div class="flex flex-wrap gap-x-4 gap-y-1 mb-3 text-xs text-[var(--text-secondary)]">
+            {#each typeGroups as { group, color } (group)}
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full" style="background-color: {color};"></span>
+                {group}
+              </span>
+            {/each}
+          </div>
+          <div style="height: {Math.max(220, typeRows.length * 20 + 32)}px"><canvas bind:this={typeCanvas}></canvas></div>
         </div>
         <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 lg:col-span-2">
           <h3 class="text-sm font-semibold text-[var(--text-primary)] mb-4">Action Item Velocity</h3>
@@ -413,7 +445,7 @@
                 <td class="py-2 text-[var(--text-primary)]">{p.name}</td>
                 <td class="py-2 text-right">{p.assigned}</td>
                 <td class="py-2 text-right">{p.completed}</td>
-                <td class="py-2 text-right {p.overdue > 0 ? 'text-red-400' : ''}">{p.overdue}</td>
+                <td class="py-2 text-right {p.overdue > 0 ? 'text-[var(--danger-text)]' : ''}">{p.overdue}</td>
                 <td class="py-2 text-right">{(p.completion_rate * 100).toFixed(0)}%</td>
                 <td class="py-2 text-right text-[var(--accent)]">
                   <svg viewBox="0 0 60 16" class="inline-block" width="60" height="16">{@html sparkline(p.sparkline)}</svg>

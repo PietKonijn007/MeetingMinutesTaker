@@ -240,13 +240,13 @@
     {#if selectedPeople.length > 0}
       <div class="flex flex-wrap gap-2 mb-3">
         {#each selectedPeople as p}
-          <span class="inline-flex items-center gap-1.5 px-3 py-1 text-sm rounded-full bg-[var(--accent)]/10 text-[var(--text-primary)]">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 text-sm rounded-full bg-accent/10 text-[var(--text-primary)]">
             {p.name}
             <button
               type="button"
               onclick={() => removeAttendee(p.person_id)}
               aria-label={`Remove ${p.name}`}
-              class="ml-1 -mr-0.5 w-4 h-4 inline-flex items-center justify-center rounded-full hover:bg-[var(--accent)]/30 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              class="ml-1 -mr-0.5 w-4 h-4 inline-flex items-center justify-center rounded-full hover:bg-accent/30 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               ×
             </button>
@@ -380,7 +380,7 @@
 
     <!-- Optional LLM summary -->
     {#if brief.summary}
-      <div class="bg-[var(--accent)]/5 border border-[var(--accent)]/30 rounded-lg p-4 mb-6">
+      <div class="bg-accent/5 border border-accent/30 rounded-lg p-4 mb-6">
         <p class="text-sm text-[var(--text-primary)] leading-relaxed">{brief.summary}</p>
       </div>
     {/if}
@@ -401,7 +401,7 @@
               <div class="flex flex-wrap gap-1.5 mt-1.5">
                 {#if tp.priority && tp.priority !== 'medium'}
                   <span class="px-1.5 py-0.5 text-[10px] rounded uppercase tracking-wide
-                    {tp.priority === 'high' ? 'bg-red-500/10 text-red-400' : 'bg-[var(--bg-surface-hover)] text-[var(--text-secondary)]'}">
+                    {tp.priority === 'high' ? 'bg-red-500/10 text-[var(--danger-text)]' : 'bg-[var(--bg-surface-hover)] text-[var(--text-secondary)]'}">
                     {tp.priority}
                   </span>
                 {/if}
@@ -425,7 +425,7 @@
         </h2>
         <div class="space-y-4">
           {#each brief.focus_findings as f}
-            <div class="border-l-2 border-[var(--accent)]/40 pl-3">
+            <div class="border-l-2 border-accent/40 pl-3">
               <p class="text-sm text-[var(--text-primary)] font-medium mb-1">{f.focus}</p>
               <p class="text-sm text-[var(--text-primary)] leading-relaxed
                   {f.answer === 'No relevant history found.' ? 'italic text-[var(--text-secondary)]' : ''}">
@@ -458,7 +458,7 @@
       </h2>
       <div class="flex flex-wrap gap-2 mb-3">
         {#each brief.who_and_when_last.attendees as a}
-          <a href={`/people/${a.person_id}`} class="px-3 py-1.5 text-sm rounded-full bg-[var(--bg-surface-hover)] text-[var(--text-primary)] hover:bg-[var(--accent)]/10">
+          <a href={`/people/${a.person_id}`} class="px-3 py-1.5 text-sm rounded-full bg-[var(--bg-surface-hover)] text-[var(--text-primary)] hover:bg-accent/10">
             {a.name}
           </a>
         {/each}
@@ -476,7 +476,7 @@
       {/if}
       {#if brief.who_and_when_last.series}
         <a href={`/series/${brief.who_and_when_last.series.series_id}`}
-           class="mt-3 inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg bg-blue-500/10 text-blue-400 hover:bg-blue-500/20">
+           class="mt-3 inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg bg-blue-500/10 text-[var(--info-text)] hover:bg-blue-500/20">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h8m0 0l-3-3m3 3l-3 3"/></svg>
           Series: {brief.who_and_when_last.series.title} ({brief.who_and_when_last.series.member_count} meetings)
         </a>
@@ -500,7 +500,7 @@
                 <p class="text-xs text-[var(--text-secondary)] mt-0.5">
                   {#if c.owner}<span>{c.owner}</span>{/if}
                   {#if c.due_date}<span> · due {c.due_date}</span>{/if}
-                  {#if c.overdue}<span class="text-red-400 font-medium"> · overdue</span>{/if}
+                  {#if c.overdue}<span class="text-[var(--danger-text)] font-medium"> · overdue</span>{/if}
                 </p>
               </div>
             </li>
@@ -596,7 +596,7 @@
       {:else}
         <ul class="space-y-3">
           {#each brief.context_excerpts as e}
-            <li class="text-sm border-l-2 border-[var(--accent)]/40 pl-3">
+            <li class="text-sm border-l-2 border-accent/40 pl-3">
               <p class="text-[var(--text-primary)] leading-relaxed">{e.chunk_text}</p>
               <p class="text-xs text-[var(--text-secondary)] mt-1">
                 {e.title || 'Meeting'}{#if e.date} · {formatDate(e.date)}{/if}{#if e.chunk_type} · {e.chunk_type}{/if}
