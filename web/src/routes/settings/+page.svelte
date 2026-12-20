@@ -1,12 +1,39 @@
 <script>
   import { onMount } from 'svelte';
+  import { beforeNavigate, goto } from '$app/navigation';
+  import { page } from '$app/stores';
   import { api, setStoredApiKey, getStoredApiKey } from '$lib/api.js';
+  import { recording } from '$lib/stores/recording.js';
   import { theme } from '$lib/stores/theme.js';
   import { addToast } from '$lib/stores/toasts.js';
+  import ConfirmModal from '$lib/components/ConfirmModal.svelte';
+  import LoadError from '$lib/components/LoadError.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
+
+  // Sections, opened with ?section=… in the address.
+  const SECTIONS = [
+    { key: 'general', label: 'General' },
+    { key: 'recording', label: 'Recording' },
+    { key: 'ai', label: 'AI model' },
+    { key: 'minutes', label: 'Minutes' },
+    { key: 'storage', label: 'Storage & backup' },
+    { key: 'security', label: 'Security' },
+    { key: 'export', label: 'Export' },
+    { key: 'advanced', label: 'Advanced' },
+  ];
+  const section = $derived.by(() => {
+    const asked = $page.url.searchParams.get('section');
+    return SECTIONS.some((s) => s.key === asked) ? asked : 'general';
+  });
+  const showSection = (key) => goto(`?section=${key}`, { replaceState: true, keepFocus: true });
+  $effect(() => {
+    section;
+    document.querySelector('main')?.scrollTo(0, 0);
+  });
 
   let config = $state(null);
   let loading = $state(true);
+  let loadError = $state('');
   let saving = $state(false);
   let audioDevices = $state([]);
 
@@ -143,7 +170,6 @@
   let export_default_out_dir = $state('data/exports');
 
   // Advanced (requires service restart)
-  let advanced_open = $state(false);
   let log_level = $state('INFO');
   let api_host = $state('127.0.0.1');
   let api_port = $state(8080);
@@ -271,11 +297,15 @@
 
   async function loadConfig() {
     loading = true;
+    loadError = '';
     try {
       const [cfg, devices] = await Promise.allSettled([
         api.getConfig(),
         api.getAudioDevices()
       ]);
+      // Without the settings the form would show defaults, and saving those
+      // would overwrite the real ones.
+      if (cfg.status === 'rejected') throw cfg.reason;
 
       if (cfg.status === 'fulfilled') {
         config = cfg.value;
@@ -412,6 +442,7 @@
         disk_flac_compression_factor = dk.flac_compression_factor ?? 0.6;
         disk_watchdog_interval_seconds = dk.watchdog_interval_seconds ?? 30;
         disk_watchdog_graceful_stop_factor = dk.watchdog_graceful_stop_factor ?? 0.5;
+        saved = buildConfig();
       }
 
       // Load custom models
@@ -465,148 +496,161 @@
       }
     } catch (e) {
       console.error('Failed to load config:', e);
+      loadError = e.message || 'Unknown error';
     } finally {
       loading = false;
     }
   }
 
+  /** What the form holds now, in the shape of config.yaml. */
+  function buildConfig() {
+    const lines = (text) => text.split('\n').map(s => s.trim()).filter(Boolean);
+    return {
+      user: {
+        person_id: user_person_id,
+        name: user_name,
+        role: user_role
+      },
+      data_dir: storage_data_dir,
+      log_level: log_level,
+      recording: {
+        audio_device: recording_device,
+        sample_rate: recording_sample_rate,
+        stop_after_silence_minutes: recording_silence_minutes
+      },
+      transcription: {
+        primary_engine: transcription_engine,
+        whisper_model: transcription_model,
+        language: 'auto',
+        custom_vocabulary: transcription_custom_vocabulary.trim() || null
+      },
+      diarization: {
+        enabled: diarization_enabled,
+        engine: diarization_engine,
+        model: diarization_model,
+        fallback_to_local: diarization_fallback_to_local,
+        pyannote_ai: {
+          tier: diarization_pyannote_ai_tier,
+          api_key_env: diarization_pyannote_ai_api_key_env
+        },
+        pyannote_mlx: {
+          embedding_model: diarization_pyannote_mlx_embedding_model
+        }
+      },
+      generation: {
+        llm: {
+          primary_provider: llm_provider,
+          model: llm_model,
+          fallback_provider: llm_fallback_provider || null,
+          fallback_model: llm_fallback_model.trim() || null,
+          fallback_temperature: llm_fallback_temperature,
+          fallback_max_output_tokens: llm_fallback_max_tokens,
+          fallback_retry_attempts: llm_fallback_retry_attempts,
+          fallback_timeout_seconds: llm_fallback_timeout_seconds,
+          temperature: llm_temperature,
+          max_output_tokens: llm_max_tokens,
+          retry_attempts: llm_retry_attempts,
+          timeout_seconds: llm_timeout_seconds,
+          ollama: {
+            base_url: llm_ollama_base_url,
+            timeout_seconds: llm_ollama_timeout_seconds
+          },
+          openai_compatible: {
+            base_url: llm_oai_compat_base_url,
+            api_key_env: llm_oai_compat_api_key_env.trim() || null,
+            timeout_seconds: llm_oai_compat_timeout_seconds
+          }
+        },
+        templates_dir: gen_templates_dir,
+        vendors: lines(gen_vendors_text),
+        length_mode: gen_length_mode,
+        generate_email_draft: gen_generate_email_draft,
+        confidentiality_default: gen_confidentiality_default,
+        close_acknowledged_actions: gen_close_acknowledged_actions,
+        prior_actions_lookback_meetings: gen_prior_actions_lookback
+      },
+      brief: {
+        summarize_with_llm: brief_summarize_with_llm
+      },
+      pipeline: {
+        mode: pipeline_mode
+      },
+      storage: {
+        sqlite_path: storage_db_path
+      },
+      backup: {
+        enabled: backup_enabled,
+        backup_dir: backup_dir,
+        interval_hours: backup_interval,
+        offsite_dir: backup_offsite_dir.trim(),
+        offsite_include_audio: backup_offsite_audio
+      },
+      export: {
+        default_out_dir: export_default_out_dir
+      },
+      obsidian: {
+        enabled: obsidian_enabled,
+        vault_path: obsidian_vault_path
+      },
+      notifications: {
+        enabled: notifications_enabled,
+        sound: notifications_sound,
+        click_url_base: notifications_click_url_base
+      },
+      api: {
+        host: api_host,
+        port: api_port,
+        cors_origins: lines(api_cors_text)
+      },
+      security: {
+        encryption_enabled: security_encryption_enabled,
+        encryption_key: security_encryption_key
+      },
+      retention: {
+        audio_days: retention_audio_days,
+        transcript_days: retention_transcript_days,
+        minutes_days: retention_minutes_days,
+        backup_days: retention_backup_days
+      },
+      performance: {
+        pytorch_mps_fallback: perf_pytorch_mps_fallback
+      },
+      disk: {
+        default_planned_minutes: disk_default_planned_minutes,
+        flac_compression_factor: disk_flac_compression_factor,
+        watchdog_interval_seconds: disk_watchdog_interval_seconds,
+        watchdog_graceful_stop_factor: disk_watchdog_graceful_stop_factor
+      }
+    };
+  }
+
+  // The settings as they were loaded or last saved. Saving sends only the
+  // parts that differ, so it can't touch anything else.
+  let saved = $state.raw(null);
+  const changes = $derived.by(() => {
+    if (!saved) return {};
+    return Object.fromEntries(
+      Object.entries(buildConfig()).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(saved[key]))
+    );
+  });
+  const dirty = $derived(Object.keys(changes).length > 0);
+
   async function saveConfig() {
-    // Front-line guard: don't even attempt the round-trip if a path field
-    // is obviously bad. Backend re-validates (api/routes/config.py), but
-    // catching it here gives an immediate, field-anchored error.
-    if (storage_db_path_error) {
-      alert(`Database Path: ${storage_db_path_error}`);
-      return;
-    }
-    if (storage_data_dir_error) {
-      alert(`Data Directory: ${storage_data_dir_error}`);
+    // Checked here for a quick answer; the server checks again.
+    const pathError = storage_db_path_error
+      ? `Database path: ${storage_db_path_error}`
+      : storage_data_dir_error && `Data directory: ${storage_data_dir_error}`;
+    if (pathError) {
+      showSection('storage');
+      addToast(pathError, 'error');
       return;
     }
 
     saving = true;
     try {
-      const vendors = gen_vendors_text
-        .split('\n').map(s => s.trim()).filter(Boolean);
-      const cors = api_cors_text
-        .split('\n').map(s => s.trim()).filter(Boolean);
-
-      await api.updateConfig({
-        user: {
-          person_id: user_person_id,
-          name: user_name,
-          role: user_role
-        },
-        data_dir: storage_data_dir,
-        log_level: log_level,
-        recording: {
-          audio_device: recording_device,
-          sample_rate: recording_sample_rate,
-          stop_after_silence_minutes: recording_silence_minutes
-        },
-        transcription: {
-          primary_engine: transcription_engine,
-          whisper_model: transcription_model,
-          language: 'auto',
-          custom_vocabulary: transcription_custom_vocabulary.trim() || null
-        },
-        diarization: {
-          enabled: diarization_enabled,
-          engine: diarization_engine,
-          model: diarization_model,
-          fallback_to_local: diarization_fallback_to_local,
-          pyannote_ai: {
-            tier: diarization_pyannote_ai_tier,
-            api_key_env: diarization_pyannote_ai_api_key_env
-          },
-          pyannote_mlx: {
-            embedding_model: diarization_pyannote_mlx_embedding_model
-          }
-        },
-        generation: {
-          llm: {
-            primary_provider: llm_provider,
-            model: llm_model,
-            fallback_provider: llm_fallback_provider || null,
-            fallback_model: llm_fallback_model.trim() || null,
-            fallback_temperature: llm_fallback_temperature,
-            fallback_max_output_tokens: llm_fallback_max_tokens,
-            fallback_retry_attempts: llm_fallback_retry_attempts,
-            fallback_timeout_seconds: llm_fallback_timeout_seconds,
-            temperature: llm_temperature,
-            max_output_tokens: llm_max_tokens,
-            retry_attempts: llm_retry_attempts,
-            timeout_seconds: llm_timeout_seconds,
-            ollama: {
-              base_url: llm_ollama_base_url,
-              timeout_seconds: llm_ollama_timeout_seconds
-            },
-            openai_compatible: {
-              base_url: llm_oai_compat_base_url,
-              api_key_env: llm_oai_compat_api_key_env.trim() || null,
-              timeout_seconds: llm_oai_compat_timeout_seconds
-            }
-          },
-          templates_dir: gen_templates_dir,
-          vendors: vendors,
-          length_mode: gen_length_mode,
-          generate_email_draft: gen_generate_email_draft,
-          confidentiality_default: gen_confidentiality_default,
-          close_acknowledged_actions: gen_close_acknowledged_actions,
-          prior_actions_lookback_meetings: gen_prior_actions_lookback
-        },
-        brief: {
-          summarize_with_llm: brief_summarize_with_llm
-        },
-        pipeline: {
-          mode: pipeline_mode
-        },
-        storage: {
-          sqlite_path: storage_db_path
-        },
-        backup: {
-          enabled: backup_enabled,
-          backup_dir: backup_dir,
-          interval_hours: backup_interval,
-          offsite_dir: backup_offsite_dir.trim(),
-          offsite_include_audio: backup_offsite_audio
-        },
-        export: {
-          default_out_dir: export_default_out_dir
-        },
-        obsidian: {
-          enabled: obsidian_enabled,
-          vault_path: obsidian_vault_path
-        },
-        notifications: {
-          enabled: notifications_enabled,
-          sound: notifications_sound,
-          click_url_base: notifications_click_url_base
-        },
-        api: {
-          host: api_host,
-          port: api_port,
-          cors_origins: cors
-        },
-        security: {
-          encryption_enabled: security_encryption_enabled,
-          encryption_key: security_encryption_key
-        },
-        retention: {
-          audio_days: retention_audio_days,
-          transcript_days: retention_transcript_days,
-          minutes_days: retention_minutes_days,
-          backup_days: retention_backup_days
-        },
-        performance: {
-          pytorch_mps_fallback: perf_pytorch_mps_fallback
-        },
-        disk: {
-          default_planned_minutes: disk_default_planned_minutes,
-          flac_compression_factor: disk_flac_compression_factor,
-          watchdog_interval_seconds: disk_watchdog_interval_seconds,
-          watchdog_graceful_stop_factor: disk_watchdog_graceful_stop_factor
-        }
-      });
+      const sent = { ...saved, ...changes };
+      await api.updateConfig(changes);
+      saved = sent;
       addToast('Settings saved', 'success');
       // Refresh the resolved-path hints under the storage inputs so the user
       // immediately sees what their new ~/... value expands to on disk.
@@ -628,8 +672,21 @@
 
   async function reloadConfig() {
     await loadConfig();
-    addToast('Reloaded from config.yaml', 'info');
+    if (!loadError) addToast('Reloaded from config.yaml', 'info');
   }
+
+  // Ask before leaving with unsaved changes. Never when a recording is about
+  // to start: that can't wait.
+  let leaveOpen = $state(false);
+  let leavingTo = null;
+  beforeNavigate(({ cancel, to, type }) => {
+    if (!dirty || $recording.startRequested || to?.url.pathname === $page.url.pathname) return;
+    if (leavingTo && to?.url.href === leavingTo) return;
+    cancel(); // closing the tab: the browser asks
+    if (type === 'leave' || !to) return;
+    leavingTo = to.url.href;
+    leaveOpen = true;
+  });
 
   async function savePyannoteApiKey() {
     if (!diarization_pyannote_ai_api_key_input.trim()) return;
@@ -698,8 +755,21 @@
   onMount(loadConfig);
 </script>
 
-<div class="max-w-2xl mx-auto">
-  <h1 class="text-2xl font-semibold text-[var(--text-primary)] mb-8">Settings</h1>
+<div class="max-w-5xl mx-auto">
+  <div class="flex items-center justify-between gap-3 mb-6">
+    <h1 class="text-2xl font-semibold text-[var(--text-primary)]">Settings</h1>
+    {#if !loading && !loadError}
+      <button
+        onclick={reloadConfig}
+        disabled={saving}
+        title="Read config.yaml again, with changes made outside this page"
+        class="px-3 py-1.5 text-sm text-[var(--text-secondary)] border border-[var(--border-subtle)] rounded-lg
+               hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50 transition-colors duration-150"
+      >
+        Reload from file
+      </button>
+    {/if}
+  </div>
 
   {#if loading}
     <div class="space-y-6">
@@ -707,18 +777,35 @@
         <Skeleton type="text" lines={3} />
       {/each}
     </div>
+  {:else if loadError}
+    <LoadError what="your settings" message={loadError} onRetry={loadConfig} />
   {:else}
+    <div class="flex items-start gap-10">
+    <nav aria-label="Settings" class="sticky top-0 w-44 shrink-0 space-y-0.5">
+      {#each SECTIONS as s}
+        <a
+          href="?section={s.key}"
+          data-sveltekit-replacestate
+          aria-current={section === s.key ? 'page' : undefined}
+          class="block px-3 py-2 rounded-lg text-sm transition-colors duration-150
+                 {section === s.key
+                   ? 'bg-accent/10 text-[var(--accent)] font-medium'
+                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'}"
+        >{s.label}</a>
+      {/each}
+    </nav>
+    <div class="flex-1 min-w-0 max-w-2xl">
     <div class="space-y-10">
 
       <!-- Your Identity -->
-      <section>
+      <section hidden={section !== 'general'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Your Identity</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">Who you are — used in meeting minutes prompts, 1:1 copilot, and to identify your actions.</p>
 
         <div class="space-y-4">
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Link to Person</label>
-            <select
+            <label for="user-person-id" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Link to Person</label>
+            <select id="user-person-id"
               bind:value={user_person_id}
               onchange={(e) => {
                 const sel = people_list.find(p => p.person_id === e.target.value);
@@ -734,8 +821,8 @@
             <p class="text-xs text-[var(--text-muted)] mt-1">Optional — link your identity to a person already in the database. Name auto-fills on selection.</p>
           </div>
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Your Name</label>
-            <input
+            <label for="user-name" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Your Name</label>
+            <input id="user-name"
               type="text"
               bind:value={user_name}
               placeholder="e.g. Jurgen"
@@ -743,8 +830,8 @@
             />
           </div>
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Your Role</label>
-            <input
+            <label for="user-role" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Your Role</label>
+            <input id="user-role"
               type="text"
               bind:value={user_role}
               placeholder="e.g. Engineering Manager"
@@ -756,19 +843,22 @@
       </section>
 
       <!-- Recording -->
-      <section>
+      <section hidden={section !== 'recording'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Recording</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">Configure audio capture settings.</p>
 
         <div class="space-y-4">
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Audio Device</label>
-            <select
+            <label for="recording-device" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Audio Device</label>
+            <select id="recording-device"
               bind:value={recording_device}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                      focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
             >
-              <option value="">Default</option>
+              <option value="auto">Choose automatically</option>
+              {#if recording_device !== 'auto' && !audioDevices.some(d => (d.name || d) === recording_device)}
+                <option value={recording_device}>{recording_device}{audioDevices.length ? ' (not connected)' : ''}</option>
+              {/if}
               {#each audioDevices as device}
                 <option value={device.name || device}>{device.name || device}</option>
               {/each}
@@ -776,8 +866,8 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Sample Rate</label>
-            <select
+            <label for="recording-sample-rate" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Sample Rate</label>
+            <select id="recording-sample-rate"
               bind:value={recording_sample_rate}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                      focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -789,10 +879,10 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">
+            <label for="recording-silence-minutes" class="block text-sm font-medium text-[var(--text-primary)] mb-1">
               Auto-stop after silence: {recording_silence_minutes === 0 ? 'never' : `${recording_silence_minutes} min`}
             </label>
-            <input
+            <input id="recording-silence-minutes"
               type="range"
               bind:value={recording_silence_minutes}
               min="0" max="60" step="5"
@@ -804,14 +894,14 @@
       </section>
 
       <!-- Transcription -->
-      <section>
+      <section hidden={section !== 'recording'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Transcription</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">Configure local speech-to-text engine.</p>
 
         <div class="space-y-4">
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Engine</label>
-            <select
+            <label for="transcription-engine" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Engine</label>
+            <select id="transcription-engine"
               bind:value={transcription_engine}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                      focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -833,8 +923,8 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Whisper Model</label>
-            <select
+            <label for="transcription-model" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Whisper Model</label>
+            <select id="transcription-model"
               bind:value={transcription_model}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                      focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -868,8 +958,8 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Custom Vocabulary File</label>
-            <input
+            <label for="transcription-custom-vocabulary" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Custom Vocabulary File</label>
+            <input id="transcription-custom-vocabulary"
               type="text"
               bind:value={transcription_custom_vocabulary}
               placeholder="(optional) path/to/vocabulary.txt"
@@ -882,7 +972,7 @@
       </section>
 
       <!-- Speaker ID -->
-      <section>
+      <section hidden={section !== 'recording'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Speaker Identification</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">Speaker diarization settings.</p>
 
@@ -1041,7 +1131,7 @@
       </section>
 
       <!-- Performance & Hardware -->
-      <section>
+      <section hidden={section !== 'recording'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Performance & Hardware</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">Hardware acceleration tuning (applied at service startup).</p>
 
@@ -1067,14 +1157,14 @@
       </section>
 
       <!-- Minutes Generation -->
-      <section>
+      <section hidden={section !== 'ai'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Minutes Generation</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">LLM configuration for generating meeting minutes.</p>
 
         <div class="space-y-4">
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">LLM Provider</label>
-            <select
+            <label for="llm-provider" class="block text-sm font-medium text-[var(--text-primary)] mb-1">LLM Provider</label>
+            <select id="llm-provider"
               bind:value={llm_provider}
               onchange={() => {
                 const defaults = {
@@ -1122,7 +1212,7 @@
             </div>
 
             {#if models_loading}
-              <select
+              <select aria-label="Model"
                 disabled
                 class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-muted)]
                        focus:outline-none opacity-60"
@@ -1132,7 +1222,7 @@
             {:else if llm_provider === 'ollama'}
               <!-- Ollama: models fetched from local Ollama instance -->
               {#if provider_models.length > 0}
-                <select
+                <select aria-label="Model"
                   bind:value={llm_model}
                   class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                          focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -1153,7 +1243,7 @@
                   {/if}
                 </select>
               {:else}
-                <select
+                <select aria-label="Model"
                   bind:value={llm_model}
                   class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                          focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -1183,7 +1273,7 @@
               {/if}
             {:else if provider_models.length > 0 && llm_provider === 'openrouter'}
               <!-- OpenRouter: grouped by provider with pricing -->
-              <select
+              <select aria-label="Model"
                 bind:value={llm_model}
                 class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                        focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -1207,7 +1297,7 @@
               </select>
             {:else if provider_models.length > 0}
               <!-- Anthropic / OpenAI: flat list from API -->
-              <select
+              <select aria-label="Model"
                 bind:value={llm_model}
                 class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                        focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -1227,7 +1317,7 @@
               </select>
             {:else}
               <!-- Fallback: empty state -->
-              <select
+              <select aria-label="Model"
                 bind:value={llm_model}
                 class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                        focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -1249,7 +1339,7 @@
             <!-- Custom model input for all providers -->
             <div class="mt-2">
               <div class="flex gap-2">
-                <input
+                <input aria-label="Custom model ID"
                   type="text"
                   bind:value={llm_custom_model}
                   placeholder={llm_provider === 'openrouter' ? 'e.g., anthropic/claude-opus-4' : llm_provider === 'ollama' ? 'e.g., llama3' : llm_provider === 'openai_compatible' ? 'e.g., qwen2.5-7b-instruct' : `Enter a custom ${llm_provider} model ID`}
@@ -1283,10 +1373,10 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">
+            <label for="llm-temperature" class="block text-sm font-medium text-[var(--text-primary)] mb-1">
               Temperature: {llm_temperature.toFixed(1)}
             </label>
-            <input
+            <input id="llm-temperature"
               type="range"
               bind:value={llm_temperature}
               min="0" max="1" step="0.1"
@@ -1295,8 +1385,8 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Max Tokens</label>
-            <input
+            <label for="llm-max-tokens" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Max Tokens</label>
+            <input id="llm-max-tokens"
               type="number"
               bind:value={llm_max_tokens}
               min="256" max="32768" step="256"
@@ -1307,8 +1397,8 @@
 
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Retry Attempts</label>
-              <input
+              <label for="llm-retry-attempts" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Retry Attempts</label>
+              <input id="llm-retry-attempts"
                 type="number"
                 bind:value={llm_retry_attempts}
                 min="0" max="10" step="1"
@@ -1317,8 +1407,8 @@
               />
             </div>
             <div>
-              <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Timeout (seconds)</label>
-              <input
+              <label for="llm-timeout-seconds" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Timeout (seconds)</label>
+              <input id="llm-timeout-seconds"
                 type="number"
                 bind:value={llm_timeout_seconds}
                 min="10" max="600" step="10"
@@ -1335,8 +1425,8 @@
             <div class="space-y-4">
               <!-- Fallback provider selector -->
               <div>
-                <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">LLM Provider</label>
-                <select
+                <label for="llm-fallback-provider" class="block text-sm font-medium text-[var(--text-primary)] mb-1">LLM Provider</label>
+                <select id="llm-fallback-provider"
                   bind:value={llm_fallback_provider}
                   onchange={() => {
                     const defaults = {
@@ -1386,7 +1476,7 @@
                   </div>
 
                   {#if fallback_models_loading}
-                    <select
+                    <select aria-label="Fallback model"
                       disabled
                       class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-muted)]
                              focus:outline-none opacity-60"
@@ -1395,7 +1485,7 @@
                     </select>
                   {:else if llm_fallback_provider === 'ollama'}
                     {#if fallback_provider_models.length > 0}
-                      <select
+                      <select aria-label="Fallback model"
                         bind:value={llm_fallback_model}
                         class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                                focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -1416,7 +1506,7 @@
                         {/if}
                       </select>
                     {:else}
-                      <select
+                      <select aria-label="Fallback model"
                         bind:value={llm_fallback_model}
                         class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                                focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -1431,7 +1521,7 @@
                       </select>
                     {/if}
                   {:else if fallback_provider_models.length > 0 && llm_fallback_provider === 'openrouter'}
-                    <select
+                    <select aria-label="Fallback model"
                       bind:value={llm_fallback_model}
                       class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                              focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -1454,7 +1544,7 @@
                       {/if}
                     </select>
                   {:else if fallback_provider_models.length > 0}
-                    <select
+                    <select aria-label="Fallback model"
                       bind:value={llm_fallback_model}
                       class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                              focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -1473,7 +1563,7 @@
                       {/if}
                     </select>
                   {:else}
-                    <select
+                    <select aria-label="Fallback model"
                       bind:value={llm_fallback_model}
                       class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                              focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -1491,7 +1581,7 @@
 
                   <div class="mt-2">
                     <div class="flex gap-2">
-                      <input
+                      <input aria-label="Custom fallback model ID"
                         type="text"
                         bind:value={llm_fallback_custom_model}
                         placeholder={llm_fallback_provider === 'openrouter' ? 'e.g., anthropic/claude-opus-4' : llm_fallback_provider === 'ollama' ? 'e.g., llama3' : llm_fallback_provider === 'openai_compatible' ? 'e.g., qwen2.5-7b-instruct' : `Enter a custom ${llm_fallback_provider} model ID`}
@@ -1526,11 +1616,11 @@
 
                 <!-- Fallback Temperature -->
                 <div>
-                  <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">
+                  <label for="llm-fallback-temperature" class="block text-sm font-medium text-[var(--text-primary)] mb-1">
                     Temperature: {llm_fallback_temperature !== null ? llm_fallback_temperature.toFixed(1) : `inherit (${llm_temperature.toFixed(1)})`}
                   </label>
                   <div class="flex items-center gap-2">
-                    <input
+                    <input id="llm-fallback-temperature"
                       type="range"
                       value={llm_fallback_temperature ?? llm_temperature}
                       oninput={(e) => { llm_fallback_temperature = parseFloat(e.target.value); }}
@@ -1549,11 +1639,11 @@
 
                 <!-- Fallback Max Tokens -->
                 <div>
-                  <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">
+                  <label for="llm-fallback-max-tokens" class="block text-sm font-medium text-[var(--text-primary)] mb-1">
                     Max Tokens {llm_fallback_max_tokens === null ? `(inherit: ${llm_max_tokens})` : ''}
                   </label>
                   <div class="flex items-center gap-2">
-                    <input
+                    <input id="llm-fallback-max-tokens"
                       type="number"
                       value={llm_fallback_max_tokens ?? llm_max_tokens}
                       oninput={(e) => { llm_fallback_max_tokens = parseInt(e.target.value) || null; }}
@@ -1574,11 +1664,11 @@
                 <!-- Fallback Retry & Timeout -->
                 <div class="grid grid-cols-2 gap-3">
                   <div>
-                    <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">
+                    <label for="llm-fallback-retry-attempts" class="block text-sm font-medium text-[var(--text-primary)] mb-1">
                       Retry Attempts {llm_fallback_retry_attempts === null ? `(inherit: ${llm_retry_attempts})` : ''}
                     </label>
                     <div class="flex items-center gap-2">
-                      <input
+                      <input id="llm-fallback-retry-attempts"
                         type="number"
                         value={llm_fallback_retry_attempts ?? llm_retry_attempts}
                         oninput={(e) => { llm_fallback_retry_attempts = parseInt(e.target.value) || null; }}
@@ -1596,11 +1686,11 @@
                     </div>
                   </div>
                   <div>
-                    <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">
+                    <label for="llm-fallback-timeout-seconds" class="block text-sm font-medium text-[var(--text-primary)] mb-1">
                       Timeout (seconds) {llm_fallback_timeout_seconds === null ? `(inherit: ${llm_timeout_seconds})` : ''}
                     </label>
                     <div class="flex items-center gap-2">
-                      <input
+                      <input id="llm-fallback-timeout-seconds"
                         type="number"
                         value={llm_fallback_timeout_seconds ?? llm_timeout_seconds}
                         oninput={(e) => { llm_fallback_timeout_seconds = parseInt(e.target.value) || null; }}
@@ -1627,8 +1717,8 @@
               <p class="text-sm font-medium text-[var(--text-primary)] mb-2">Ollama Server</p>
               <div class="grid grid-cols-2 gap-3">
                 <div>
-                  <label class="block text-xs text-[var(--text-muted)] mb-1">Base URL</label>
-                  <input
+                  <label for="llm-ollama-base-url" class="block text-xs text-[var(--text-muted)] mb-1">Base URL</label>
+                  <input id="llm-ollama-base-url"
                     type="text"
                     bind:value={llm_ollama_base_url}
                     placeholder="http://localhost:11434"
@@ -1637,8 +1727,8 @@
                   />
                 </div>
                 <div>
-                  <label class="block text-xs text-[var(--text-muted)] mb-1">Timeout (seconds)</label>
-                  <input
+                  <label for="llm-ollama-timeout-seconds" class="block text-xs text-[var(--text-muted)] mb-1">Timeout (seconds)</label>
+                  <input id="llm-ollama-timeout-seconds"
                     type="number"
                     bind:value={llm_ollama_timeout_seconds}
                     min="30" max="1800" step="30"
@@ -1656,8 +1746,8 @@
               <p class="text-sm font-medium text-[var(--text-primary)] mb-2">OpenAI-Compatible Local Server</p>
               <div class="grid grid-cols-2 gap-3">
                 <div>
-                  <label class="block text-xs text-[var(--text-muted)] mb-1">Base URL</label>
-                  <input
+                  <label for="llm-oai-compat-base-url" class="block text-xs text-[var(--text-muted)] mb-1">Base URL</label>
+                  <input id="llm-oai-compat-base-url"
                     type="text"
                     bind:value={llm_oai_compat_base_url}
                     placeholder="http://localhost:1234/v1"
@@ -1666,8 +1756,8 @@
                   />
                 </div>
                 <div>
-                  <label class="block text-xs text-[var(--text-muted)] mb-1">Timeout (seconds)</label>
-                  <input
+                  <label for="llm-oai-compat-timeout-seconds" class="block text-xs text-[var(--text-muted)] mb-1">Timeout (seconds)</label>
+                  <input id="llm-oai-compat-timeout-seconds"
                     type="number"
                     bind:value={llm_oai_compat_timeout_seconds}
                     min="30" max="1800" step="30"
@@ -1677,8 +1767,8 @@
                 </div>
               </div>
               <div class="mt-3">
-                <label class="block text-xs text-[var(--text-muted)] mb-1">API key env var <span class="text-[var(--text-muted)]">(optional)</span></label>
-                <input
+                <label for="llm-oai-compat-api-key-env" class="block text-xs text-[var(--text-muted)] mb-1">API key env var <span class="text-[var(--text-muted)]">(optional)</span></label>
+                <input id="llm-oai-compat-api-key-env"
                   type="text"
                   bind:value={llm_oai_compat_api_key_env}
                   placeholder="leave empty for unauthenticated local servers"
@@ -1698,14 +1788,14 @@
       </section>
 
       <!-- Minutes Content -->
-      <section>
+      <section hidden={section !== 'minutes'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Minutes Content</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">Controls what the generated minutes include and how verbose they are.</p>
 
         <div class="space-y-4">
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Length Mode</label>
-            <select
+            <label for="gen-length-mode" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Length Mode</label>
+            <select id="gen-length-mode"
               bind:value={gen_length_mode}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                      focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -1717,8 +1807,8 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Default Confidentiality</label>
-            <select
+            <label for="gen-confidentiality-default" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Default Confidentiality</label>
+            <select id="gen-confidentiality-default"
               bind:value={gen_confidentiality_default}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                      focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -1759,8 +1849,8 @@
           </label>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Prior actions lookback (meetings)</label>
-            <input
+            <label for="gen-prior-actions-lookback" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Prior actions lookback (meetings)</label>
+            <input id="gen-prior-actions-lookback"
               type="number"
               bind:value={gen_prior_actions_lookback}
               min="0" max="20" step="1"
@@ -1771,8 +1861,8 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Vendors</label>
-            <textarea
+            <label for="gen-vendors-text" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Vendors</label>
+            <textarea id="gen-vendors-text"
               bind:value={gen_vendors_text}
               rows="3"
               placeholder="AWS&#10;NetApp"
@@ -1783,8 +1873,8 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Templates Directory</label>
-            <input
+            <label for="gen-templates-dir" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Templates Directory</label>
+            <input id="gen-templates-dir"
               type="text"
               bind:value={gen_templates_dir}
               placeholder="templates"
@@ -1797,7 +1887,7 @@
       </section>
 
       <!-- Briefing -->
-      <section>
+      <section hidden={section !== 'minutes'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Pre-meeting Briefing</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">Settings for the per-meeting briefing page.</p>
 
@@ -1816,13 +1906,13 @@
       </section>
 
       <!-- Pipeline -->
-      <section>
+      <section hidden={section !== 'minutes'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Pipeline</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">How recordings are processed.</p>
 
         <div>
-          <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Mode</label>
-          <select
+          <label for="pipeline-mode" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Mode</label>
+          <select id="pipeline-mode"
             bind:value={pipeline_mode}
             class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                    focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -1835,7 +1925,7 @@
       </section>
 
       <!-- Storage -->
-      <section>
+      <section hidden={section !== 'storage'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Storage</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">
           Data storage paths. Use an absolute path (e.g.
@@ -1846,8 +1936,8 @@
 
         <div class="space-y-4">
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Database Path</label>
-            <input
+            <label for="storage-db-path" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Database Path</label>
+            <input id="storage-db-path"
               type="text"
               bind:value={storage_db_path}
               placeholder="~/MeetingMinutesTaker/db/meetings.db"
@@ -1872,8 +1962,8 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Data Directory</label>
-            <input
+            <label for="storage-data-dir" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Data Directory</label>
+            <input id="storage-data-dir"
               type="text"
               bind:value={storage_data_dir}
               placeholder="~/MeetingMinutesTaker/data"
@@ -1894,7 +1984,7 @@
       </section>
 
       <!-- Backup -->
-      <section>
+      <section hidden={section !== 'storage'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Backups</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">Database snapshots on this disk, and an optional full copy in a cloud folder.</p>
 
@@ -1913,8 +2003,8 @@
           </label>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Backup Directory</label>
-            <input
+            <label for="backup-dir" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Backup Directory</label>
+            <input id="backup-dir"
               type="text"
               bind:value={backup_dir}
               placeholder="backups"
@@ -1966,10 +2056,10 @@
           </label>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">
+            <label for="backup-interval" class="block text-sm font-medium text-[var(--text-primary)] mb-1">
               Auto-backup interval: {backup_interval} hour{backup_interval !== 1 ? 's' : ''}
             </label>
-            <input
+            <input id="backup-interval"
               type="range"
               bind:value={backup_interval}
               min="1" max="24" step="1"
@@ -2041,16 +2131,16 @@
       </section>
 
       <!-- Data Retention -->
-      <section>
+      <section hidden={section !== 'storage'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Data Retention</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">Automatically delete old files. Set to -1 to keep forever.</p>
 
         <div class="space-y-4">
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">
+            <label for="retention-audio-days" class="block text-sm font-medium text-[var(--text-primary)] mb-1">
               Audio recordings: {retention_audio_days === -1 ? 'Keep forever' : `${retention_audio_days} days`}
             </label>
-            <input
+            <input id="retention-audio-days"
               type="range"
               bind:value={retention_audio_days}
               min="-1" max="365" step="1"
@@ -2065,10 +2155,10 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">
+            <label for="retention-transcript-days" class="block text-sm font-medium text-[var(--text-primary)] mb-1">
               Transcripts: {retention_transcript_days === -1 ? 'Keep forever' : `${retention_transcript_days} days`}
             </label>
-            <input
+            <input id="retention-transcript-days"
               type="range"
               bind:value={retention_transcript_days}
               min="-1" max="365" step="1"
@@ -2083,10 +2173,10 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">
+            <label for="retention-minutes-days" class="block text-sm font-medium text-[var(--text-primary)] mb-1">
               Minutes: {retention_minutes_days === -1 ? 'Keep forever' : `${retention_minutes_days} days`}
             </label>
-            <input
+            <input id="retention-minutes-days"
               type="range"
               bind:value={retention_minutes_days}
               min="-1" max="365" step="1"
@@ -2101,10 +2191,10 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">
+            <label for="retention-backup-days" class="block text-sm font-medium text-[var(--text-primary)] mb-1">
               Backups: {retention_backup_days === -1 ? 'Keep forever' : `${retention_backup_days} days`}
             </label>
-            <input
+            <input id="retention-backup-days"
               type="range"
               bind:value={retention_backup_days}
               min="-1" max="365" step="1"
@@ -2148,7 +2238,7 @@
       </section>
 
       <!-- Security -->
-      <section>
+      <section hidden={section !== 'security'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Security</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">Protect your data with API authentication and at-rest encryption.</p>
 
@@ -2167,9 +2257,9 @@
           </label>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Encryption Key</label>
+            <label for="security-encryption-key" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Encryption Key</label>
             <div class="flex gap-2">
-              <input
+              <input id="security-encryption-key"
                 type="password"
                 bind:value={security_encryption_key}
                 placeholder="Fernet encryption key"
@@ -2231,7 +2321,7 @@
               </div>
             {/if}
             <div class="flex gap-2">
-              <input
+              <input aria-label="API key"
                 type="password"
                 bind:value={security_api_key_input}
                 placeholder={security_api_key_status.is_set ? 'Replace key...' : 'Paste or type an API key'}
@@ -2268,7 +2358,7 @@
       </section>
 
       <!-- Obsidian -->
-      <section>
+      <section hidden={section !== 'export'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Obsidian Export</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">Auto-export meeting minutes to an Obsidian vault.</p>
 
@@ -2287,8 +2377,8 @@
           </label>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Vault Path</label>
-            <input
+            <label for="obsidian-vault-path" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Vault Path</label>
+            <input id="obsidian-vault-path"
               type="text"
               bind:value={obsidian_vault_path}
               placeholder="~/Documents/Obsidian Vault"
@@ -2303,8 +2393,8 @@
               onclick={async () => {
                 testing_obsidian = true;
                 try {
-                  // Save config first so the API has the vault path
-                  await saveConfig();
+                  // Save first, so the server has the vault path
+                  if (dirty) await saveConfig();
                   const result = await api.testObsidian();
                   if (result.success) {
                     addToast(`Test note written: ${result.path}`, 'success');
@@ -2328,14 +2418,14 @@
       </section>
 
       <!-- Notifications -->
-      <section>
+      <section hidden={section !== 'general'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Notifications</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">Desktop notifications on pipeline events (macOS only).</p>
 
         <div class="space-y-4">
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Enabled</label>
-            <select
+            <label for="notifications-enabled" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Enabled</label>
+            <select id="notifications-enabled"
               value={notifications_enabled === null ? 'auto' : notifications_enabled ? 'on' : 'off'}
               onchange={(e) => {
                 const v = e.target.value;
@@ -2364,8 +2454,8 @@
           </label>
 
           <div>
-            <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Click URL base</label>
-            <input
+            <label for="notifications-click-url-base" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Click URL base</label>
+            <input id="notifications-click-url-base"
               type="text"
               bind:value={notifications_click_url_base}
               placeholder="http://localhost:8080/meeting"
@@ -2378,13 +2468,13 @@
       </section>
 
       <!-- Export -->
-      <section>
+      <section hidden={section !== 'export'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Export</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">Default output location for CLI exports (PDF, DOCX, Obsidian).</p>
 
         <div>
-          <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Default Output Directory</label>
-          <input
+          <label for="export-default-out-dir" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Default Output Directory</label>
+          <input id="export-default-out-dir"
             type="text"
             bind:value={export_default_out_dir}
             placeholder="data/exports"
@@ -2396,124 +2486,115 @@
       </section>
 
       <!-- Advanced -->
-      <section>
-        <button
-          type="button"
-          onclick={() => (advanced_open = !advanced_open)}
-          class="w-full flex items-center justify-between text-left"
-        >
-          <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Advanced</h2>
-          <span class="text-sm text-[var(--text-muted)]">{advanced_open ? '▾' : '▸'}</span>
-        </button>
+      <section hidden={section !== 'advanced'}>
+        <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Advanced</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">Infrastructure settings. Changes to server bindings, log level, and disk tuning require a service restart.</p>
 
-        {#if advanced_open}
-          <div class="space-y-4 p-4 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg">
+        <div class="space-y-4 p-4 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg">
 
-            <div>
-              <label class="block text-sm font-medium text-[var(--text-primary)] mb-1">Log level</label>
-              <select
-                bind:value={log_level}
-                class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                       focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-              >
-                <option value="DEBUG">DEBUG</option>
-                <option value="INFO">INFO</option>
-                <option value="WARNING">WARNING</option>
-                <option value="ERROR">ERROR</option>
-              </select>
-            </div>
+          <div>
+            <label for="log-level" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Log level</label>
+            <select id="log-level"
+              bind:value={log_level}
+              class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
+                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+            >
+              <option value="DEBUG">DEBUG</option>
+              <option value="INFO">INFO</option>
+              <option value="WARNING">WARNING</option>
+              <option value="ERROR">ERROR</option>
+            </select>
+          </div>
 
-            <div class="pt-2 border-t border-[var(--border-subtle)]">
-              <p class="text-sm font-medium text-[var(--text-primary)] mb-2">HTTP Server</p>
-              <p class="text-xs text-[var(--warning-text)] mb-2">Changing host/port/CORS requires restarting <code>mm serve</code>.</p>
-              <div class="grid grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs text-[var(--text-muted)] mb-1">Host</label>
-                  <input
-                    type="text"
-                    bind:value={api_host}
-                    placeholder="127.0.0.1"
-                    class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                           focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-                  />
-                </div>
-                <div>
-                  <label class="block text-xs text-[var(--text-muted)] mb-1">Port</label>
-                  <input
-                    type="number"
-                    bind:value={api_port}
-                    min="1" max="65535" step="1"
-                    class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                           focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-                  />
-                </div>
-              </div>
-              <div class="mt-2">
-                <label class="block text-xs text-[var(--text-muted)] mb-1">CORS origins (one per line)</label>
-                <textarea
-                  bind:value={api_cors_text}
-                  rows="4"
-                  placeholder="http://localhost:8080"
+          <div class="pt-2 border-t border-[var(--border-subtle)]">
+            <p class="text-sm font-medium text-[var(--text-primary)] mb-2">HTTP Server</p>
+            <p class="text-xs text-[var(--warning-text)] mb-2">Changing host/port/CORS requires restarting <code>mm serve</code>.</p>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="api-host" class="block text-xs text-[var(--text-muted)] mb-1">Host</label>
+                <input id="api-host"
+                  type="text"
+                  bind:value={api_host}
+                  placeholder="127.0.0.1"
                   class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
                          focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-                ></textarea>
+                />
+              </div>
+              <div>
+                <label for="api-port" class="block text-xs text-[var(--text-muted)] mb-1">Port</label>
+                <input id="api-port"
+                  type="number"
+                  bind:value={api_port}
+                  min="1" max="65535" step="1"
+                  class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
+                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                />
               </div>
             </div>
-
-            <div class="pt-2 border-t border-[var(--border-subtle)]">
-              <p class="text-sm font-medium text-[var(--text-primary)] mb-2">Disk Watchdog</p>
-              <p class="text-xs text-[var(--text-muted)] mb-2">Pre-flight disk space + mid-recording watchdog tuning.</p>
-              <div class="grid grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs text-[var(--text-muted)] mb-1">Default planned minutes</label>
-                  <input
-                    type="number"
-                    bind:value={disk_default_planned_minutes}
-                    min="5" max="480" step="5"
-                    class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                           focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-                  />
-                </div>
-                <div>
-                  <label class="block text-xs text-[var(--text-muted)] mb-1">FLAC compression factor</label>
-                  <input
-                    type="number"
-                    bind:value={disk_flac_compression_factor}
-                    min="0.3" max="1.0" step="0.05"
-                    class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                           focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-                  />
-                </div>
-                <div>
-                  <label class="block text-xs text-[var(--text-muted)] mb-1">Watchdog interval (seconds)</label>
-                  <input
-                    type="number"
-                    bind:value={disk_watchdog_interval_seconds}
-                    min="5" max="300" step="5"
-                    class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                           focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-                  />
-                </div>
-                <div>
-                  <label class="block text-xs text-[var(--text-muted)] mb-1">Graceful-stop factor</label>
-                  <input
-                    type="number"
-                    bind:value={disk_watchdog_graceful_stop_factor}
-                    min="0.1" max="1.0" step="0.1"
-                    class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                           focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-                  />
-                </div>
-              </div>
+            <div class="mt-2">
+              <label for="api-cors-text" class="block text-xs text-[var(--text-muted)] mb-1">CORS origins (one per line)</label>
+              <textarea id="api-cors-text"
+                bind:value={api_cors_text}
+                rows="4"
+                placeholder="http://localhost:8080"
+                class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
+                       focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+              ></textarea>
             </div>
-
           </div>
-        {/if}
+
+          <div class="pt-2 border-t border-[var(--border-subtle)]">
+            <p class="text-sm font-medium text-[var(--text-primary)] mb-2">Disk Watchdog</p>
+            <p class="text-xs text-[var(--text-muted)] mb-2">Pre-flight disk space + mid-recording watchdog tuning.</p>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="disk-default-planned-minutes" class="block text-xs text-[var(--text-muted)] mb-1">Default planned minutes</label>
+                <input id="disk-default-planned-minutes"
+                  type="number"
+                  bind:value={disk_default_planned_minutes}
+                  min="5" max="480" step="5"
+                  class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
+                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                />
+              </div>
+              <div>
+                <label for="disk-flac-compression-factor" class="block text-xs text-[var(--text-muted)] mb-1">FLAC compression factor</label>
+                <input id="disk-flac-compression-factor"
+                  type="number"
+                  bind:value={disk_flac_compression_factor}
+                  min="0.3" max="1.0" step="0.05"
+                  class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
+                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                />
+              </div>
+              <div>
+                <label for="disk-watchdog-interval-seconds" class="block text-xs text-[var(--text-muted)] mb-1">Watchdog interval (seconds)</label>
+                <input id="disk-watchdog-interval-seconds"
+                  type="number"
+                  bind:value={disk_watchdog_interval_seconds}
+                  min="5" max="300" step="5"
+                  class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
+                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                />
+              </div>
+              <div>
+                <label for="disk-watchdog-graceful-stop-factor" class="block text-xs text-[var(--text-muted)] mb-1">Graceful-stop factor</label>
+                <input id="disk-watchdog-graceful-stop-factor"
+                  type="number"
+                  bind:value={disk_watchdog_graceful_stop_factor}
+                  min="0.1" max="1.0" step="0.1"
+                  class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
+                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                />
+              </div>
+            </div>
+          </div>
+
+        </div>
       </section>
 
       <!-- Appearance -->
-      <section>
+      <section hidden={section !== 'general'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Appearance</h2>
         <p class="text-sm text-[var(--text-muted)] mb-4">UI preferences.</p>
 
@@ -2532,26 +2613,39 @@
         </label>
       </section>
 
-      <!-- Save / Reload buttons -->
-      <div class="pt-6 border-t border-[var(--border-subtle)] flex items-center gap-3">
-        <button
-          onclick={saveConfig}
-          disabled={saving}
-          class="px-6 py-2.5 bg-[var(--accent)] text-on-accent rounded-lg text-sm font-medium
-                 hover:bg-[var(--accent-hover)] disabled:opacity-50 transition-colors duration-150"
-        >
-          {saving ? 'Saving...' : 'Save Settings'}
-        </button>
-        <button
-          onclick={reloadConfig}
-          disabled={loading || saving}
-          title="Re-read config.yaml from disk (picks up external edits)"
-          class="px-4 py-2.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm font-medium text-[var(--text-primary)]
-                 hover:bg-[var(--bg-surface-hover)] disabled:opacity-50 transition-colors duration-150"
-        >
-          Reload from YAML
-        </button>
-      </div>
+    </div>
+      {#if dirty}
+        <div class="sticky -bottom-6 z-10 mt-8 -mb-6 py-4 flex items-center gap-3 bg-[var(--bg-primary)] border-t border-[var(--border-subtle)]">
+          <button
+            onclick={saveConfig}
+            disabled={saving}
+            class="px-5 py-2 bg-[var(--accent)] text-on-accent rounded-lg text-sm font-medium
+                   hover:bg-[var(--accent-hover)] disabled:opacity-50 transition-colors duration-150"
+          >
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+          <button
+            onclick={loadConfig}
+            disabled={saving}
+            class="px-3 py-2 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50"
+          >
+            Undo changes
+          </button>
+          <span class="text-sm text-[var(--text-muted)]" role="status">You have unsaved changes</span>
+        </div>
+      {/if}
+    </div>
     </div>
   {/if}
 </div>
+
+<ConfirmModal
+  bind:open={leaveOpen}
+  title="Leave without saving?"
+  message="You changed settings that are not saved yet. Those changes will be lost."
+  confirmLabel="Leave"
+  cancelLabel="Stay"
+  danger={true}
+  onConfirm={() => goto(leavingTo)}
+  onCancel={() => { leavingTo = null; }}
+/>
