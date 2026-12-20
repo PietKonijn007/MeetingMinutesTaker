@@ -8,6 +8,7 @@
   import ActionItemRow from '$lib/components/ActionItemRow.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import ConfirmModal from '$lib/components/ConfirmModal.svelte';
+  import { pageTitle } from '$lib/stores/title.js';
   import { addToast } from '$lib/stores/toasts.js';
 
   let person = $state(null);
@@ -129,9 +130,14 @@
   }
 
   onMount(loadPerson);
+
+  $effect(() => {
+    pageTitle.set(person?.name || '');
+    return () => pageTitle.set('');
+  });
 </script>
 
-<div class="max-w-3xl mx-auto">
+<div class="max-w-5xl mx-auto">
   <!-- Back -->
   <a
     href="/people"
@@ -211,7 +217,7 @@
                    hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors"
             title="Edit name/email"
           >
-            ✎ Edit
+            Edit
           </button>
           <button
             onclick={openMergeModal}

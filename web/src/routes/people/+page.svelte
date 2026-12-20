@@ -1,6 +1,8 @@
 <script>
   import { onMount } from 'svelte';
   import { api } from '$lib/api.js';
+  import { countOf, formatDay } from '$lib/format.js';
+  import LoadError from '$lib/components/LoadError.svelte';
   import PersonAvatar from '$lib/components/PersonAvatar.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
@@ -39,16 +41,10 @@
     }
   }
 
-  function formatDate(dateStr) {
-    if (!dateStr) return 'N/A';
-    const d = new Date(dateStr);
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  }
-
   onMount(loadPeople);
 </script>
 
-<div class="max-w-3xl mx-auto">
+<div class="max-w-5xl mx-auto">
   <div class="flex items-center justify-between mb-6">
     <h1 class="text-2xl font-semibold text-[var(--text-primary)]">People</h1>
 
@@ -76,13 +72,9 @@
       {/each}
     </div>
   {:else if error}
-    <div class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
-      <p class="text-sm text-[var(--danger-text)]">Failed to load people: {error}</p>
-      <button onclick={loadPeople} class="mt-2 text-xs text-[var(--danger-text)] underline">Retry</button>
-    </div>
+    <LoadError what="the people" message={error} onRetry={loadPeople} />
   {:else if people.length === 0}
     <EmptyState
-      icon="&#128100;"
       title="No people yet"
       description="People from your meetings will appear here automatically."
     />
@@ -107,13 +99,13 @@
             </div>
             <div class="flex items-center gap-3 mt-1 text-xs text-[var(--text-secondary)]">
               {#if person.meeting_count != null}
-                <span>{person.meeting_count} meetings</span>
+                <span>{countOf(person.meeting_count, 'meeting')}</span>
               {/if}
               {#if person.open_action_count != null}
-                <span>{person.open_action_count} open actions</span>
+                <span>{countOf(person.open_action_count, 'open action')}</span>
               {/if}
               {#if person.last_meeting_date}
-                <span>Last: {formatDate(person.last_meeting_date)}</span>
+                <span>Last: {formatDay(person.last_meeting_date, { month: 'short', day: 'numeric' })}</span>
               {/if}
             </div>
           </div>

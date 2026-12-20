@@ -1,7 +1,9 @@
 <script>
-  import { onMount } from 'svelte';
   import { page } from '$app/stores';
   import { api, authHeaders } from '$lib/api.js';
+  import { countOf, formatDay } from '$lib/format.js';
+  import { pageTitle } from '$lib/stores/title.js';
+  import MeetingTypeBadge from '$lib/components/MeetingTypeBadge.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import { addToast } from '$lib/stores/toasts.js';
 
@@ -21,11 +23,6 @@
     }
   }
 
-  function formatDate(iso) {
-    if (!iso) return '';
-    return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-  }
-
   function cadenceBadgeClass(cadence) {
     switch (cadence) {
       case 'weekly': return 'bg-green-500/10 text-[var(--success-text)]';
@@ -35,7 +32,18 @@
     }
   }
 
-  onMount(load);
+  const STATUS = { open: 'Open', in_progress: 'In progress', done: 'Done', cancelled: 'Cancelled' };
+
+  function firstSeen(item) {
+    const meeting = detail.members?.find((m) => m.meeting_id === item.first_seen_meeting_id);
+    return formatDay(meeting?.date) || 'Open meeting';
+  }
+
+  $effect(() => {
+    pageTitle.set(detail?.title || '');
+    return () => pageTitle.set('');
+  });
+
   $effect(() => {
     // Reload when the :id changes.
     if (seriesId) load();
@@ -57,11 +65,9 @@
           <span class="px-2 py-0.5 rounded-full text-xs {cadenceBadgeClass(detail.cadence)}">
             {detail.cadence || 'irregular'}
           </span>
-          <span class="px-2 py-0.5 rounded-full text-xs bg-[var(--bg-surface)] text-[var(--text-secondary)]">
-            {detail.meeting_type}
-          </span>
+          <MeetingTypeBadge type={detail.meeting_type} />
           <span class="text-xs text-[var(--text-muted)]">
-            {detail.member_count} meetings
+            {countOf(detail.member_count, 'meeting')}
           </span>
         </div>
         {#if detail.attendee_names?.length}
@@ -124,18 +130,18 @@
           {#each detail.members || [] as m}
             <li class="flex items-center gap-3 text-sm">
               <span class="w-2 h-2 rounded-full bg-[var(--accent)] shrink-0"></span>
-              <span class="text-[var(--text-muted)] w-24">{formatDate(m.date)}</span>
+              <span class="text-[var(--text-muted)] w-24">{formatDay(m.date)}</span>
               <a href="/meeting/{m.meeting_id}" class="text-[var(--accent)] hover:underline flex-1">
                 {m.title || 'Untitled'}
               </a>
               {#if m.action_item_count}
                 <span class="text-xs text-[var(--text-muted)]">
-                  {m.action_item_count} actions
+                  {countOf(m.action_item_count, 'action')}
                 </span>
               {/if}
               {#if m.decision_count}
                 <span class="text-xs text-[var(--text-muted)]">
-                  {m.decision_count} decisions
+                  {countOf(m.decision_count, 'decision')}
                 </span>
               {/if}
               <a
@@ -171,10 +177,10 @@
                   <td class="px-4 py-2 text-[var(--text-secondary)]">{ai.owner || '—'}</td>
                   <td class="px-4 py-2">
                     <a href="/meeting/{ai.first_seen_meeting_id}" class="text-xs text-[var(--accent)] hover:underline">
-                      {ai.first_seen_meeting_id?.slice(0, 8)}…
+                      {firstSeen(ai)}
                     </a>
                   </td>
-                  <td class="px-4 py-2 text-xs text-[var(--text-muted)]">{ai.status}</td>
+                  <td class="px-4 py-2 text-xs text-[var(--text-muted)]">{STATUS[ai.status] ?? ai.status}</td>
                 </tr>
               {/each}
             </tbody>
@@ -198,7 +204,7 @@
               <div class="text-xs text-[var(--text-muted)] mt-1">
                 {#if d.made_by}by {d.made_by} · {/if}
                 <a href="/meeting/{d.meeting_id}" class="hover:text-[var(--accent)]">
-                  {formatDate(d.meeting_date)}
+                  {formatDay(d.meeting_date)}
                 </a>
               </div>
             </li>
@@ -220,7 +226,7 @@
             <li class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-3 text-sm">
               <div class="text-[var(--text-primary)]">{t.topic_summary}</div>
               <div class="text-xs text-[var(--text-muted)] mt-1">
-                Mentioned {t.mention_count}× across {t.meeting_ids.length} meetings
+                Mentioned {t.mention_count}× across {countOf(t.meeting_ids.length, 'meeting')}
               </div>
             </li>
           {/each}
