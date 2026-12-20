@@ -85,7 +85,7 @@
 
   // "Add context" tab: external notes, invite / participants, attachments.
   let storedInvite = $state(null);        // { invite, participants }
-  let inviteUseTitle = $state(false);
+  let inviteUseTitle = $state(true);
   let applyingInvite = $state(false);
   let attachmentCount = $state(0);
   let openContext = $state({ notes: false, invite: false, files: false });
