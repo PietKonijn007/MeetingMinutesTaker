@@ -273,7 +273,7 @@
   });
 </script>
 
-<div class="flex h-[calc(100vh-3.5rem)] -m-6">
+<div class="flex h-[calc(100%+3rem)] -m-6">
   <!-- Left panel: Search + Calendar + Day meeting list -->
   <div class="w-80 shrink-0 border-r border-[var(--border-subtle)] overflow-y-auto bg-[var(--bg-surface)]">
     <!-- Search bar -->

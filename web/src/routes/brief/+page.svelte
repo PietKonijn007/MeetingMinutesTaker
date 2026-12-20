@@ -5,6 +5,8 @@
   import { api } from '$lib/api.js';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import { addToast } from '$lib/stores/toasts.js';
+  import { recording } from '$lib/stores/recording.js';
+  import { formToBody, probablyComplete, splitNames, storeForm } from '$lib/recordForm.js';
   import { MEETING_TYPE_GROUPS } from '$lib/meetingTypes.js';
 
   let brief = $state(null);
@@ -183,19 +185,20 @@
     try {
       const body = {};
       if (attendeesText.trim()) body.planned_minutes = 60;
-      await api.startRecording(body);
+      const meetingId = await recording.start(body);
+      if (!meetingId) return; // already starting
 
-      // Save notes + speakers so the pipeline picks them up on stop.
-      // Recording already started; we pass notes on the stop call instead.
-      // Here we only pre-fill the local session storage so /record can show them.
-      try {
-        sessionStorage.setItem('mm_brief_prefill', JSON.stringify({
-          title,
-          meeting_type: selectedType,
-          attendees: attendeesText,
-          notes: carryNote,
-        }));
-      } catch {}
+      // Continue on the Record page with what is filled in here.
+      const form = {
+        meetingTitle: title,
+        selectedMeetingType: selectedType === 'other' ? '' : selectedType, // '' = detect
+        speakerNames: attendeesText,
+        speakersComplete: probablyComplete(splitNames(attendeesText)),
+        meetingNotes: carryNote,
+        meetingId,
+      };
+      storeForm(form);
+      recording.saveDraft(meetingId, formToBody(form));
 
       addToast('Recording started', 'success');
       goto('/record');

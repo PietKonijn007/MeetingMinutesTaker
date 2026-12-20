@@ -105,7 +105,7 @@
   onMount(loadTemplates);
 </script>
 
-<div class="flex h-[calc(100vh-3.5rem)] -m-6">
+<div class="flex h-[calc(100%+3rem)] -m-6">
   <!-- Left panel: Template list -->
   <div class="w-72 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col overflow-hidden">
     <div class="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between">

@@ -996,6 +996,8 @@ Open [http://localhost:8080](http://localhost:8080) in your browser. The API doc
 ### 7.3 Navigation
 
 - **Sidebar**: Always visible on desktop (collapses on mobile). Shows all pages (including Templates) plus a recording status indicator.
+- **Record button**: In the top bar of every page. It opens the Record page and starts right away.
+- **Recording bar**: Below the top bar on every page while recording, with the elapsed time, the sound level and **Stop**. It also shows the warning before a recording stops because of silence, with **Keep recording**.
 - **Search**: Global search bar in the top bar. Press `Cmd+K` (or `Ctrl+K`) from anywhere to focus it. Results open on the Meetings page, and the search is part of the address (`/?q=…`), so refresh and Back keep it.
 - **Dark mode**: Toggle via the sun/moon icon in the top-right corner. Follows your system preference on first visit.
 
@@ -1097,7 +1099,7 @@ Charts respect dark mode and are interactive (hover for tooltips).
 Start and stop recordings directly from the browser.
 
 - **Idle state**: Large record button, auto-detected audio device (prefers MeetingCapture aggregate devices, skips offline devices like disconnected AirPods) with an "auto-detected" indicator, recent recordings list. You can also select a device manually.
-- **Recording state**: Pulsing red indicator, elapsed time counter, audio level bars, Pause and Stop buttons. A small red dot also appears in the top bar so you can see recording status from any page. Audio is auto-saved every 5 minutes as a recovery file in case of crashes.
+- **Recording state**: The recording bar at the top shows the elapsed time, audio level and Stop (see §7.3); the page itself is for your notes, with **Cancel Recording** at the bottom. What you type is saved as you go, so you can leave this page, stop from another one, or open it in a second tab. Audio is auto-saved every 5 minutes as a recovery file in case of crashes.
 - **Live note-taking**: While recording, you can enter a meeting title, speaker names (comma-separated), free-form notes, and custom instructions for the LLM. The title is optional — set one yourself for a stable, predictable name, or leave it blank and the LLM generates one from the transcript. A user-set title is honored verbatim and the LLM title-generation step is skipped. Speaker names help the diarization engine map speakers. Notes are included as context in the minutes generation prompt. Custom instructions let you tell the LLM to focus on specific topics or use a particular format. Notes are saved to `data/notes/{meeting_id}.json` and automatically loaded during pipeline processing. The title is also editable post-hoc on the meeting detail page (see §7.5).
 - **Processing state**: Below the recording controls, a "Processing" section shows per-meeting pipeline status. Each job displays steps — Transcribe, Generate, Index — with checkmarks as they complete. Pipeline jobs run sequentially (queued) to avoid memory thrashing with Whisper.
 
@@ -1129,7 +1131,7 @@ Changes are saved when you click the Save button at the bottom.
 | Shortcut | Action |
 |----------|--------|
 | `Cmd+K` / `Ctrl+K` | Focus global search |
-| `Cmd+R` / `Ctrl+R` | Toggle recording start/stop |
+| `⌥⇧R` / `Alt+Shift+R` | Start or stop recording, on any page |
 | `Esc` | Close modal / clear search / go back |
 | `J` / `K` | Navigate down/up in meeting list |
 | `Enter` | Open selected meeting |
@@ -1897,7 +1899,7 @@ The `/brief` page consolidates the archive around a specific upcoming meeting. P
 - Meeting-type dropdown (pre-selected from URL or inferred)
 - Attendee list **pre-filled with SPK-1 centroid suggestions** so you don't have to re-type names
 - Live-note textarea pre-seeded with a "Carry-forward" bullet list of open commitments
-- **Start recording** button → `POST /api/recording/start` → navigate to `/record`
+- **Start recording** button → `POST /api/recording/start` → navigate to `/record`, where the title, type, attendees and note are filled in
 
 ### Optional LLM summary
 

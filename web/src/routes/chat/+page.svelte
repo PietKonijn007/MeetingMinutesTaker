@@ -105,7 +105,7 @@
   onMount(loadSessions);
 </script>
 
-<div class="flex h-[calc(100vh-4rem)]">
+<div class="flex h-full">
   <!-- Session sidebar -->
   <div class="w-64 border-r border-[var(--border-subtle)] flex flex-col shrink-0">
     <div class="p-3 border-b border-[var(--border-subtle)]">

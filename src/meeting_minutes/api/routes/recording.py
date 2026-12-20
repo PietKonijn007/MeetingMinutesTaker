@@ -238,6 +238,25 @@ async def stop_recording(
     }
 
 
+@router.get("/api/recording/draft/{meeting_id}")
+def read_draft(meeting_id: str, config: Annotated[AppConfig, Depends(get_config)]):
+    """What has been typed for the running recording, for a page that doesn't
+    have it: without it, such a page would save its empty form over it."""
+    if active_recording_id() != meeting_id:
+        raise HTTPException(status_code=409, detail="This recording has ended")
+    from meeting_minutes.language import read_sidecar
+
+    saved = read_sidecar(Path(config.data_dir).expanduser(), meeting_id)
+    return {
+        "title": saved.get("title") or "",
+        "notes": saved.get("notes") or "",
+        "speakers": ", ".join(saved.get("speakers") or []),
+        "speakers_complete": saved.get("speakers_complete", True),
+        "instructions": saved.get("instructions") or "",
+        "meeting_type": saved.get("meeting_type") or "",
+    }
+
+
 @router.put("/api/recording/draft/{meeting_id}")
 def save_draft(
     meeting_id: str,

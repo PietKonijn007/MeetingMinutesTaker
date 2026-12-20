@@ -17,3 +17,12 @@ export function formatDuration(value) {
   const m = total % 60;
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
+
+/** "05:09", or "1:05:09" from an hour on. */
+export function formatElapsed(seconds) {
+  const total = Math.floor(seconds || 0);
+  const h = Math.floor(total / 3600);
+  const m = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
+  const s = String(total % 60).padStart(2, '0');
+  return h ? `${h}:${m}:${s}` : `${m}:${s}`;
+}
