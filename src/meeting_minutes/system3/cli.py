@@ -83,7 +83,11 @@ def _get_storage_and_search(config=None):
 
 
 @app.command("mcp")
-def mcp_cmd():
+def mcp_cmd(
+    read_only: bool = typer.Option(
+        False, "--read-only", help="Let this client read and search, but not add or change anything"
+    ),
+):
     """Start the MCP server (stdio transport) for AI agent integration."""
     # The client starts this in a folder of its own choosing, where another
     # project's config/config.yaml, or none, would lead to another database
@@ -94,7 +98,7 @@ def mcp_cmd():
 
     from meeting_minutes.mcp_server.server import main
 
-    main()
+    main(read_only=read_only)
 
 
 # ---------------------------------------------------------------------------

@@ -10,7 +10,7 @@ from datetime import date, datetime, time, timezone
 from typing import Any, Callable, Iterable
 
 from mcp.server import Server
-from mcp.types import TextContent, Tool
+from mcp.types import TextContent, Tool, ToolAnnotations
 
 from meeting_minutes.action_review import resync_action_items_artifacts
 from meeting_minutes.config import ConfigLoader
@@ -52,6 +52,12 @@ _PART_SCHEMA = {
 }
 
 
+READ_ONLY_NOTE = (
+    "The user has made the meetings read-only for AI assistants, so nothing can be added or changed. "
+    "Only the user can change that: in the app under Settings, Security, or by connecting this server "
+    "without --read-only."
+)
+
 _AFTER_SCHEMA = {"type": "string", "description": "Only meetings on or after this date (YYYY-MM-DD)"}
 _BEFORE_SCHEMA = {"type": "string", "description": "Only meetings on or before this date (YYYY-MM-DD)"}
 
@@ -64,17 +70,25 @@ _OWNER_SCHEMA = {"type": "string", "description": "Owner's full name (empty stri
 _DUE_SCHEMA = {"type": "string", "description": "Due date YYYY-MM-DD (empty string for none)"}
 
 
+# The tools that change nothing, and so the only ones in read-only mode. A new
+# tool that is missing here is blocked there, instead of let through.
+_READING_TOOLS = frozenset({
+    "list_meetings", "get_meeting", "get_transcript", "search", "semantic_search",
+    "list_action_items", "list_decisions", "list_notes", "list_series", "one_on_one_prep",
+})
+
+
 class ToolError(Exception):
     """A request that can't be done. The message tells the agent what to change,
     and the MCP library returns it marked as an error."""
 
 
-def register(app: Server, db_context: Callable) -> None:
+def register(app: Server, db_context: Callable, is_read_only: Callable[[], bool]) -> None:
     """Register all MCP tools on the server instance."""
 
     @app.list_tools()
     async def list_tools() -> list[Tool]:
-        return [
+        tools = [
             Tool(
                 name="list_meetings",
                 description="List meetings in reverse chronological order with optional filters.",
@@ -346,12 +360,18 @@ def register(app: Server, db_context: Callable) -> None:
                 },
             ),
         ]
+        for tool in tools:
+            tool.annotations = ToolAnnotations(readOnlyHint=tool.name in _READING_TOOLS)
+        return [t for t in tools if t.name in _READING_TOOLS] if is_read_only() else tools
 
     @app.call_tool()
     async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
         handler = _HANDLERS.get(name)
         if not handler:
             raise ToolError(f"Unknown tool: {name}")
+        # Checked here too: a client can hold an older list of tools.
+        if name not in _READING_TOOLS and is_read_only():
+            raise ToolError(f"{name} is not available. {READ_ONLY_NOTE}")
         if name == "semantic_search":
             # Loading the model takes seconds; keep answering the client.
             try:

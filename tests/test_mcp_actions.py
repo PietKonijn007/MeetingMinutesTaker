@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import sys
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -63,15 +64,15 @@ def db(tmp_path):
 
 
 @asynccontextmanager
-async def connect(root):
+async def connect(root, start="main()"):
     server = StdioServerParameters(
         command=sys.executable,
-        args=["-c", "from meeting_minutes.mcp_server.server import main; main()"],
+        args=["-c", f"from meeting_minutes.mcp_server.server import main; {start}"],
         cwd=str(root),
         env={**os.environ, "PYTHONPATH": str(Path(__file__).parents[1] / "src")},
     )
     async with stdio_client(server) as (read, write), ClientSession(read, write) as client:
-        await client.initialize()
+        hello = await client.initialize()
 
         async def ask(tool, error=False, **args):
             result = await client.call_tool(tool, args)
@@ -79,7 +80,7 @@ async def connect(root):
             assert result.isError == error, answer
             return answer
 
-        ask.client = client
+        ask.client, ask.instructions = client, hello.instructions
         yield ask
 
 
@@ -162,6 +163,67 @@ async def test_review_add_and_update(db):
         assert "`new`" in await ask("search", query="room")
 
 
+CHANGES = {
+    "review_action_items": {"reviews": [{"action_item_id": "a-prop", "decision": "confirm"}]},
+    "add_action_item": {"meeting_id": "new", "description": "x"},
+    "update_action_item": {"action_item_id": "a-open", "status": "done"},
+    "post_note": {"meeting_id": "new", "content": "x"},
+    "resolve_note": {"note_id": "n"},
+}
+READS = {
+    "list_meetings": {}, "get_meeting": {"meeting_id": "new"}, "search": {"query": "words"},
+    "list_action_items": {"proposal_state": "all"}, "list_decisions": {}, "list_notes": {}, "list_series": {},
+    "one_on_one_prep": {"person": "Sarah"},
+}
+
+
+def everything_stored(root):
+    """The whole database and every minutes file."""
+    with sqlite3.connect(root / "m.db") as raw:
+        tables = [t for (t,) in raw.execute("SELECT name FROM sqlite_master WHERE type='table' AND sql NOT LIKE '%vec0%'")]
+        rows = {t: raw.execute(f'SELECT * FROM "{t}"').fetchall() for t in tables}
+    return rows, {f.name: f.read_text() for f in (root / "minutes").iterdir()}
+
+
+@pytest.mark.parametrize("how", ["setting", "option"])
+async def test_read_only(db, how):
+    root, factory = db
+    with factory() as s:
+        s.add(AnnotationORM(annotation_id="n", meeting_id="new", content="Hi", created_at=datetime(2026, 3, 2)))
+        s.commit()
+    if how == "setting":
+        with open(root / "config" / "config.yaml", "a") as f:
+            f.write("mcp:\n  read_only: true\n")
+    before = everything_stored(root)
+    async with connect(root, "main(read_only=True)" if how == "option" else "main()") as ask:
+        assert "read-only" in ask.instructions
+        offered = {t.name for t in (await ask.client.list_tools()).tools}
+        assert offered == {*READS, "get_transcript", "semantic_search"}
+        for tool, args in READS.items():
+            await ask(tool, **args)
+        assert "New sync" in (await ask.client.read_resource("meetings://recent")).contents[0].text
+        for tool, args in CHANGES.items():
+            assert "read-only" in await ask(tool, error=True, **args)
+    assert everything_stored(root) == before
+
+
+async def test_read_only_setting_reaches_an_open_session(db):
+    root, _ = db
+    config = root / "config" / "config.yaml"
+    writable = config.read_text()
+    async with connect(root) as ask:
+        assert ask.instructions is None
+        tools = {t.name: t.annotations.readOnlyHint for t in (await ask.client.list_tools()).tools}
+        assert {name for name, reads in tools.items() if not reads} == set(CHANGES)
+        config.write_text(writable + "mcp:\n  read_only: true\n")
+        before = everything_stored(root)
+        await ask("post_note", error=True, meeting_id="new", content="x")
+        assert everything_stored(root) == before
+        config.write_text(writable)
+        await ask("post_note", meeting_id="new", content="x")
+        assert everything_stored(root) != before
+
+
 async def test_notes_can_be_resolved(db):
     root, factory = db
     async with connect(root) as ask:
@@ -233,6 +295,7 @@ def test_mcp_command_uses_the_config_of_the_installation(tmp_path, monkeypatch):
     (install / "config" / "config.yaml").write_text("{}")
     monkeypatch.setattr(cli, "__file__", str(install / "src" / "meeting_minutes" / "system3" / "cli.py"))
     started_in = []
-    monkeypatch.setattr(server, "main", lambda: started_in.append(Path.cwd()))
+    monkeypatch.setattr(server, "main", lambda read_only: started_in.append((Path.cwd(), read_only)))
     assert CliRunner().invoke(cli.app, ["mcp"]).exit_code == 0
-    assert started_in == [install.resolve()]
+    assert CliRunner().invoke(cli.app, ["mcp", "--read-only"]).exit_code == 0
+    assert started_in == [(install.resolve(), False), (install.resolve(), True)]

@@ -41,19 +41,32 @@ def _db_context():
         session.close()
 
 
-tools.register(app, _db_context)
+# Set by `mm mcp --read-only`, for one client. The setting is for all of them.
+_started_read_only = False
+
+
+def _is_read_only() -> bool:
+    """Read on every request, so that a change also reaches open sessions."""
+    return _started_read_only or ConfigLoader.load_default().mcp.read_only
+
+
+tools.register(app, _db_context, _is_read_only)
 resources.register(app, _db_context)
 
 
 async def run() -> None:
     """Run the MCP server over stdio."""
+    if _is_read_only():
+        app.instructions = tools.READ_ONLY_NOTE
     async with stdio_server() as (read_stream, write_stream):
         # stdout carries the protocol, so anything the app prints goes to stderr.
         with contextlib.redirect_stdout(sys.stderr):
             await app.run(read_stream, write_stream, app.create_initialization_options())
 
 
-def main() -> None:
+def main(read_only: bool = False) -> None:
     """Synchronous entry point for the CLI."""
+    global _started_read_only
+    _started_read_only = read_only
     logging.basicConfig(level=logging.WARNING)
     asyncio.run(run())

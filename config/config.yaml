@@ -85,6 +85,8 @@ retention:
 security:
   encryption_enabled: false
   encryption_key: ''
+mcp:
+  read_only: false
 performance:
   pytorch_mps_fallback: true
 disk:
