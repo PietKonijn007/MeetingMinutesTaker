@@ -1118,7 +1118,7 @@
                           {@render viewToggle()}
                         </div>
                       </div>
-                      <p class="text-read text-[var(--text-primary)] whitespace-pre-wrap">{meeting.summary}</p>
+                      <div class="text-[var(--text-primary)]"><MarkdownRenderer content={meeting.summary} /></div>
                     </div>
                   </div>
                 </div>
@@ -1211,7 +1211,7 @@
                         {#if isOpen}
                           <div class="px-3.5 pb-3.5 pl-[42px]">
                             {#if topic.summary}
-                              <p class="text-read text-[var(--text-secondary)] whitespace-pre-wrap">{topic.summary}</p>
+                              <div class="text-[var(--text-secondary)]"><MarkdownRenderer content={topic.summary} /></div>
                             {/if}
                             {#if topic.participants?.length}
                               <div class="mt-3 flex flex-wrap gap-1.5">

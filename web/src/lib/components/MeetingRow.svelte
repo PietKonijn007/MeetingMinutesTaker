@@ -16,6 +16,14 @@
   let { meeting, selected = false, when = '', onSelect, onDelete } = $props();
 
   const people = $derived(meeting.attendees || []);
+  // The summary is markdown; the one-line preview shows it as plain text.
+  const summaryText = $derived(
+    (meeting.summary || '')
+      .replace(/^\s*(?:[-*+]|\d+\.)\s+/gm, '')
+      .replace(/(\*\*|__|\*|_|`)(.+?)\1/g, '$2')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
 </script>
 
 <div class="group relative">
@@ -59,7 +67,7 @@
       </div>
     {/if}
     {#if meeting.summary}
-      <p class="text-xs text-[var(--text-secondary)] mt-1 truncate">{meeting.summary}</p>
+      <p class="text-xs text-[var(--text-secondary)] mt-1 truncate">{summaryText}</p>
     {/if}
   </button>
   <button
