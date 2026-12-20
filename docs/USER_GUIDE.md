@@ -1018,9 +1018,19 @@ The home page shows your meetings on the left and the selected one on the right,
 
 The richest page. Shows everything about one meeting.
 
-**Header**: Title, metadata pills (type, duration, date, attendee count), attendee list, tags. Hover over the title and an **Edit** button appears next to it — click to rename the meeting inline. `Enter` saves, `Esc` cancels. Renaming rewrites the embedded `# Title` heading in `data/minutes/{id}.md` and the `metadata.title` field in `data/minutes/{id}.json`, refreshes the full-text-search index, mirrors the new title to `data/notes/{id}.json` (so a later regeneration won't overwrite it), and renames the Obsidian export file. The internal data files in `recordings/`, `transcripts/`, `minutes/`, and `notes/` are keyed by `meeting_id` (UUID) and stay put — only their contents change where the title is embedded.
+**Header**: Title, one line with the type, date, duration, effectiveness and series, and the people. Click the names to see everyone and how they came across.
 
-**Four tabs**:
+**Edit** opens one panel for:
+
+- **Title**: `Enter` saves, `Esc` closes the panel.
+- **Type**: **Change type** writes new minutes that fit the type.
+- **Language of the recording**: **Transcribe again** makes a new transcript and new minutes. Use it when the language was detected wrongly; the header shows **Language unsure** when the app has doubts. The old transcript is kept as a backup.
+
+Changing the type or transcribing again asks for confirmation first. Only one of them can run at a time.
+
+Renaming rewrites the embedded `# Title` heading in `data/minutes/{id}.md` and the `metadata.title` field in `data/minutes/{id}.json`, refreshes the full-text-search index, mirrors the new title to `data/notes/{id}.json` (so a later regeneration won't overwrite it), and renames the Obsidian export file. The internal data files in `recordings/`, `transcripts/`, `minutes/`, and `notes/` are keyed by `meeting_id` (UUID) and stay put — only their contents change where the title is embedded.
+
+**Six tabs** (in a narrow window they scroll sideways):
 
 | Tab | Content |
 |-----|---------|
@@ -1028,6 +1038,8 @@ The richest page. Shows everything about one meeting.
 | **Transcript** | Full transcript with speaker labels and timestamps. An audio player appears at the top while the recording still exists (retention may have removed it). Click any timestamp to jump to that point in the audio. The currently playing segment highlights automatically. |
 | **Actions** | The review queue + the tracked list. New extractions land as **proposals** — see § 7.6 for the workflow. |
 | **Decisions** | Decisions made, with who made them. |
+| **Analytics** | Talk time, questions and long monologues per speaker. |
+| **Add context** | What you add to improve the minutes: notes from a meeting app, the invite or participant list, and files and links. The number on the tab shows how much has been added, and **failed** means the notes could not be processed. |
 
 **Actions at the bottom**:
 - **Regenerate**: Re-run LLM generation with the current transcript. Action items you confirmed, rejected or edited are kept as they are; only newly found actions appear as `proposed`. If the LLM words an action very differently the second time, it can show up again as a new proposal.
