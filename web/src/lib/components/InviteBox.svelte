@@ -136,12 +136,12 @@
       <button
         type="button"
         onclick={() => (kind = 'invite')}
-        class="px-3 py-1.5 {kind === 'invite' ? 'bg-[var(--accent)] text-white' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}"
+        class="px-3 py-1.5 {kind === 'invite' ? 'bg-[var(--accent)] text-on-accent' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}"
       >Invite</button>
       <button
         type="button"
         onclick={() => (kind = 'participants')}
-        class="px-3 py-1.5 {kind === 'participants' ? 'bg-[var(--accent)] text-white' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}"
+        class="px-3 py-1.5 {kind === 'participants' ? 'bg-[var(--accent)] text-on-accent' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}"
       >Participants</button>
     </div>
     <span class="text-xs text-[var(--text-muted)]">
@@ -175,7 +175,7 @@
           type="button"
           onclick={read}
           disabled={reading || (!file && !text.trim())}
-          class="px-3 py-1.5 bg-[var(--accent)] text-white rounded-lg text-xs font-medium hover:opacity-90 disabled:opacity-40"
+          class="px-3 py-1.5 bg-[var(--accent)] text-on-accent rounded-lg text-xs font-medium hover:opacity-90 disabled:opacity-40"
         >{reading ? 'Reading…' : 'Read'}</button>
       </div>
     </div>
@@ -236,7 +236,7 @@
 
       <div class="flex gap-2 pt-1">
         <button type="button" onclick={apply} disabled={busy}
-                class="px-3 py-1.5 bg-[var(--accent)] text-white rounded-lg text-xs font-medium hover:opacity-90 disabled:opacity-40">
+                class="px-3 py-1.5 bg-[var(--accent)] text-on-accent rounded-lg text-xs font-medium hover:opacity-90 disabled:opacity-40">
           {applyLabel}
         </button>
         <button type="button" onclick={clear}

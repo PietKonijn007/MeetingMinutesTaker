@@ -23,7 +23,7 @@
     onclick={() => onSelect(meeting.id)}
     data-meeting-row={meeting.id}
     aria-current={selected ? 'true' : undefined}
-    class="w-full text-left p-3 pr-9 pl-2.5 rounded-lg border-l-2 transition-colors duration-150 scroll-mt-10
+    class="w-full text-left py-[7px] pr-9 pl-2.5 rounded-lg border-l-2 transition-colors duration-150 scroll-mt-10
            {selected
              ? 'bg-accent/10 border-[var(--accent)]'
              : 'hover:bg-[var(--bg-surface-hover)] border-transparent'}"
@@ -31,7 +31,7 @@
     <h4 class="text-sm font-medium text-[var(--text-primary)] truncate">
       {meeting.title || 'Untitled Meeting'}
     </h4>
-    <div class="flex items-center gap-x-2 gap-y-1 mt-1.5 flex-wrap text-[11px] text-[var(--text-muted)]">
+    <div class="flex items-center gap-x-2 gap-y-1 mt-1.5 flex-wrap text-xs text-[var(--text-muted)]">
       {#if when}<span>{when}</span>{/if}
       <MeetingTypeBadge type={meeting.type} />
       {#if formatDuration(meeting.duration)}<span>{formatDuration(meeting.duration)}</span>{/if}
@@ -44,7 +44,7 @@
       {/if}
     </div>
     {#if people.length || meeting.proposed_action_count > 0}
-      <div class="flex items-center justify-between gap-2 mt-1 text-[11px] text-[var(--text-muted)]">
+      <div class="flex items-center justify-between gap-2 mt-1 text-xs text-[var(--text-muted)]">
         <span class="truncate">
           {people.slice(0, 3).join(', ')}{people.length > 3 ? ` +${people.length - 3}` : ''}
         </span>

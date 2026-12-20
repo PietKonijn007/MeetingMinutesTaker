@@ -522,15 +522,15 @@
 -->
 <div class="{activeId ? 'w-full' : 'max-w-xl mx-auto'}">
   {#if !activeId}
-    <h1 class="text-2xl font-bold text-[var(--text-primary)] mb-8 text-center">Record</h1>
+    <h1 class="text-2xl font-semibold text-[var(--text-primary)] mb-8 text-center">Record</h1>
   {/if}
 
   {#if preflightModal}
     {@const tier = preflightModal.tier}
     {@const tierStyle = {
-      red: { text: 'text-[var(--danger-text)]', button: 'bg-red-500 hover:bg-red-600' },
-      orange: { text: 'text-orange-700 dark:text-orange-500', button: 'bg-orange-500 hover:bg-orange-600' },
-    }[tier] ?? { text: 'text-[var(--warning-text)]', button: 'bg-yellow-500 hover:bg-yellow-600' }}
+      red: { text: 'text-[var(--danger-text)]', button: 'bg-red-600 hover:bg-red-700' },
+      orange: { text: 'text-orange-700 dark:text-orange-500', button: 'bg-orange-700 hover:bg-orange-800' },
+    }[tier] ?? { text: 'text-[var(--warning-text)]', button: 'bg-yellow-700 hover:bg-yellow-800' }}
     <div class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
       <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
         <div class="p-5 border-b border-[var(--border-subtle)]">
@@ -579,7 +579,7 @@
             <button
               onclick={deleteSelected}
               disabled={preflightPending || preflightCleanupSelection.size === 0}
-              class="mt-3 px-4 py-2 text-xs bg-red-500 hover:bg-red-600 text-white rounded-lg disabled:opacity-50"
+              class="mt-3 px-4 py-2 text-xs bg-red-600 hover:bg-red-700 text-white rounded-lg disabled:opacity-50"
             >
               {preflightPending ? 'Deleting…' : `Delete selected (${preflightCleanupSelection.size})`}
             </button>
@@ -868,7 +868,7 @@
               title={notesPreview ? 'Hide rendered preview' : 'Show rendered preview'}
               class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors
                      {notesPreview
-                       ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
+                       ? 'bg-[var(--accent)] border-[var(--accent)] text-on-accent'
                        : 'bg-[var(--bg-primary)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

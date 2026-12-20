@@ -82,7 +82,7 @@
 
 <div class="max-w-3xl mx-auto">
   <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
-    <h1 class="text-2xl font-bold text-[var(--text-primary)]">Action Items</h1>
+    <h1 class="text-2xl font-semibold text-[var(--text-primary)]">Action Items</h1>
 
     <div class="flex items-center gap-3 flex-wrap">
       <!-- Review-state chip group: Confirmed | Proposed | All -->
@@ -92,7 +92,7 @@
             onclick={() => proposalFilter = val}
             class="px-3 py-1.5 transition-colors
                    {proposalFilter === val
-                     ? 'bg-[var(--accent)] text-white'
+                     ? 'bg-[var(--accent)] text-on-accent'
                      : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]'}"
           >
             {label}
@@ -148,7 +148,7 @@
         <button
           onclick={runBulkConfirm}
           disabled={bulkConfirming || !bulkConfirmDate}
-          class="text-xs px-3 py-1.5 rounded bg-[var(--accent)] text-white hover:opacity-90 disabled:opacity-40"
+          class="text-xs px-3 py-1.5 rounded bg-[var(--accent)] text-on-accent hover:opacity-90 disabled:opacity-40"
         >
           {bulkConfirming ? 'Confirming…' : 'Confirm all'}
         </button>

@@ -131,7 +131,7 @@
   <!-- Play/Pause -->
   <button
     onclick={togglePlay}
-    class="shrink-0 w-8 h-8 rounded-full bg-[var(--accent)] text-white flex items-center justify-center
+    class="shrink-0 w-8 h-8 rounded-full bg-[var(--accent)] text-on-accent flex items-center justify-center
            hover:bg-[var(--accent-hover)] transition-colors duration-150"
     aria-label={playing ? 'Pause' : 'Play'}
   >

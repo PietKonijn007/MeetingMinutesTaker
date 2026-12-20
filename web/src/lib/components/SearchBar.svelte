@@ -72,8 +72,8 @@
     />
     <kbd class="absolute right-3 top-1/2 -translate-y-1/2 hidden sm:inline-flex items-center gap-0.5
                px-1.5 py-0.5 bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)]
-               rounded text-[10px] text-[var(--text-muted)] font-mono">
-      <span class="text-[11px]">&#8984;</span>K
+               rounded text-xs text-[var(--text-muted)] font-mono">
+      <span class="text-xs">&#8984;</span>K
     </kbd>
   </div>
 

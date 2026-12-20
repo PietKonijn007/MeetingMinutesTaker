@@ -121,7 +121,7 @@
       disabled={loading}
       class="mt-0.5 shrink-0 w-5 h-5 rounded border-2 flex items-center justify-center transition-all duration-150
              {isDone
-               ? 'bg-[var(--success)] border-[var(--success)] text-white'
+               ? 'bg-green-700 border-green-700 text-white'
                : 'border-[var(--border-subtle)] hover:border-[var(--accent)]'}"
       aria-label={isDone ? 'Mark as open' : 'Mark as done'}
     >
@@ -157,7 +157,7 @@
           <button
             onclick={saveEdit}
             disabled={loading || !draft.description.trim()}
-            class="text-xs px-2 py-1 rounded bg-[var(--accent)] text-white hover:opacity-90 disabled:opacity-40"
+            class="text-xs px-2 py-1 rounded bg-[var(--accent)] text-on-accent hover:opacity-90 disabled:opacity-40"
           >
             Save
           </button>
@@ -178,12 +178,12 @@
       </p>
       <div class="flex items-center gap-2 mt-1 flex-wrap">
         {#if isProposed}
-          <span class="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-accent/10 text-[var(--accent)] font-medium">
+          <span class="text-xs uppercase tracking-wide px-1.5 py-0.5 rounded bg-accent/10 text-[var(--accent)] font-medium">
             Proposed
           </span>
         {/if}
         {#if isRejected}
-          <span class="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-text-muted/15 text-[var(--text-muted)] font-medium">
+          <span class="text-xs uppercase tracking-wide px-1.5 py-0.5 rounded bg-text-muted/15 text-[var(--text-muted)] font-medium">
             Rejected
           </span>
         {/if}
@@ -212,7 +212,7 @@
       <button
         onclick={accept}
         disabled={loading}
-        class="text-xs px-2 py-1 rounded bg-[var(--success)] text-white hover:opacity-90 disabled:opacity-40"
+        class="text-xs px-2 py-1 rounded bg-green-700 text-white hover:bg-green-800 disabled:opacity-40"
         aria-label="Accept proposal"
         title="Accept — adds this to the tracked actions"
       >

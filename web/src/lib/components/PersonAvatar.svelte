@@ -20,10 +20,11 @@
     for (let i = 0; i < name.length; i++) {
       hash = name.charCodeAt(i) + ((hash << 5) - hash);
     }
+    // Dark enough for white initials, in both themes
     const colors = [
-      '#6366F1', '#8B5CF6', '#EC4899', '#F43F5E',
-      '#F59E0B', '#10B981', '#14B8A6', '#0EA5E9',
-      '#3B82F6', '#6D28D9', '#D946EF', '#F97316'
+      '#4338CA', '#7C3AED', '#BE185D', '#BE123C',
+      '#B45309', '#047857', '#0F766E', '#0369A1',
+      '#1D4ED8', '#5B21B6', '#A21CAF', '#C2410C'
     ];
     return colors[Math.abs(hash) % colors.length];
   }

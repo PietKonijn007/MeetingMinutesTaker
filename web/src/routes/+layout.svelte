@@ -139,14 +139,14 @@
 
     <aside class="
       {isMobile ? 'fixed inset-y-0 left-0 z-40' : 'relative'}
-      w-60 bg-[var(--bg-surface)] border-r border-[var(--border-subtle)]
+      w-60 sidebar
       flex flex-col shrink-0 overflow-y-auto
     ">
       <!-- Logo area -->
       <div class="px-5 py-4 border-b border-[var(--border-subtle)]">
         <a href="/" class="flex items-center gap-2.5 text-[var(--text-primary)] no-underline">
           <svg class="w-7 h-7" viewBox="0 0 32 32" fill="none">
-            <rect width="32" height="32" rx="6" fill="var(--accent)"/>
+            <rect width="32" height="32" rx="4" fill="#0B8797"/>
             <path d="M8 10h16M8 16h12M8 22h14" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
           </svg>
           <span class="font-semibold text-sm">Meeting Minutes</span>

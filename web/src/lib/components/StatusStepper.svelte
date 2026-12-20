@@ -18,9 +18,9 @@
       <!-- Icon column -->
       <div class="flex flex-col items-center">
         <div class="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm
-          {step.status === 'done' ? 'bg-[var(--success)] text-white' :
-           step.status === 'active' ? 'bg-[var(--accent)] text-white' :
-           step.status === 'error' ? 'bg-[var(--danger)] text-white' :
+          {step.status === 'done' ? 'bg-green-700 text-white' :
+           step.status === 'active' ? 'bg-[var(--accent)] text-on-accent' :
+           step.status === 'error' ? 'bg-red-600 text-white' :
            'bg-[var(--bg-surface-hover)] text-[var(--text-muted)] border border-[var(--border-subtle)]'}">
           {#if step.status === 'done'}
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

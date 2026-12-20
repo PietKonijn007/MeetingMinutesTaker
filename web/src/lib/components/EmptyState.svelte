@@ -31,7 +31,7 @@
     {#if ctaHref}
       <a
         href={ctaHref}
-        class="inline-flex items-center gap-2 px-4 py-2 bg-[var(--accent)] text-white rounded-lg text-sm font-medium
+        class="inline-flex items-center gap-2 px-4 py-2 bg-[var(--accent)] text-on-accent rounded-lg text-sm font-medium
                hover:bg-[var(--accent-hover)] transition-colors duration-150"
       >
         {ctaLabel}
@@ -39,7 +39,7 @@
     {:else if onCta}
       <button
         onclick={onCta}
-        class="inline-flex items-center gap-2 px-4 py-2 bg-[var(--accent)] text-white rounded-lg text-sm font-medium
+        class="inline-flex items-center gap-2 px-4 py-2 bg-[var(--accent)] text-on-accent rounded-lg text-sm font-medium
                hover:bg-[var(--accent-hover)] transition-colors duration-150"
       >
         {ctaLabel}
