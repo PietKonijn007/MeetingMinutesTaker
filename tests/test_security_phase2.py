@@ -56,6 +56,12 @@ class TestRateLimitMiddleware:
         assert "Rate limit" in resp.json()["detail"]
         assert resp.headers.get("Retry-After") == "60"
 
+    def test_host_header_cannot_hide_an_api_path(self):
+        client = TestClient(_make_rate_app(2))
+        crafted = {"Host": "localhost/other?x="}
+        codes = [client.get("/api/data", headers=crafted).status_code for _ in range(3)]
+        assert codes == [200, 200, 429]
+
     def test_non_api_paths_exempt(self):
         client = TestClient(_make_rate_app(2))
         for _ in range(5):

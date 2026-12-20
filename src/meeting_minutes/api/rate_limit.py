@@ -41,7 +41,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if not self._rpm:
             return await call_next(request)
 
-        if not request.url.path.startswith("/api/"):
+        if not request.scope["path"].startswith("/api/"):
             return await call_next(request)
 
         client_ip = request.client.host if request.client else "unknown"
