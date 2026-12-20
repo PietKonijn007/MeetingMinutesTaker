@@ -231,9 +231,9 @@
 
   function statusClass(status) {
     return {
-      ready: 'bg-green-500/10 text-green-300 border-green-500/30',
-      error: 'bg-red-500/10 text-red-300 border-red-500/30',
-    }[status] || 'bg-blue-500/10 text-blue-300 border-blue-500/30';
+      ready: 'bg-green-500/10 text-[var(--success-text)] border-green-500/30',
+      error: 'bg-red-500/10 text-[var(--danger-text)] border-red-500/30',
+    }[status] || 'bg-blue-500/10 text-[var(--info-text)] border-blue-500/30';
   }
 
   function kindIcon(kind) {
@@ -292,8 +292,8 @@
     for="att-file-input-{meetingId || 'none'}"
     class="block cursor-pointer rounded-md border-2 border-dashed transition-colors p-4 text-center text-xs
            {dragOver
-             ? 'border-[var(--accent)] bg-[var(--accent)]/10'
-             : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent)]/60'}"
+             ? 'border-[var(--accent)] bg-accent/10'
+             : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-accent/60'}"
     ondragover={(e) => { e.preventDefault(); dragOver = true; }}
     ondragleave={() => (dragOver = false)}
     ondrop={onDrop}
@@ -318,7 +318,7 @@
   </label>
 
   {#if uploadError}
-    <div class="px-3 py-2 rounded-md bg-red-500/10 border border-red-500/30 text-xs text-red-300">
+    <div class="px-3 py-2 rounded-md bg-red-500/10 border border-red-500/30 text-xs text-[var(--danger-text)]">
       {uploadError}
     </div>
   {/if}
@@ -333,22 +333,22 @@
         type="url"
         bind:value={linkUrl}
         placeholder="https://example.com/spec"
-        class="w-full px-2 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-base)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+        class="w-full px-2 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
       />
       <input
         type="text"
         bind:value={linkTitle}
         placeholder="Title (optional — auto-detected from page)"
-        class="w-full px-2 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-base)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+        class="w-full px-2 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
       />
       <input
         type="text"
         bind:value={linkCaption}
         placeholder="Caption (why this matters — optional)"
-        class="w-full px-2 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-base)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+        class="w-full px-2 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
       />
       {#if linkError}
-        <div class="text-xs text-red-300">{linkError}</div>
+        <div class="text-xs text-[var(--danger-text)]">{linkError}</div>
       {/if}
       <button
         onclick={submitLink}
@@ -364,7 +364,7 @@
   {#if loading}
     <div class="text-xs text-[var(--text-muted)]">Loading attachments…</div>
   {:else if loadError}
-    <div class="px-3 py-2 rounded-md bg-red-500/10 border border-red-500/30 text-xs text-red-300">
+    <div class="px-3 py-2 rounded-md bg-red-500/10 border border-red-500/30 text-xs text-[var(--danger-text)]">
       {loadError}
     </div>
   {:else if attachments.length === 0}
@@ -401,7 +401,7 @@
               {/if}
             </div>
             {#if att.status === 'error' && att.error}
-              <div class="text-[11px] text-red-300 mt-1">{att.error}</div>
+              <div class="text-[11px] text-[var(--danger-text)] mt-1">{att.error}</div>
             {/if}
           </div>
           <div class="flex items-center gap-1 shrink-0">
@@ -409,7 +409,7 @@
               <a
                 href={api.attachmentRawUrl(att.attachment_id)}
                 onclick={downloadOriginal}
-                class="text-[11px] px-2 py-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-base)]"
+                class="text-[11px] px-2 py-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
                 title="Download the original file"
               >
                 Open
@@ -417,7 +417,7 @@
             {/if}
             <button
               onclick={() => deleteAttachment(att)}
-              class="text-[11px] px-2 py-1 rounded text-[var(--text-muted)] hover:text-red-300 hover:bg-red-500/10"
+              class="text-[11px] px-2 py-1 rounded text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:bg-red-500/10"
               title="Delete"
             >
               Remove
@@ -484,7 +484,7 @@
             <a
               href={api.attachmentRawUrl(detail.attachment_id)}
               onclick={downloadOriginal}
-              class="px-2.5 py-1.5 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-base)] transition-colors"
+              class="px-2.5 py-1.5 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors"
               title="Download the original file"
             >
               Open original
@@ -493,7 +493,7 @@
           <button
             onclick={reprocessFromDetail}
             disabled={detailReprocessing}
-            class="px-2.5 py-1.5 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-base)] transition-colors disabled:opacity-50"
+            class="px-2.5 py-1.5 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors disabled:opacity-50"
             title="Re-run extraction + summarization"
           >
             {detailReprocessing ? 'Reprocessing…' : 'Reprocess'}
@@ -501,14 +501,14 @@
           <button
             onclick={copySummary}
             disabled={!detail.summary}
-            class="px-2.5 py-1.5 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-base)] transition-colors disabled:opacity-50"
+            class="px-2.5 py-1.5 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors disabled:opacity-50"
             title="Copy summary to clipboard"
           >
             {detailCopyConfirm ? '✓ Copied' : 'Copy summary'}
           </button>
           <button
             onclick={closeDetail}
-            class="ml-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] p-1.5 rounded-md hover:bg-[var(--bg-base)] transition-colors"
+            class="ml-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] p-1.5 rounded-md hover:bg-[var(--bg-surface-hover)] transition-colors"
             aria-label="Close"
             title="Close (Esc)"
           >
@@ -520,7 +520,7 @@
       <!-- Two-pane body: metadata sidebar (left) + tabbed content (right) -->
       <div class="flex-1 overflow-hidden flex">
         <!-- Sidebar: kind / source / status / extraction method / counts -->
-        <aside class="w-56 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-base)] overflow-y-auto p-4 space-y-4 text-[11px]">
+        <aside class="w-56 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-primary)] overflow-y-auto p-4 space-y-4 text-[11px]">
           <div>
             <div class="uppercase tracking-wide text-[var(--text-muted)] mb-1">Kind</div>
             <div class="text-[var(--text-primary)] capitalize">{detail.kind}</div>
@@ -565,8 +565,8 @@
           {/if}
           {#if detail.error}
             <div class="border-t border-[var(--border-subtle)] pt-3">
-              <div class="uppercase tracking-wide text-red-300 mb-1">Error</div>
-              <div class="text-red-300 leading-relaxed">{detail.error}</div>
+              <div class="uppercase tracking-wide text-[var(--danger-text)] mb-1">Error</div>
+              <div class="text-[var(--danger-text)] leading-relaxed">{detail.error}</div>
             </div>
           {/if}
         </aside>
@@ -604,9 +604,9 @@
                   Summary still being generated… The page will refresh automatically.
                 </div>
               {:else if detail.summary_status === 'error'}
-                <div class="text-sm text-red-300">
+                <div class="text-sm text-[var(--danger-text)]">
                   Summary generation failed. Try <button
-                    class="underline hover:text-red-200"
+                    class="underline hover:no-underline"
                     onclick={reprocessFromDetail}
                     disabled={detailReprocessing}
                   >reprocessing</button>.

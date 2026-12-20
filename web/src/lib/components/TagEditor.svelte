@@ -51,7 +51,7 @@
       {tag}
       <button
         onclick={() => removeTag(tag)}
-        class="text-[var(--text-muted)] hover:text-[var(--danger)] transition-colors"
+        class="text-[var(--text-muted)] hover:text-[var(--danger-text)] transition-colors"
         aria-label="Remove tag {tag}"
       >
         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">

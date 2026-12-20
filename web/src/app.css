@@ -3,33 +3,55 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: light;
   --bg-primary: #FAFAFA;
   --bg-surface: #FFFFFF;
   --bg-surface-hover: #F5F5F5;
   --border-subtle: #E8E8EC;
   --text-primary: #1A1A1A;
-  --text-secondary: #6B6B76;
-  --text-muted: #9B9BA5;
+  --text-secondary: #55555F;
+  --text-muted: #6B6B76;
   --accent: #6366F1;
   --accent-hover: #4F46E5;
   --success: #22C55E;
   --warning: #F59E0B;
   --danger: #EF4444;
+  /* Status colors dark enough to read as text; the ones above are for fills */
+  --success-text: #166534;
+  --warning-text: #854D0E;
+  --danger-text: #B91C1C;
+  --info-text: #1D4ED8;
+  /* Meeting types, one color per group (see lib/meetingTypes.js) */
+  --type-team: #19966E;
+  --type-one-on-one: #1D6FD8;
+  --type-leadership: #A3279E;
+  --type-external: #C2570C;
+  --type-other: #6B7280;
 }
 
 [data-theme="dark"] {
+  color-scheme: dark; /* date pickers and other browser controls */
   --bg-primary: #111113;
   --bg-surface: #1A1A1D;
   --bg-surface-hover: #222225;
   --border-subtle: #2E2E32;
   --text-primary: #ECECEC;
-  --text-secondary: #8B8B96;
-  --text-muted: #5B5B65;
+  --text-secondary: #A8A8B3;
+  --text-muted: #8E8E99;
   --accent: #818CF8;
   --accent-hover: #6366F1;
   --success: #4ADE80;
   --warning: #FBBF24;
   --danger: #F87171;
+  --success-text: #4ADE80;
+  --warning-text: #FBBF24;
+  --danger-text: #F87171;
+  --info-text: #60A5FA;
+  --type-team: #1EA87B;
+  --type-one-on-one: #4F8AFB;
+  --type-leadership: #C04BB9;
+  --type-external: #C96A1A;
+  --type-other: #8B909C;
 }
 
 body {

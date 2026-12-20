@@ -28,9 +28,9 @@
       role="alert"
     >
       <svg class="w-5 h-5 shrink-0 mt-0.5 {
-        toast.type === 'success' ? 'text-[var(--success)]' :
-        toast.type === 'error' ? 'text-[var(--danger)]' :
-        toast.type === 'warning' ? 'text-[var(--warning)]' :
+        toast.type === 'success' ? 'text-[var(--success-text)]' :
+        toast.type === 'error' ? 'text-[var(--danger-text)]' :
+        toast.type === 'warning' ? 'text-[var(--warning-text)]' :
         'text-[var(--accent)]'
       }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={typeIcons[toast.type] || typeIcons.info}/>

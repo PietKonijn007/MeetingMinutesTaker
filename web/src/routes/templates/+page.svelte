@@ -133,13 +133,13 @@
               onclick={() => selectTemplate(t)}
               class="w-full text-left px-4 py-3 transition-colors duration-100
                      {isSelected
-                       ? 'border-l-2 border-[var(--accent)] bg-[var(--accent)]/5 pl-[14px]'
+                       ? 'border-l-2 border-[var(--accent)] bg-accent/5 pl-[14px]'
                        : 'border-l-2 border-transparent hover:bg-[var(--bg-surface-hover)]'}"
             >
               <div class="flex items-center gap-2">
                 <span class="text-sm font-medium text-[var(--text-primary)] truncate">{humanize(t.meeting_type)}</span>
                 {#if t.builtin}
-                  <span class="shrink-0 px-1.5 py-0.5 text-[10px] font-medium rounded bg-[var(--accent)]/10 text-[var(--accent)]">Built-in</span>
+                  <span class="shrink-0 px-1.5 py-0.5 text-[10px] font-medium rounded bg-accent/10 text-[var(--accent)]">Built-in</span>
                 {/if}
               </div>
               <p class="text-xs text-[var(--text-muted)] mt-0.5 truncate">{t.description}</p>
@@ -174,7 +174,7 @@
             {/if}
           </h1>
           {#if selected?.builtin}
-            <span class="px-2 py-1 text-xs font-medium rounded bg-[var(--accent)]/10 text-[var(--accent)]">Built-in</span>
+            <span class="px-2 py-1 text-xs font-medium rounded bg-accent/10 text-[var(--accent)]">Built-in</span>
           {/if}
         </div>
 
@@ -280,7 +280,7 @@
               {:else}
                 <button
                   onclick={() => showDeleteConfirm = true}
-                  class="px-4 py-2 text-red-500 rounded-lg text-sm font-medium hover:bg-red-500/10 transition-colors"
+                  class="px-4 py-2 text-[var(--danger-text)] rounded-lg text-sm font-medium hover:bg-red-500/10 transition-colors"
                 >
                   Delete
                 </button>

@@ -1,6 +1,7 @@
 <script>
   import MeetingTypeBadge from './MeetingTypeBadge.svelte';
   import { formatDuration } from '$lib/format.js';
+  import { getMeetingTypeDisplay } from '$lib/meetingTypes.js';
 
   /**
    * @type {{
@@ -45,11 +46,7 @@
   {#if isGrid}
     <div
       class="h-1 -mx-5 -mt-5 mb-4 rounded-t-lg"
-      style="background-color: {
-        { standup: '#22C55E', one_on_one: '#0EA5E9', customer_meeting: '#A855F7',
-          decision_meeting: '#F59E0B', brainstorm: '#EC4899', retrospective: '#F97316',
-          planning: '#14B8A6', other: '#6B7280' }[meeting.type] || '#6B7280'
-      };"
+      style="background-color: {getMeetingTypeDisplay(meeting.type).color};"
     ></div>
   {/if}
 

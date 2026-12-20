@@ -181,7 +181,7 @@
                   title={p.email || ''}>
               {p.name}
               <button type="button" onclick={() => removePerson(i)} aria-label="Remove {p.name}"
-                      class="text-[var(--text-muted)] hover:text-red-400">×</button>
+                      class="text-[var(--text-muted)] hover:text-[var(--danger-text)]">×</button>
             </span>
           {/each}
           <input bind:value={newName} placeholder="+ add name"

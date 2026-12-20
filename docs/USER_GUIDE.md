@@ -1007,7 +1007,7 @@ The home page shows your meetings on the left and the selected one on the right,
 
 **List** is the default view: all meetings, newest first, under **Today**, **Yesterday**, **This week** and then by month. Each row shows the title, type, duration, people, the first line of the summary and how many actions are waiting for review. Scroll down to load older ones.
 
-**Calendar** shows a month with colored dots on days that have meetings. Click a day to see its meetings. It opens on the month of the selected meeting. The app remembers which view you used last.
+**Calendar** shows a month with colored dots on days that have meetings: green for team meetings, blue for 1-on-1s, purple for leadership and reviews, orange for customers, vendors and interviews, and gray for the rest. Point at a day to see the names. Click a day to see its meetings. It opens on the month of the selected meeting. The app remembers which view you used last.
 
 - **Search**: Type in the box above the list to search all meetings. Results appear while you type, with the matching text, and replace the list. The heading shows how many meetings match; **Show more** loads the next 50. Click the X or **Clear** to go back.
 - **Keyboard**: `J` / `K` move down and up in the list, `Enter` opens the meeting. Once you are in the list, the arrow keys work too.
@@ -1087,7 +1087,7 @@ Dashboard with four summary cards at the top:
 
 Below, four charts:
 - **Meetings over time**: Area chart showing meetings per week (last 12 weeks).
-- **By type**: Donut chart of meeting type distribution.
+- **By type**: Bar chart of the number of meetings per type, in the same colors as the calendar.
 - **Action velocity**: Line chart of action items created vs. completed per week.
 - **Top attendees**: Horizontal bar chart of people with the most meetings.
 
@@ -1847,7 +1847,7 @@ mm series show <series_id>    # full detail
 
 ## 22. Cross-Meeting Analytics
 
-The `/stats` page has a tab bar. The original "Meetings" tab (meetings-over-time, by-type donut, action velocity, top attendees) is unchanged. Four new tabs turn the archive from episodic into longitudinal:
+The `/stats` page has a tab bar. The original "Meetings" tab (meetings-over-time, by-type chart, action velocity, top attendees) is unchanged. Four new tabs turn the archive from episodic into longitudinal:
 
 ### Commitments
 

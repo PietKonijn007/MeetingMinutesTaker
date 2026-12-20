@@ -113,7 +113,7 @@
 </script>
 
 {#if failed}
-  <p class="mb-2 text-sm text-red-500" role="alert">The recording could not be loaded.</p>
+  <p class="mb-2 text-sm text-[var(--danger-text)]" role="alert">The recording could not be loaded.</p>
 {/if}
 <div class="flex items-center gap-3 p-3 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg">
   <audio

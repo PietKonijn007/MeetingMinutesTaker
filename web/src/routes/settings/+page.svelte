@@ -823,7 +823,7 @@
               <div class="mt-1 flex flex-wrap gap-2">
                 {#each transcription_engines as eng}
                   <span class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full
-                    {eng.status === 'installed' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'}">
+                    {eng.status === 'installed' ? 'bg-green-100 text-[var(--success-text)] dark:bg-green-900/30 dark:text-green-400' : 'bg-yellow-100 text-[var(--warning-text)] dark:bg-yellow-900/30 dark:text-yellow-400'}">
                     <span class="w-1.5 h-1.5 rounded-full {eng.status === 'installed' ? 'bg-green-500' : 'bg-yellow-500'}"></span>
                     {eng.name}: {eng.status === 'installed' ? 'installed' : 'not installed'}
                   </span>
@@ -951,7 +951,7 @@
                   <select
                     id="diariz-tier"
                     bind:value={diarization_pyannote_ai_tier}
-                    class="w-full px-3 py-2 bg-[var(--bg-base)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
+                    class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                            focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                   >
                     <option value="community-1">community-1 (~€0.04/hr, open weights)</option>
@@ -965,7 +965,7 @@
                     id="diariz-key-env"
                     type="text"
                     bind:value={diarization_pyannote_ai_api_key_env}
-                    class="w-full px-3 py-2 bg-[var(--bg-base)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
+                    class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
                            focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                   />
                   <p class="text-xs text-[var(--text-muted)] mt-1">Name of the environment variable holding the key. Default: <code class="text-xs">PYANNOTEAI_API_KEY</code>.</p>
@@ -993,7 +993,7 @@
                       bind:value={diarization_pyannote_ai_api_key_input}
                       placeholder={diarization_pyannote_ai_key_status.is_set ? 'Replace key…' : 'Paste your pyannoteAI API key'}
                       autocomplete="off"
-                      class="flex-1 px-3 py-2 bg-[var(--bg-base)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
+                      class="flex-1 px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
                              focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                     />
                     <button
@@ -1059,7 +1059,7 @@
               When Metal GPU doesn't support an operation, quietly fall back to CPU instead of crashing.
               Recommended on Apple Silicon — ~5–10× faster diarization than pure CPU. No effect on Intel/NVIDIA hardware.
             </p>
-            <p class="text-xs text-yellow-500 dark:text-yellow-400 mt-1">
+            <p class="text-xs text-[var(--warning-text)] mt-1">
               Requires service restart (<code class="text-[11px]">mm service stop &amp;&amp; mm service start</code>) to take effect.
             </p>
           </div>
@@ -1170,7 +1170,7 @@
               {#if hardware_info?.ollama}
                 <div class="mt-1 flex items-center gap-2">
                   <span class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full
-                    {hardware_info.ollama.running ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'}">
+                    {hardware_info.ollama.running ? 'bg-green-100 text-[var(--success-text)] dark:bg-green-900/30 dark:text-green-400' : 'bg-red-100 text-[var(--danger-text)] dark:bg-red-900/30 dark:text-red-400'}">
                     <span class="w-1.5 h-1.5 rounded-full {hardware_info.ollama.running ? 'bg-green-500' : 'bg-red-500'}"></span>
                     Ollama: {hardware_info.ollama.running ? `running (v${hardware_info.ollama.version})` : hardware_info.ollama.installed ? 'installed but not running' : 'not installed'}
                   </span>
@@ -1240,7 +1240,7 @@
             {/if}
 
             {#if models_warning}
-              <p class="text-xs text-yellow-600 dark:text-yellow-400 mt-1">{models_warning}</p>
+              <p class="text-xs text-[var(--warning-text)] mt-1">{models_warning}</p>
             {/if}
             {#if models_source === 'cache' || models_source === 'stale_cache'}
               <p class="text-xs text-[var(--text-muted)] mt-1">Showing cached models. Click Refresh to update.</p>
@@ -1265,7 +1265,7 @@
                   }}
                   disabled={!llm_custom_model.trim()}
                   class="px-4 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm font-medium text-[var(--text-primary)]
-                         hover:bg-[var(--bg-hover)] disabled:opacity-50 transition-colors duration-150 whitespace-nowrap"
+                         hover:bg-[var(--bg-surface-hover)] disabled:opacity-50 transition-colors duration-150 whitespace-nowrap"
                 >
                   Use
                 </button>
@@ -1486,7 +1486,7 @@
                   {/if}
 
                   {#if fallback_models_warning}
-                    <p class="text-xs text-yellow-600 dark:text-yellow-400 mt-1">{fallback_models_warning}</p>
+                    <p class="text-xs text-[var(--warning-text)] mt-1">{fallback_models_warning}</p>
                   {/if}
 
                   <div class="mt-2">
@@ -1507,7 +1507,7 @@
                         }}
                         disabled={!llm_fallback_custom_model.trim()}
                         class="px-4 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm font-medium text-[var(--text-primary)]
-                               hover:bg-[var(--bg-hover)] disabled:opacity-50 transition-colors duration-150 whitespace-nowrap"
+                               hover:bg-[var(--bg-surface-hover)] disabled:opacity-50 transition-colors duration-150 whitespace-nowrap"
                       >
                         Use
                       </button>
@@ -1857,14 +1857,14 @@
                      {storage_db_path_error ? 'border-red-500' : 'border-[var(--border-subtle)]'}"
             />
             {#if storage_db_path_error}
-              <p class="text-xs text-red-500 mt-1">{storage_db_path_error}</p>
+              <p class="text-xs text-[var(--danger-text)] mt-1">{storage_db_path_error}</p>
             {:else if storage_db_path_resolved && storage_db_path_resolved !== storage_db_path}
               <p class="text-xs text-[var(--text-muted)] mt-1 font-mono">
                 Resolves to: {storage_db_path_resolved}
               </p>
             {/if}
             {#if storage_db_path_is_relative && !storage_db_path_error}
-              <p class="text-xs text-amber-500 mt-1">
+              <p class="text-xs text-[var(--warning-text)] mt-1">
                 Saved value is relative — recommend switching to an absolute or
                 <code>~</code>-prefixed path before migrating to another machine.
               </p>
@@ -1883,7 +1883,7 @@
                      {storage_data_dir_error ? 'border-red-500' : 'border-[var(--border-subtle)]'}"
             />
             {#if storage_data_dir_error}
-              <p class="text-xs text-red-500 mt-1">{storage_data_dir_error}</p>
+              <p class="text-xs text-[var(--danger-text)] mt-1">{storage_data_dir_error}</p>
             {:else if storage_data_dir_resolved && storage_data_dir_resolved !== storage_data_dir}
               <p class="text-xs text-[var(--text-muted)] mt-1 font-mono">
                 Resolves to: {storage_data_dir_resolved}
@@ -1940,7 +1940,7 @@
             </p>
             {#if offsite_status?.configured}
               {#if offsite_status.error}
-                <p class="text-xs text-red-500 mt-1">Not available: {offsite_status.error}</p>
+                <p class="text-xs text-[var(--danger-text)] mt-1">Not available: {offsite_status.error}</p>
               {:else if offsite_status.last_backup}
                 <p class="text-xs text-[var(--text-secondary)] mt-1">
                   Last cloud backup: {new Date(offsite_status.last_backup).toLocaleString()}
@@ -2003,7 +2003,7 @@
               }}
               disabled={backing_up}
               class="px-4 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm font-medium text-[var(--text-primary)]
-                     hover:bg-[var(--bg-hover)] disabled:opacity-50 transition-colors duration-150"
+                     hover:bg-[var(--bg-surface-hover)] disabled:opacity-50 transition-colors duration-150"
             >
               {backing_up ? 'Backing up...' : 'Backup Now'}
             </button>
@@ -2139,7 +2139,7 @@
               }}
               disabled={cleaning_up}
               class="px-4 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm font-medium text-[var(--text-primary)]
-                     hover:bg-[var(--bg-hover)] disabled:opacity-50 transition-colors duration-150"
+                     hover:bg-[var(--bg-surface-hover)] disabled:opacity-50 transition-colors duration-150"
             >
               {cleaning_up ? 'Cleaning up...' : 'Run Cleanup Now'}
             </button>
@@ -2191,7 +2191,7 @@
                 }}
                 disabled={generating_key}
                 class="px-4 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm font-medium text-[var(--text-primary)]
-                       hover:bg-[var(--bg-hover)] disabled:opacity-50 transition-colors duration-150 whitespace-nowrap"
+                       hover:bg-[var(--bg-surface-hover)] disabled:opacity-50 transition-colors duration-150 whitespace-nowrap"
               >
                 {generating_key ? 'Generating...' : 'Generate Key'}
               </button>
@@ -2203,8 +2203,8 @@
 
           {#if security_encryption_enabled}
             <div class="p-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg">
-              <p class="text-sm text-yellow-800 dark:text-yellow-200 font-medium">Warning</p>
-              <p class="text-xs text-yellow-700 dark:text-yellow-300 mt-1">
+              <p class="text-sm text-[var(--warning-text)] font-medium">Warning</p>
+              <p class="text-xs text-[var(--warning-text)] mt-1">
                 Losing the encryption key means losing access to all encrypted data. Store the key securely and keep a backup.
               </p>
             </div>
@@ -2236,7 +2236,7 @@
                 bind:value={security_api_key_input}
                 placeholder={security_api_key_status.is_set ? 'Replace key...' : 'Paste or type an API key'}
                 autocomplete="off"
-                class="flex-1 px-3 py-2 bg-[var(--bg-base)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
+                class="flex-1 px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
                        focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
               />
               <button
@@ -2257,7 +2257,7 @@
                   }
                 }}
                 class="px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm font-medium text-[var(--text-primary)]
-                       hover:bg-[var(--bg-hover)] transition-colors duration-150 whitespace-nowrap"
+                       hover:bg-[var(--bg-surface-hover)] transition-colors duration-150 whitespace-nowrap"
               >Generate</button>
             </div>
             <p class="text-xs text-[var(--text-muted)] mt-1">
@@ -2319,7 +2319,7 @@
               }}
               disabled={testing_obsidian || !obsidian_vault_path}
               class="px-4 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm font-medium text-[var(--text-primary)]
-                     hover:bg-[var(--bg-hover)] disabled:opacity-50 transition-colors duration-150"
+                     hover:bg-[var(--bg-surface-hover)] disabled:opacity-50 transition-colors duration-150"
             >
               {testing_obsidian ? 'Testing...' : 'Test Connection'}
             </button>
@@ -2426,7 +2426,7 @@
 
             <div class="pt-2 border-t border-[var(--border-subtle)]">
               <p class="text-sm font-medium text-[var(--text-primary)] mb-2">HTTP Server</p>
-              <p class="text-xs text-yellow-600 dark:text-yellow-400 mb-2">Changing host/port/CORS requires restarting <code>mm serve</code>.</p>
+              <p class="text-xs text-[var(--warning-text)] mb-2">Changing host/port/CORS requires restarting <code>mm serve</code>.</p>
               <div class="grid grid-cols-2 gap-3">
                 <div>
                   <label class="block text-xs text-[var(--text-muted)] mb-1">Host</label>
@@ -2434,7 +2434,7 @@
                     type="text"
                     bind:value={api_host}
                     placeholder="127.0.0.1"
-                    class="w-full px-3 py-2 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
+                    class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
                            focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                   />
                 </div>
@@ -2444,7 +2444,7 @@
                     type="number"
                     bind:value={api_port}
                     min="1" max="65535" step="1"
-                    class="w-full px-3 py-2 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
+                    class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                            focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                   />
                 </div>
@@ -2455,7 +2455,7 @@
                   bind:value={api_cors_text}
                   rows="4"
                   placeholder="http://localhost:8080"
-                  class="w-full px-3 py-2 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
+                  class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
                          focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                 ></textarea>
               </div>
@@ -2471,7 +2471,7 @@
                     type="number"
                     bind:value={disk_default_planned_minutes}
                     min="5" max="480" step="5"
-                    class="w-full px-3 py-2 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
+                    class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                            focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                   />
                 </div>
@@ -2481,7 +2481,7 @@
                     type="number"
                     bind:value={disk_flac_compression_factor}
                     min="0.3" max="1.0" step="0.05"
-                    class="w-full px-3 py-2 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
+                    class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                            focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                   />
                 </div>
@@ -2491,7 +2491,7 @@
                     type="number"
                     bind:value={disk_watchdog_interval_seconds}
                     min="5" max="300" step="5"
-                    class="w-full px-3 py-2 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
+                    class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                            focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                   />
                 </div>
@@ -2501,7 +2501,7 @@
                     type="number"
                     bind:value={disk_watchdog_graceful_stop_factor}
                     min="0.1" max="1.0" step="0.1"
-                    class="w-full px-3 py-2 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
+                    class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
                            focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                   />
                 </div>
@@ -2547,7 +2547,7 @@
           disabled={loading || saving}
           title="Re-read config.yaml from disk (picks up external edits)"
           class="px-4 py-2.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm font-medium text-[var(--text-primary)]
-                 hover:bg-[var(--bg-hover)] disabled:opacity-50 transition-colors duration-150"
+                 hover:bg-[var(--bg-surface-hover)] disabled:opacity-50 transition-colors duration-150"
         >
           Reload from YAML
         </button>

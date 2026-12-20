@@ -100,14 +100,14 @@
 <div
   class="flex items-start gap-3 p-3 rounded-lg transition-colors duration-150
          {isProposed
-           ? 'bg-[var(--bg-surface)] border border-dashed border-[var(--accent)]/40'
+           ? 'bg-[var(--bg-surface)] border border-dashed border-accent/40'
            : 'hover:bg-[var(--bg-surface-hover)]'}
          {isRejected ? 'opacity-50' : ''}
          {isOverdue && !isProposed ? 'border-l-2 border-[var(--warning)]' : ''}"
 >
   {#if isProposed}
     <span
-      class="mt-0.5 shrink-0 w-5 h-5 rounded-full border-2 border-dashed border-[var(--accent)]/60 flex items-center justify-center text-[var(--accent)]"
+      class="mt-0.5 shrink-0 w-5 h-5 rounded-full border-2 border-dashed border-accent/60 flex items-center justify-center text-[var(--accent)]"
       title="Proposed — needs review"
       aria-label="Proposed action — needs review"
     >
@@ -139,20 +139,20 @@
         <input
           type="text"
           bind:value={draft.description}
-          class="w-full text-sm px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-base)] text-[var(--text-primary)]"
+          class="w-full text-sm px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-primary)]"
           placeholder="Description"
         />
         <div class="flex gap-2 flex-wrap">
           <input
             type="text"
             bind:value={draft.owner}
-            class="text-xs px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-base)] text-[var(--text-primary)]"
+            class="text-xs px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-primary)]"
             placeholder="Owner"
           />
           <input
             type="date"
             bind:value={draft.due_date}
-            class="text-xs px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-base)] text-[var(--text-primary)]"
+            class="text-xs px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-primary)]"
           />
           <button
             onclick={saveEdit}
@@ -178,12 +178,12 @@
       </p>
       <div class="flex items-center gap-2 mt-1 flex-wrap">
         {#if isProposed}
-          <span class="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-[var(--accent)]/10 text-[var(--accent)] font-medium">
+          <span class="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-accent/10 text-[var(--accent)] font-medium">
             Proposed
           </span>
         {/if}
         {#if isRejected}
-          <span class="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-[var(--text-muted)]/15 text-[var(--text-muted)] font-medium">
+          <span class="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-text-muted/15 text-[var(--text-muted)] font-medium">
             Rejected
           </span>
         {/if}
@@ -191,7 +191,7 @@
           <span class="text-xs text-[var(--text-secondary)]">{item.owner}</span>
         {/if}
         {#if item.due_date}
-          <span class="text-xs {isOverdue && !isProposed ? 'text-[var(--warning)] font-medium' : 'text-[var(--text-muted)]'}">
+          <span class="text-xs {isOverdue && !isProposed ? 'text-[var(--warning-text)] font-medium' : 'text-[var(--text-muted)]'}">
             {isOverdue && !isProposed ? 'Overdue: ' : 'Due '}{formatDate(item.due_date)}
           </span>
         {/if}

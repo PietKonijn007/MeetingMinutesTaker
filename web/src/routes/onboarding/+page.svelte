@@ -50,9 +50,9 @@
   }
 
   function badgeClass(status) {
-    if (status === 'ok') return 'bg-green-500/20 text-green-500';
-    if (status === 'warn') return 'bg-yellow-500/20 text-yellow-500';
-    return 'bg-red-500/20 text-red-500';
+    if (status === 'ok') return 'bg-green-500/20 text-[var(--success-text)]';
+    if (status === 'warn') return 'bg-yellow-500/20 text-[var(--warning-text)]';
+    return 'bg-red-500/20 text-[var(--danger-text)]';
   }
 
   function badgeLabel(status) {

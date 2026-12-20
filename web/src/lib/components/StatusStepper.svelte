@@ -50,7 +50,7 @@
         <p class="text-sm font-medium
           {step.status === 'done' ? 'text-[var(--text-primary)]' :
            step.status === 'active' ? 'text-[var(--text-primary)]' :
-           step.status === 'error' ? 'text-[var(--danger)]' :
+           step.status === 'error' ? 'text-[var(--danger-text)]' :
            'text-[var(--text-muted)]'}">
           {step.label}
         </p>

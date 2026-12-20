@@ -143,7 +143,7 @@
         <input
           type="date"
           bind:value={bulkConfirmDate}
-          class="text-sm px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-base)] text-[var(--text-primary)]"
+          class="text-sm px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-primary)]"
         />
         <button
           onclick={runBulkConfirm}

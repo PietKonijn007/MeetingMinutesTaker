@@ -493,14 +493,14 @@
     switch (sentiment) {
       case 'positive':
       case 'constructive':
-        return 'bg-green-500/15 text-green-400 border-green-500/30';
+        return 'bg-green-500/15 text-[var(--success-text)] border-green-500/30';
       case 'negative':
       case 'tense':
-        return 'bg-red-500/15 text-red-400 border-red-500/30';
+        return 'bg-red-500/15 text-[var(--danger-text)] border-red-500/30';
       case 'mixed':
-        return 'bg-yellow-500/15 text-yellow-400 border-yellow-500/30';
+        return 'bg-yellow-500/15 text-[var(--warning-text)] border-yellow-500/30';
       case 'neutral':
-        return 'bg-blue-500/15 text-blue-400 border-blue-500/30';
+        return 'bg-blue-500/15 text-[var(--info-text)] border-blue-500/30';
       default:
         return 'bg-[var(--bg-surface-hover)] text-[var(--text-muted)] border-[var(--border-subtle)]';
     }
@@ -990,7 +990,7 @@
           <span class="inline-flex items-center gap-1.5">
             <span
               class="px-2.5 py-1 rounded-full text-xs border {meeting.language_low_confidence
-                ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                ? 'bg-amber-500/15 text-[var(--warning-text)] border-amber-500/30'
                 : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)]'}"
               title={meeting.language_low_confidence
                 ? 'Language auto-detection was unsure. If the transcript looks wrong, re-transcribe in the right language.'
@@ -1010,7 +1010,7 @@
       {/if}
       {#if meeting.regen_status === 'error'}
         <span
-          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs bg-red-500/15 text-red-400 border border-red-500/30"
+          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs bg-red-500/15 text-[var(--danger-text)] border border-red-500/30"
           title={meeting.regen_error || 'Regeneration failed'}
         >
           Regeneration failed
@@ -1037,14 +1037,14 @@
       {#if meeting.effectiveness_score > 0}
         <span class="inline-flex items-center gap-0.5 px-2.5 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-full text-xs" title="Effectiveness score: {meeting.effectiveness_score}/5">
           {#each Array(5) as _, i}
-            <span class="{i < meeting.effectiveness_score ? 'text-yellow-400' : 'text-[var(--text-muted)]'}">★</span>
+            <span class="{i < meeting.effectiveness_score ? 'text-yellow-400' : 'text-[var(--text-muted)] opacity-30'}">★</span>
           {/each}
         </span>
       {/if}
       {#if meetingSeries}
         <a
           href="/series/{meetingSeries.series_id}"
-          class="inline-flex items-center gap-1 px-2.5 py-1 bg-[var(--accent)]/10 border border-[var(--accent)]/30 rounded-full text-xs text-[var(--accent)] hover:opacity-90"
+          class="inline-flex items-center gap-1 px-2.5 py-1 bg-accent/10 border border-accent/30 rounded-full text-xs text-[var(--accent)] hover:opacity-90"
           title="Part of series: {meetingSeries.title}"
         >
           Part of series: {meetingSeries.title} →
@@ -1151,7 +1151,7 @@
               <!-- Detailed narrative notes -->
               {#if meeting.detailed_notes}
                 <details class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden group" open>
-                  <summary class="cursor-pointer px-5 py-3 flex items-center justify-between hover:bg-[var(--bg-hover)]">
+                  <summary class="cursor-pointer px-5 py-3 flex items-center justify-between hover:bg-[var(--bg-surface-hover)]">
                     <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Detailed Notes</h3>
                     <svg class="w-4 h-4 text-[var(--text-muted)] transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
@@ -1374,7 +1374,7 @@
                       <ul class="space-y-2">
                         {#each meeting.risks_and_concerns as risk}
                           <li class="flex gap-2 text-sm text-[var(--text-primary)]">
-                            <span class="text-yellow-500 mt-0.5">⚠</span>
+                            <span class="text-[var(--warning-text)] mt-0.5">⚠</span>
                             <div class="flex-1">
                               <span>{risk.description}</span>
                               {#if risk.raised_by}
@@ -1468,19 +1468,19 @@
           </div>
 
           {#if meeting.external_notes_status === 'processing'}
-            <div class="flex items-center gap-2 px-3 py-2 rounded-md bg-blue-500/10 border border-blue-500/30 text-xs text-blue-300">
+            <div class="flex items-center gap-2 px-3 py-2 rounded-md bg-blue-500/10 border border-blue-500/30 text-xs text-[var(--info-text)]">
               <svg class="w-4 h-4 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
               </svg>
               Regenerating minutes in the background — this usually takes 15–60 seconds.
             </div>
           {:else if meeting.external_notes_status === 'error'}
-            <div class="px-3 py-2 rounded-md bg-red-500/10 border border-red-500/30 text-xs text-red-300">
+            <div class="px-3 py-2 rounded-md bg-red-500/10 border border-red-500/30 text-xs text-[var(--danger-text)]">
               <div class="font-medium">Last update failed</div>
               <div class="mt-0.5 text-[var(--text-muted)]">{meeting.external_notes_error || 'Unknown error'}</div>
             </div>
           {:else if meeting.external_notes_status === 'ready' && meeting.external_notes}
-            <div class="px-3 py-2 rounded-md bg-green-500/10 border border-green-500/30 text-xs text-green-300">
+            <div class="px-3 py-2 rounded-md bg-green-500/10 border border-green-500/30 text-xs text-[var(--success-text)]">
               Minutes were updated using these notes. Edit and re-submit to run again.
             </div>
           {/if}
@@ -1663,14 +1663,14 @@
                       />
                       {#if tier === 'high' && sugg.suggested_name}
                         <span
-                          class="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-green-500/15 text-green-400 border border-green-500/30 shrink-0"
+                          class="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-green-500/15 text-[var(--success-text)] border border-green-500/30 shrink-0"
                           title="Matched {sugg.suggested_name} with {(sugg.suggestion_score * 100).toFixed(0)}% similarity"
                         >
                           suggested
                         </span>
                       {:else if tier === 'medium' && sugg.suggested_name}
                         <span
-                          class="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-yellow-500/15 text-yellow-400 border border-yellow-500/30 shrink-0"
+                          class="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-yellow-500/15 text-[var(--warning-text)] border border-yellow-500/30 shrink-0"
                           title="Best guess: {sugg.suggested_name} ({(sugg.suggestion_score * 100).toFixed(0)}% similarity) — confirm or replace"
                         >
                           ? {sugg.suggested_name}
@@ -1808,7 +1808,7 @@
             <!-- Review banner: extracted action items haven't been blessed yet.
                  They stay out of the global tracker, exports, and prior-action
                  carryover until the user accepts (or rejects) them here. -->
-            <div class="mb-4 p-4 rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/5 flex items-center gap-3 flex-wrap">
+            <div class="mb-4 p-4 rounded-lg border border-accent/40 bg-accent/5 flex items-center gap-3 flex-wrap">
               <div class="flex-1 min-w-[200px]">
                 <p class="text-sm font-medium text-[var(--text-primary)]">
                   {proposedActions.length} proposed action{proposedActions.length === 1 ? '' : 's'} to review
@@ -1980,8 +1980,8 @@
       <div class="ml-auto">
         <button
           onclick={() => showDeleteModal = true}
-          class="px-4 py-2 text-sm font-medium text-[var(--danger)]
-                 border border-[var(--danger)] border-opacity-30 rounded-lg
+          class="px-4 py-2 text-sm font-medium text-[var(--danger-text)]
+                 border border-danger/30 rounded-lg
                  hover:bg-danger/10
                  transition-colors duration-150"
         >

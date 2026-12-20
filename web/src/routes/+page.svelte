@@ -473,7 +473,7 @@
           {#if isSearching}
             <p class="text-sm text-[var(--text-muted)] py-4 text-center">Searching...</p>
           {:else if searchError}
-            <p class="text-sm text-red-500 py-4 text-center" role="alert">Search failed: {searchError}</p>
+            <p class="text-sm text-[var(--danger-text)] py-4 text-center" role="alert">Search failed: {searchError}</p>
           {:else if searchResults.length === 0}
             <p class="text-sm text-[var(--text-muted)] py-4 text-center">No results found</p>
           {:else}
@@ -510,7 +510,7 @@
           {/if}
         </div>
       {:else if loadError}
-        <p class="px-4 py-8 text-sm text-red-500 text-center" role="alert">Couldn't load your meetings: {loadError}</p>
+        <p class="px-4 py-8 text-sm text-[var(--danger-text)] text-center" role="alert">Couldn't load your meetings: {loadError}</p>
       {:else if loading}
         <div class="p-4 space-y-3">
           <Skeleton type="text" lines={3} />
