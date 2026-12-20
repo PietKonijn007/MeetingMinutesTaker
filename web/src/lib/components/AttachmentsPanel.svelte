@@ -20,7 +20,8 @@
    *   only react when the focus isn't inside a text input — pasting
    *   into a caption field shouldn't also create an attachment.
    */
-  import { api } from '../api.js';
+  import { api, fileUrl } from '../api.js';
+  import { addToast } from '../stores/toasts.js';
   import { onMount, onDestroy } from 'svelte';
   import MarkdownRenderer from './MarkdownRenderer.svelte';
 
@@ -143,6 +144,19 @@
       onChanged();
     } catch (e) {
       alert(`Delete failed: ${e.message || e}`);
+    }
+  }
+
+  async function downloadOriginal(event) {
+    event.preventDefault();
+    const path = event.currentTarget.getAttribute('href');
+    try {
+      const a = document.createElement('a');
+      a.href = await fileUrl(path);
+      a.download = ''; // the server sends the original file name
+      a.click();
+    } catch (e) {
+      addToast(`Download failed: ${e.message}`, 'error');
     }
   }
 
@@ -394,10 +408,9 @@
             {#if att.kind !== 'link'}
               <a
                 href={api.attachmentRawUrl(att.attachment_id)}
-                target="_blank"
-                rel="noopener"
+                onclick={downloadOriginal}
                 class="text-[11px] px-2 py-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-base)]"
-                title="Open original"
+                title="Download the original file"
               >
                 Open
               </a>
@@ -470,10 +483,9 @@
           {#if detail.kind !== 'link'}
             <a
               href={api.attachmentRawUrl(detail.attachment_id)}
-              target="_blank"
-              rel="noopener"
+              onclick={downloadOriginal}
               class="px-2.5 py-1.5 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-base)] transition-colors"
-              title="Open the original file in a new tab"
+              title="Download the original file"
             >
               Open original
             </a>

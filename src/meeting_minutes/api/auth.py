@@ -8,6 +8,8 @@ so existing installations are unaffected.
 Exemptions:
 - ``GET /api/health`` — monitoring probes should work without credentials.
 - Non-API paths (``/``, ``/_app/*``, static assets) are never gated.
+- ``GET`` of one audio or attachment file with a token for that file
+  (file_tokens.py), because the browser fetches those without the header.
 
 WebSocket connections never reach ``dispatch``: ``BaseHTTPMiddleware`` passes
 them straight through, and they authenticate with a one-time token instead
@@ -24,6 +26,8 @@ import logging
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
+
+from meeting_minutes.api.file_tokens import is_valid_file_token
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +47,9 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
         if not self._api_key:
             return await call_next(request)
 
-        path = request.url.path
+        # The path that is routed on. ``request.url`` also contains the Host
+        # header, so a crafted one could make it look like an exempt path.
+        path = request.scope["path"]
 
         if not path.startswith("/api/"):
             return await call_next(request)
@@ -51,6 +57,11 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
         for prefix in _EXEMPT_PREFIXES:
             if path.startswith(prefix):
                 return await call_next(request)
+
+        if request.method in ("GET", "HEAD") and is_valid_file_token(
+            path, request.query_params.get("token")
+        ):
+            return await call_next(request)
 
         provided = request.headers.get("x-api-key", "")
         if not provided or not hmac.compare_digest(provided, self._api_key):

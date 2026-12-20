@@ -1,4 +1,6 @@
 <script>
+  import { fileUrl } from '$lib/api.js';
+
   /**
    * @type {{
    *   src: string,
@@ -13,6 +15,53 @@
   let duration = $state(0);
   let volume = $state(1);
   let seeking = $state(false);
+
+  let address = $state('');     // src, with a token when an API key is in use
+  let failed = $state(false);
+  let resume = null;            // { at, play }: continue here after a reload
+  let lastReload = 0;
+
+  $effect(() => {
+    const path = src;
+    address = '';
+    failed = false;
+    resume = null;
+    fileUrl(path).then(
+      (url) => { if (path === src) address = url; },
+      () => { if (path === src) failed = true; },
+    );
+  });
+
+  // The token may have expired, or the server was restarted: get a new one and
+  // continue at the same moment. A second error right after that is a real one.
+  async function handleError() {
+    if (Date.now() - lastReload < 5000) {
+      failed = true;
+      return;
+    }
+    lastReload = Date.now();
+    const path = src;
+    const next = { at: currentTime, play: playing };
+    try {
+      const url = await fileUrl(path);
+      if (path !== src) return;
+      resume = next;
+      if (url === address) audioEl?.load();
+      else address = url;
+    } catch {
+      if (path === src) failed = true;
+    }
+  }
+
+  function handleLoaded() {
+    if (!audioEl) return;
+    duration = audioEl.duration;
+    if (!resume) return;
+    const { at, play } = resume;
+    resume = null;
+    audioEl.currentTime = at;
+    if (play) audioEl.play();
+  }
 
   function togglePlay() {
     if (!audioEl) return;
@@ -63,14 +112,18 @@
   }
 </script>
 
+{#if failed}
+  <p class="mb-2 text-sm text-red-500" role="alert">The recording could not be loaded.</p>
+{/if}
 <div class="flex items-center gap-3 p-3 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg">
   <audio
     bind:this={audioEl}
-    {src}
+    src={address || undefined}
+    onerror={handleError}
     onplay={() => playing = true}
     onpause={() => playing = false}
     ontimeupdate={handleTimeUpdate}
-    onloadedmetadata={() => { if (audioEl) duration = audioEl.duration; }}
+    onloadedmetadata={handleLoaded}
     onended={() => playing = false}
     preload="metadata"
   ></audio>

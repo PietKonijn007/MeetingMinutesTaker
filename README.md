@@ -648,6 +648,8 @@ echo 'MM_API_KEY="your-secret-key"' >> .env
 
 When `MM_API_KEY` is set, all `/api/*` requests must include a matching `X-Api-Key` header. The `/api/health` endpoint is exempt for monitoring probes. The web UI stores the key in the browser's `localStorage` and attaches it automatically.
 
+The audio player and attachment downloads are fetched by the browser itself, which cannot send that header. For those, the web UI asks `POST /api/security/file-token` for an address with a token. A token opens one file, for reading only, and expires after 10 minutes.
+
 Generate a secure random key from the CLI:
 
 ```bash

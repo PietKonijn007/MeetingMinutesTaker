@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 
+from meeting_minutes.api.file_tokens import TTL_SECONDS, is_file_path, issue_file_token
 from meeting_minutes.api.ws_tokens import issue_token
 
 router = APIRouter(prefix="/api/security", tags=["security"])
@@ -31,3 +33,15 @@ async def mint_ws_token():
     """
     token, ttl = issue_token()
     return {"token": token, "expires_in": ttl}
+
+
+class FileTokenRequest(BaseModel):
+    path: str  # "/api/meetings/{id}/audio" or "/api/attachments/{id}/raw"
+
+
+@router.post("/file-token")
+async def mint_file_token(body: FileTokenRequest):
+    """Address from which the browser can fetch one file without the API key."""
+    if not is_file_path(body.path):
+        raise HTTPException(status_code=400, detail="Not an audio or attachment address")
+    return {"url": f"{body.path}?token={issue_file_token(body.path)}", "expires_in": TTL_SECONDS}

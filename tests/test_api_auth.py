@@ -156,3 +156,12 @@ class TestRecordingState:
 
         recording_state.clear_recording_state()
         assert not legacy.exists()
+
+
+@pytest.mark.parametrize("host", [
+    "localhost/api/health?x=", "localhost/api/health#", "localhost/other?x=",
+])
+def test_host_header_cannot_stand_in_for_an_exempt_path(host):
+    """The key check used ``request.url``, which is built from the Host header."""
+    client = TestClient(_make_app("test-secret-key-12345"))
+    assert client.get("/api/meetings", headers={"Host": host}).status_code == 401

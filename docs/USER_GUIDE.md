@@ -1496,7 +1496,7 @@ Environment variables take priority over config file values.
 
 **How it works:**
 
-- When `MM_API_KEY` is set, every request to `/api/...` must include an `X-Api-Key` header with the correct value.
+- When `MM_API_KEY` is set, every request to `/api/...` must include an `X-Api-Key` header with the correct value. The exception is the audio player and attachment downloads, which use a token that opens one file for 10 minutes.
 - The `/api/health` endpoint is exempt, so health checks work without a key. WebSocket connections (live recording status) use a one-time token instead, which the UI requests with the key.
 - When no API key is configured (the default), all requests pass through — backward compatible with existing setups.
 - The web UI stores the API key in your browser's `localStorage` and sends it automatically on every request. After enabling a key, enter it once in Settings > Security and it persists across browser sessions.

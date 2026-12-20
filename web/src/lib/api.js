@@ -40,6 +40,16 @@ async function request(path, options = {}) {
   return res.json();
 }
 
+// The browser fetches audio and downloads itself and can't add X-Api-Key to
+// that. With a key in use, the address gets a token for just this file instead.
+export async function fileUrl(path) {
+  if (!getStoredApiKey()) return path;
+  const { url } = await request('/security/file-token', {
+    method: 'POST', body: JSON.stringify({ path }),
+  });
+  return url;
+}
+
 export const api = {
   // Raw request helper for endpoints not yet wrapped
   request,
