@@ -25,7 +25,11 @@
   }
 
   function handleKeydown(e) {
-    if (e.key === 'Escape') {
+    if (e.key === 'Enter') {
+      clearTimeout(debounceTimer);
+      onSearch?.(value);
+    } else if (e.key === 'Escape') {
+      clearTimeout(debounceTimer);
       value = '';
       onSearch?.('');
       inputEl?.blur();
@@ -76,7 +80,7 @@
   {#if filters.length > 0}
     <div class="flex items-center gap-2 mt-2 flex-wrap">
       {#each filters as filter}
-        <span class="inline-flex items-center gap-1 px-2 py-1 bg-[var(--accent)] bg-opacity-10 text-[var(--accent)] rounded-full text-xs">
+        <span class="inline-flex items-center gap-1 px-2 py-1 bg-accent/10 text-[var(--accent)] rounded-full text-xs">
           {filter.label}
           <button
             onclick={() => onRemoveFilter?.(filter.value)}

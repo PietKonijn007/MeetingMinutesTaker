@@ -133,7 +133,7 @@
               onclick={() => loadMessages(s.session_id)}
               class="flex-1 text-left px-3 py-2 rounded-lg text-sm truncate transition-colors
                      {activeSessionId === s.session_id
-                       ? 'bg-[var(--accent)] bg-opacity-10 text-[var(--accent)]'
+                       ? 'bg-accent/10 text-[var(--accent)]'
                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]'}"
             >
               {s.title || 'Untitled'}
@@ -160,7 +160,7 @@
       {#if messages.length === 0 && !loading}
         <div class="flex items-center justify-center h-full">
           <div class="text-center max-w-md">
-            <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-[var(--accent)] bg-opacity-10 flex items-center justify-center">
+            <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-accent/10 flex items-center justify-center">
               <svg class="w-8 h-8 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
               </svg>

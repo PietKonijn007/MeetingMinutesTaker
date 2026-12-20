@@ -1,3 +1,8 @@
+// Makes bg-accent/10 work. Tailwind can't add opacity to a plain var(), so
+// bg-[var(--accent)]/10 and bg-opacity-10 have no effect.
+const tintable = (name) =>
+  `color-mix(in srgb, var(${name}) calc(<alpha-value> * 100%), transparent)`;
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./src/**/*.{html,js,svelte,ts}'],
@@ -11,11 +16,11 @@ export default {
         'text-primary': 'var(--text-primary)',
         'text-secondary': 'var(--text-secondary)',
         'text-muted': 'var(--text-muted)',
-        accent: 'var(--accent)',
+        accent: tintable('--accent'),
         'accent-hover': 'var(--accent-hover)',
         success: 'var(--success)',
         warning: 'var(--warning)',
-        danger: 'var(--danger)',
+        danger: tintable('--danger'),
         meeting: {
           standup: '#22C55E',
           one_on_one: '#0EA5E9',

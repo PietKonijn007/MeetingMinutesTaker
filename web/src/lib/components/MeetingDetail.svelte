@@ -15,6 +15,7 @@
   import AttachmentsPanel from './AttachmentsPanel.svelte';
   import InviteBox from './InviteBox.svelte';
   import { addToast } from '$lib/stores/toasts.js';
+  import { formatDuration } from '$lib/format.js';
 
   /** @type {{ meetingId: string }} */
   let { meetingId, onDelete = null } = $props();
@@ -519,15 +520,15 @@
     try {
       const result = await api.bulkReviewActionItems(meeting.meeting_id, { confirm, reject });
       meeting.actions = result.items || [];
-      addToast({
-        type: 'success',
-        message: confirm.length && reject.length
+      addToast(
+        confirm.length && reject.length
           ? `Accepted ${confirm.length}, rejected ${reject.length}`
           : confirm.length ? `Accepted ${confirm.length} action${confirm.length === 1 ? '' : 's'}`
           : `Rejected ${reject.length} action${reject.length === 1 ? '' : 's'}`,
-      });
+        'success',
+      );
     } catch (e) {
-      addToast({ type: 'error', message: `Review failed: ${e.message}` });
+      addToast(`Review failed: ${e.message}`, 'error');
     } finally {
       bulkReviewing = false;
     }
@@ -587,14 +588,6 @@
     const d = new Date(raw);
     if (isNaN(d.getTime())) return dateStr;
     return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-  }
-
-  function formatDuration(min) {
-    if (!min) return '';
-    if (min < 60) return `${min} min`;
-    const h = Math.floor(min / 60);
-    const m = min % 60;
-    return m > 0 ? `${h}h ${m}m` : `${h}h`;
   }
 
   function formatTimestamp(seconds) {
@@ -732,11 +725,15 @@
   }
 
   async function handleTagsChange(tags) {
+    const id = meetingId;
+    let saved = meeting.tags;
     try {
-      await api.updateMeeting(meetingId, { tags });
+      saved = (await api.updateMeeting(id, { tags })).tags;
     } catch (e) {
-      addToast('Failed to update tags', 'error');
+      addToast(`Failed to update tags: ${e.message}`, 'error');
     }
+    // A new array also takes back what the editor showed if saving failed.
+    if (id === meetingId && meeting) meeting.tags = [...saved];
   }
 
   function openTitleEditor() {
@@ -997,10 +994,10 @@
           Regeneration failed
         </span>
       {/if}
-      {#if meeting.duration_minutes}
+      {#if formatDuration(meeting.duration)}
         <span class="inline-flex items-center gap-1 px-2.5 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-full text-xs text-[var(--text-secondary)]">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-          {formatDuration(meeting.duration_minutes)}
+          {formatDuration(meeting.duration)}
         </span>
       {/if}
       {#if meeting.date}
@@ -1549,7 +1546,7 @@
         </div>
 
       {:else if activeTab === 'transcript'}
-        {#if meeting.audio_path}
+        {#if meeting.has_audio}
           <div class="mb-4">
             <AudioPlayer
               bind:this={audioPlayerRef}
@@ -1757,7 +1754,7 @@
               {@const speakerColor = colorFor(segment.speaker)}
               <div
                 class="flex gap-3 p-3 rounded-lg transition-colors duration-150
-                       {isActiveSegment(segment) ? 'bg-[var(--accent)] bg-opacity-5' : 'hover:bg-[var(--bg-surface-hover)]'}"
+                       {isActiveSegment(segment) ? 'bg-accent/5' : 'hover:bg-[var(--bg-surface-hover)]'}"
               >
                 <button
                   onclick={() => seekToTimestamp(segment.start_time)}
@@ -1934,9 +1931,9 @@
     <div class="mb-8">
       <h3 class="text-xs font-medium text-[var(--text-muted)] uppercase tracking-wider mb-2">Tags</h3>
       <TagEditor
-        tags={meeting.tags || []}
-        onAdd={(tag) => handleTagsChange([...(meeting.tags || []), tag])}
-        onRemove={(tag) => handleTagsChange((meeting.tags || []).filter(t => t !== tag))}
+        tags={meeting.tags}
+        onAdd={(tag) => handleTagsChange([...meeting.tags, tag])}
+        onRemove={(tag) => handleTagsChange(meeting.tags.filter(t => t !== tag))}
       />
     </div>
 
@@ -1963,7 +1960,7 @@
           onclick={() => showDeleteModal = true}
           class="px-4 py-2 text-sm font-medium text-[var(--danger)]
                  border border-[var(--danger)] border-opacity-30 rounded-lg
-                 hover:bg-[var(--danger)] hover:bg-opacity-10
+                 hover:bg-danger/10
                  transition-colors duration-150"
         >
           Delete

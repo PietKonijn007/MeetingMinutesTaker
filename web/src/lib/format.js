@@ -1,0 +1,19 @@
+/** Minutes from what the API sends: a number, or text like "13 minutes" or "1h 5m". */
+function toMinutes(value) {
+  if (value == null || value === '') return 0;
+  const asNumber = Number(value);
+  if (!Number.isNaN(asNumber)) return asNumber;
+  const hours = /([\d.]+)\s*h/i.exec(value);
+  const minutes = /([\d.]+)\s*m(?!o)/i.exec(value); // not "months"
+  return (hours ? parseFloat(hours[1]) * 60 : 0) + (minutes ? parseFloat(minutes[1]) : 0);
+}
+
+/** "45 min", "1h 5m", or '' when unknown. */
+export function formatDuration(value) {
+  const total = Math.round(toMinutes(value));
+  if (!total) return '';
+  if (total < 60) return `${total} min`;
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return m > 0 ? `${h}h ${m}m` : `${h}h`;
+}

@@ -53,17 +53,17 @@
     bulkConfirming = true;
     try {
       const r = await api.confirmActionsBefore(bulkConfirmDate);
-      addToast({
-        type: 'success',
-        message: r.updated
+      addToast(
+        r.updated
           ? `Confirmed ${r.updated} action${r.updated === 1 ? '' : 's'} across ${r.affected_meeting_count} meeting${r.affected_meeting_count === 1 ? '' : 's'}.`
           : 'Nothing to confirm — no proposed actions on or before that date.',
-      });
+        'success',
+      );
       bulkConfirmOpen = false;
       bulkConfirmDate = '';
       await loadItems();
     } catch (e) {
-      addToast({ type: 'error', message: `Bulk confirm failed: ${e.message}` });
+      addToast(`Bulk confirm failed: ${e.message}`, 'error');
     } finally {
       bulkConfirming = false;
     }

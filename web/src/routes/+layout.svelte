@@ -37,10 +37,27 @@
     return pathname.startsWith(href);
   }
 
+  // The search box follows ?q= in the address, and the home page shows its
+  // results. `searchedFor` is the last value this box sent, so that typing on
+  // while the address catches up isn't overwritten.
+  let searchText = $state('');
+  let searchedFor = '';
+
+  $effect(() => {
+    const q = $page.url.searchParams.get('q') ?? '';
+    if (q === searchedFor) return;
+    searchedFor = q;
+    searchText = q;
+  });
+
   function handleSearch(query) {
-    if (query) {
-      goto(`/?q=${encodeURIComponent(query)}`);
-    }
+    const q = query.trim();
+    const onHome = $page.url.pathname === '/';
+    if (!q && !onHome) return;
+    searchedFor = q;
+    goto(q ? `/?q=${encodeURIComponent(q)}` : '/', {
+      keepFocus: true, noScroll: true, replaceState: onHome,
+    });
   }
 
   async function maybeRedirectToOnboarding() {
@@ -204,7 +221,7 @@
 
       <!-- Search -->
       <div class="flex-1 max-w-lg">
-        <SearchBar placeholder="Search meetings..." onSearch={handleSearch} />
+        <SearchBar bind:value={searchText} placeholder="Search meetings..." onSearch={handleSearch} />
       </div>
 
       <div class="flex items-center gap-2 ml-auto">

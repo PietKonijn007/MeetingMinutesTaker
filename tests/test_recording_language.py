@@ -100,3 +100,46 @@ def test_stop_can_reset_language_to_auto(client):
     c.post("/api/recording/start", json={"language": "fr"})
     c.post("/api/recording/stop", json={"language": "auto"})
     assert get_meeting_language(data_dir, "meeting-xyz") is None
+
+
+def _live_status(app_client):
+    """First message a page gets after connecting."""
+    from meeting_minutes.api.ws import router as ws_router
+    from meeting_minutes.api.ws_tokens import issue_token
+
+    if not any(getattr(r, "path", "") == "/ws/recording" for r in app_client.app.routes):
+        app_client.app.include_router(ws_router)
+    app_client.app.state.session_factory = MagicMock()
+    with app_client.websocket_connect(f"/ws/recording?token={issue_token()[0]}") as ws:
+        return ws.receive_json()["recording"]
+
+
+def test_live_status_has_the_language_in_use(client, monkeypatch):
+    """A page opened while recording shows the language it will be transcribed in."""
+    from meeting_minutes.api import job_view
+
+    monkeypatch.setattr(job_view, "pipeline_jobs_view", lambda session, recent: [])
+    c, _ = client
+    c.post("/api/recording/start", json={"language": "fr"})
+    assert _live_status(c)["language"] == "fr"
+    c.put("/api/recording/draft/meeting-xyz", json={"language": "nl"})
+    assert _live_status(c)["language"] == "nl"
+    c.put("/api/recording/draft/meeting-xyz", json={"notes": "hello"})
+    assert _live_status(c)["language"] == "nl"
+    c.put("/api/recording/draft/meeting-xyz", json={"language": "auto"})
+    assert _live_status(c)["language"] is None
+
+
+def test_live_status_is_not_outdated_by_loading_the_jobs(client, monkeypatch):
+    """A stop during the job query was reported as still recording, after which
+    the page announced an automatic stop."""
+    from meeting_minutes.api import job_view
+
+    def _stopped_meanwhile(session, recent):
+        rec_module._clear_current_recording()
+        return []
+
+    monkeypatch.setattr(job_view, "pipeline_jobs_view", _stopped_meanwhile)
+    c, _ = client
+    c.post("/api/recording/start", json={})
+    assert _live_status(c)["state"] == "idle"

@@ -92,6 +92,9 @@
   // WebSocket connection for real-time push updates
   let ws = null;
   let wsReconnectTimer = null;
+  // Set when leaving the page. Without it the connection comes back, and this
+  // page keeps reacting to recordings (and clearing the form) in the background.
+  let leftPage = false;
 
   // ───────────────────────── persistence helpers ─────────────────────────
   // We intentionally use sessionStorage (not localStorage) for the form
@@ -187,7 +190,7 @@
 
   async function connectWebSocket() {
     if (typeof window === 'undefined') return;
-    if (ws && ws.readyState <= 1) return; // already open or connecting
+    if (leftPage || (ws && ws.readyState <= 1)) return; // already open or connecting
 
     let token;
     try {
@@ -201,6 +204,7 @@
       wsReconnectTimer = setTimeout(connectWebSocket, 3000);
       return;
     }
+    if (leftPage) return;
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.host;
@@ -222,6 +226,10 @@
           // Ended without this page asking for it: silence, full disk or a
           // server restart. What was typed is already saved with the meeting.
           const endedByItself = recState === 'recording' && data.recording.state !== 'recording';
+          // Opened while a recording runs: show the language it was started with.
+          if (recState !== 'recording' && data.recording.state === 'recording') {
+            selectedLanguage = data.recording.language || 'auto';
+          }
           if (endedByItself) {
             resetForm();
             addToast('Recording was stopped automatically. Processing in background...', 'info');
@@ -258,6 +266,7 @@
   }
 
   function disconnectWebSocket() {
+    leftPage = true;
     if (wsReconnectTimer) {
       clearTimeout(wsReconnectTimer);
       wsReconnectTimer = null;
@@ -524,7 +533,34 @@
   let inputDevices = $derived(audioDevices.filter(d => d.max_input_channels > 0));
   let outputDevices = $derived(audioDevices.filter(d => d.max_output_channels > 0));
 
-  let autoDetectedDevice = $state(null);
+  // Where the preselected device came from: 'settings' | 'auto'
+  let deviceSource = $state(null);
+  let preselectedDevice = $state(null);
+  // One input channel means a plain microphone, not a device that also carries
+  // the computer's sound.
+  let onlyMicrophone = $derived(
+    inputDevices.find(d => d.name === selectedDevice)?.max_input_channels === 1
+  );
+
+  async function preselectDevice(devices) {
+    const inputs = devices.filter(d => d.max_input_channels > 0);
+    try {
+      const { config } = await api.getConfig();
+      const configured = config?.recording?.audio_device;
+      if (configured && configured !== 'auto' && inputs.some(d => d.name === configured)) {
+        return [configured, 'settings'];
+      }
+    } catch {
+      // fall through to auto-detect
+    }
+    try {
+      const { device } = await api.autoDetectDevice();
+      if (device) return [device, 'auto'];
+    } catch {
+      // fall through to the first input
+    }
+    return [inputs[0]?.name || '', null];
+  }
 
   // Default (no arg / refresh=false): a cheap enumeration — safe to call on a
   // 3-second interval during an active recording. The Refresh button passes
@@ -541,20 +577,12 @@
         audioDevices = newDevices;
       }
 
-      // Auto-detect best device on first load
+      // First load: the device from Settings, else the best one we can detect
       if (!selectedDevice) {
-        try {
-          const autoResult = await api.autoDetectDevice();
-          if (autoResult.device) {
-            selectedDevice = autoResult.device;
-            autoDetectedDevice = autoResult.device;
-          }
-        } catch {
-          // Fallback to first input device
-          const inputs = newDevices.filter(d => d.max_input_channels > 0);
-          if (inputs.length > 0) {
-            selectedDevice = inputs[0].name;
-          }
+        const [device, source] = await preselectDevice(newDevices);
+        if (!selectedDevice) {
+          selectedDevice = preselectedDevice = device;
+          deviceSource = source;
         }
       }
     } catch (e) {
@@ -631,11 +659,14 @@
 
   {#if preflightModal}
     {@const tier = preflightModal.tier}
-    {@const tierColor = tier === 'red' ? 'red' : tier === 'orange' ? 'orange' : 'yellow'}
+    {@const tierStyle = {
+      red: { text: 'text-red-500', button: 'bg-red-500 hover:bg-red-600' },
+      orange: { text: 'text-orange-500', button: 'bg-orange-500 hover:bg-orange-600' },
+    }[tier] ?? { text: 'text-yellow-500', button: 'bg-yellow-500 hover:bg-yellow-600' }}
     <div class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
       <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
         <div class="p-5 border-b border-[var(--border-subtle)]">
-          <h2 class="text-lg font-semibold text-{tierColor}-500">Disk space warning — {tier.toUpperCase()}</h2>
+          <h2 class="text-lg font-semibold {tierStyle.text}">Disk space warning — {tier.toUpperCase()}</h2>
           <p class="mt-1 text-sm text-[var(--text-secondary)]">{preflightModal.message}</p>
           <p class="mt-2 text-xs text-[var(--text-muted)]">
             Free: <span class="font-mono">{formatBytes(preflightModal.free_bytes)}</span>
@@ -705,7 +736,7 @@
             <button
               onclick={startAnyway}
               disabled={startingRecording || (tier === 'red' && !preflightConfirmRed)}
-              class="px-4 py-2 text-sm text-white rounded-lg disabled:opacity-50 bg-{tierColor}-500 hover:bg-{tierColor}-600"
+              class="px-4 py-2 text-sm text-white rounded-lg disabled:opacity-50 {tierStyle.button}"
             >
               {startingRecording ? 'Starting…' : 'Start anyway'}
             </button>
@@ -779,10 +810,15 @@
           </select>
           <p class="mt-1.5 text-xs text-[var(--text-muted)]">
             {audioDevices.length} device{audioDevices.length !== 1 ? 's' : ''} detected ({inputDevices.length} with input)
-            {#if autoDetectedDevice && selectedDevice === autoDetectedDevice}
-              <span class="text-[var(--success)]"> — auto-detected</span>
+            {#if deviceSource && selectedDevice === preselectedDevice}
+              <span class="text-[var(--success)]"> — {deviceSource === 'settings' ? 'from Settings' : 'auto-detected'}</span>
             {/if}
           </p>
+          {#if onlyMicrophone}
+            <p class="mt-1 text-xs text-[var(--text-secondary)]">
+              This is a microphone only. In an online meeting with headphones it records just your side.
+            </p>
+          {/if}
         </div>
 
         <!-- Language -->

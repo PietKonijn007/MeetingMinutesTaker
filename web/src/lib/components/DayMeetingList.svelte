@@ -2,6 +2,7 @@
   import MeetingTypeBadge from './MeetingTypeBadge.svelte';
   import ConfirmModal from './ConfirmModal.svelte';
   import { api } from '$lib/api.js';
+  import { formatDuration } from '$lib/format.js';
 
   /** @type {{
    *   date: string,
@@ -57,36 +58,6 @@
       year: 'numeric'
     });
   }
-
-  function formatDuration(value) {
-    if (value == null || value === '') return 'N/A';
-    // Accept either a number (minutes) or a string like "13 minutes" / "1h 5m"
-    let min;
-    if (typeof value === 'number') {
-      min = value;
-    } else if (typeof value === 'string') {
-      // Try direct numeric string first
-      const asNum = Number(value);
-      if (!Number.isNaN(asNum)) {
-        min = asNum;
-      } else {
-        // Extract hours + minutes from strings like "1h 5m", "13 minutes", "1 hour"
-        const h = /([\d.]+)\s*h/i.exec(value);
-        const m = /([\d.]+)\s*m(?!o)/i.exec(value);  // m but not "mo" (month)
-        const minutesWord = /([\d.]+)\s*minutes?/i.exec(value);
-        let total = 0;
-        if (h) total += parseFloat(h[1]) * 60;
-        if (m) total += parseFloat(m[1]);
-        else if (minutesWord) total += parseFloat(minutesWord[1]);
-        min = total || null;
-      }
-    }
-    if (!min || Number.isNaN(min)) return 'N/A';
-    if (min < 60) return `${Math.round(min)} min`;
-    const hr = Math.floor(min / 60);
-    const mn = Math.round(min % 60);
-    return mn > 0 ? `${hr}h ${mn}m` : `${hr}h`;
-  }
 </script>
 
 <div class="px-4 pb-4">
@@ -126,7 +97,7 @@
             onclick={() => onSelectMeeting(meeting.id)}
             class="w-full text-left p-3 pr-9 rounded-lg transition-colors duration-150
                    {isSelected
-                     ? 'bg-[var(--accent)] bg-opacity-10 border-l-2 border-[var(--accent)] pl-2.5'
+                     ? 'bg-accent/10 border-l-2 border-[var(--accent)] pl-2.5'
                      : 'hover:bg-[var(--bg-surface-hover)] border-l-2 border-transparent pl-2.5'}"
           >
             <div class="flex items-start justify-between gap-2">
@@ -137,7 +108,7 @@
             <div class="flex items-center gap-2 mt-1.5 flex-wrap">
               <MeetingTypeBadge type={meeting.type} />
               <span class="text-[10px] text-[var(--text-muted)]">
-                {formatDuration(meeting.duration)}
+                {formatDuration(meeting.duration) || 'N/A'}
               </span>
               {#if meeting.effectiveness_score > 0}
                 <span class="text-[10px] inline-flex gap-px" title="Effectiveness: {meeting.effectiveness_score}/5">

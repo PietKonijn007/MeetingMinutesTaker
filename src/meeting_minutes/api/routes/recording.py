@@ -249,6 +249,10 @@ def save_draft(
     if active_recording_id() != meeting_id:
         raise HTTPException(status_code=409, detail="This recording has ended")
     _save_form(config, meeting_id, body)
+    if (body.language or "").strip():
+        from meeting_minutes.language import normalize_language
+
+        _current_recording["language"] = normalize_language(body.language)
     return {"status": "saved"}
 
 

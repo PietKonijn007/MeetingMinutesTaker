@@ -32,7 +32,7 @@ from meeting_minutes.api.schemas import (
 )
 from meeting_minutes.config import AppConfig
 from meeting_minutes.models import SearchQuery
-from meeting_minutes.system3.db import MeetingORM
+from meeting_minutes.system3.db import MeetingORM, MeetingTagORM
 from meeting_minutes.system3.search import SearchEngine
 from meeting_minutes.system3.storage import MeetingFilters, StorageEngine
 
@@ -87,7 +87,26 @@ def _meeting_to_list_item(m: MeetingORM) -> MeetingListItem:
         proposed_action_count=proposed_count,
         decision_count=len(m.decisions),
         effectiveness_score=effectiveness_score,
+        tags=[t.tag for t in m.tags],
     )
+
+
+def _audio_file(m: MeetingORM, data_dir: Path) -> Path | None:
+    """The meeting's recording, if it is still there and inside ``data_dir``."""
+    if m.transcript is None or not m.transcript.audio_file_path:
+        return None
+    path = Path(m.transcript.audio_file_path).resolve()
+    if not path.is_relative_to(data_dir.resolve()) or not path.is_file():
+        return None
+    return path
+
+
+def _clean_tags(tags: list[str]) -> list[str]:
+    """Trimmed, lower-case and without duplicates, as the UI enters them."""
+    cleaned = {" ".join(t.split()).lower() for t in tags} - {""}
+    if any(len(t) > 50 for t in cleaned):
+        raise HTTPException(status_code=400, detail="Tag too long (max 50 chars)")
+    return sorted(cleaned)
 
 
 def _meeting_to_detail(m: MeetingORM) -> MeetingDetail:
@@ -260,11 +279,13 @@ def _meeting_to_detail(m: MeetingORM) -> MeetingDetail:
     meeting_language: str | None = None
     transcript_language: str | None = None
     language_low_confidence = False
+    has_audio = False
     try:
         from meeting_minutes import external_notes as _ext
         from meeting_minutes.config import ConfigLoader as _ConfigLoader
         _cfg = _ConfigLoader.load_default()
         _data_dir = Path(_cfg.data_dir).expanduser()
+        has_audio = _audio_file(m, _data_dir) is not None
         _sidecar = _ext.load_notes_sidecar(_data_dir, m.meeting_id)
         external_notes_text = _sidecar.get("external_notes") or None
         external_notes_status = _sidecar.get("external_notes_status") or None
@@ -296,6 +317,8 @@ def _meeting_to_detail(m: MeetingORM) -> MeetingDetail:
         decisions=decisions,
         transcript_text=transcript_text,
         audio_file_path=audio_file_path,
+        has_audio=has_audio,
+        tags=[t.tag for t in m.tags],
         participant_sentiments=participant_sentiments,
         effectiveness_score=effectiveness_score,
         external_notes=external_notes_text,
@@ -898,6 +921,12 @@ def update_meeting(
 
     if body.status is not None:
         m.status = body.status
+
+    if body.tags is not None:
+        wanted = _clean_tags(body.tags)
+        kept = [t for t in m.tags if t.tag in wanted]
+        have = {t.tag for t in kept}
+        m.tags = kept + [MeetingTagORM(tag=t) for t in wanted if t not in have]
 
     if body.title is not None:
         new_title = body.title.strip()

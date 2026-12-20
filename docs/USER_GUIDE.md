@@ -989,14 +989,14 @@ Open [http://localhost:8080](http://localhost:8080) in your browser. The API doc
 | **Chat** | `/chat` | Talk to your meetings — ask natural-language questions across all meeting history with citations. |
 | **People** | `/people` | Directory of everyone who has appeared in meetings, with meeting counts and action items. Click a person to edit, delete, or merge. Each person page has a "Start a briefing →" link. |
 | **Stats** | `/stats` | Tabbed dashboard: Meetings (existing charts), Commitments (per-person action completion), Topics (recurring unresolved topics), Sentiment (per-person trends), Effectiveness (per-meeting-type). |
-| **Record** | `/record` | Start/stop recording with live timer, audio levels, auto-detected device. Pre-flight disk check warns if free space is tight and offers inline cleanup of the oldest audio files. Shows concurrent pipeline job status. |
+| **Record** | `/record` | Start/stop recording with live timer and audio levels. Preselects the audio device chosen in Settings; with `auto`, or when that device is not connected, the best one it can detect. Pre-flight disk check warns if free space is tight and offers inline cleanup of the oldest audio files. Shows concurrent pipeline job status. |
 | **Templates** | `/templates` | View, edit, and create meeting prompt templates. Built-in templates are protected from deletion. |
 | **Settings** | `/settings` | Visual configuration editor for all settings (audio device, Whisper model, LLM, pipeline mode, notifications, brief summarization, API key authentication, encryption). |
 
 ### 7.3 Navigation
 
 - **Sidebar**: Always visible on desktop (collapses on mobile). Shows all pages (including Templates) plus a recording status indicator.
-- **Search**: Global search bar in the top bar. Press `Cmd+K` (or `Ctrl+K`) from anywhere to focus it.
+- **Search**: Global search bar in the top bar. Press `Cmd+K` (or `Ctrl+K`) from anywhere to focus it. Results open on the Meetings page, and the search is part of the address (`/?q=…`), so refresh and Back keep it.
 - **Dark mode**: Toggle via the sun/moon icon in the top-right corner. Follows your system preference on first visit.
 
 ### 7.4 Meetings page (Calendar View)
@@ -1010,6 +1010,7 @@ Search features in the calendar view:
 - **Search bar**: Type a query above the calendar to search across all meetings. Results replace the day list and show title, date, type badge, and snippet.
 - **Debounced search**: Results update automatically after 300ms of no typing.
 - **Click to view**: Click any search result to load the meeting detail in the right panel.
+- **All results**: The heading shows how many meetings match; **Show more** loads the next 50.
 - **Clear search**: Click the X button or the "Clear" link to return to the normal calendar view.
 
 ### 7.5 Meeting detail page
@@ -1023,7 +1024,7 @@ The richest page. Shows everything about one meeting.
 | Tab | Content |
 |-----|---------|
 | **Minutes** | Rendered markdown of the generated minutes. The `## Action Items` block lists confirmed items only — see the Actions tab to review proposals. |
-| **Transcript** | Full transcript with speaker labels and timestamps. If an audio file exists, an audio player appears at the top. Click any timestamp to jump to that point in the audio. The currently playing segment highlights automatically. |
+| **Transcript** | Full transcript with speaker labels and timestamps. An audio player appears at the top while the recording still exists (retention may have removed it). Click any timestamp to jump to that point in the audio. The currently playing segment highlights automatically. |
 | **Actions** | The review queue + the tracked list. New extractions land as **proposals** — see § 7.6 for the workflow. |
 | **Decisions** | Decisions made, with who made them. |
 

@@ -1,5 +1,6 @@
 <script>
   import MeetingTypeBadge from './MeetingTypeBadge.svelte';
+  import { formatDuration } from '$lib/format.js';
 
   /**
    * @type {{
@@ -8,7 +9,7 @@
    *     title: string,
    *     date: string,
    *     type: string,
-   *     duration_minutes: number,
+   *     duration: string|number,
    *     attendees: string[],
    *     summary: string,
    *     action_count: number,
@@ -23,14 +24,6 @@
     if (!dateStr) return '';
     const d = new Date(dateStr);
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  }
-
-  function formatDuration(min) {
-    if (!min) return '';
-    if (min < 60) return `${min} min`;
-    const h = Math.floor(min / 60);
-    const m = min % 60;
-    return m > 0 ? `${h}h ${m}m` : `${h}h`;
   }
 
   function truncateAttendees(attendees, max = 3) {
@@ -71,8 +64,8 @@
 
   <div class="flex items-center gap-2 mt-2 flex-wrap">
     <MeetingTypeBadge type={meeting.type} />
-    {#if meeting.duration_minutes}
-      <span class="text-sm text-[var(--text-secondary)]">{formatDuration(meeting.duration_minutes)}</span>
+    {#if formatDuration(meeting.duration)}
+      <span class="text-sm text-[var(--text-secondary)]">{formatDuration(meeting.duration)}</span>
     {/if}
     {#if meeting.attendees?.length}
       <span class="text-sm text-[var(--text-secondary)]">{truncateAttendees(meeting.attendees)}</span>
