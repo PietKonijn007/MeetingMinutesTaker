@@ -14,6 +14,7 @@
    *   busy        disables the apply button while the parent works
    *   hint        optional line under the title
    */
+  import Segmented from './Segmented.svelte';
   import { api } from '../api.js';
   import { addToast } from '../stores/toasts.js';
 
@@ -132,18 +133,7 @@
 
 <div class="space-y-3">
   <div class="flex items-center gap-2 flex-wrap">
-    <div class="inline-flex rounded-lg border border-[var(--border-subtle)] overflow-hidden text-xs">
-      <button
-        type="button"
-        onclick={() => (kind = 'invite')}
-        class="px-3 py-1.5 {kind === 'invite' ? 'bg-[var(--accent)] text-on-accent' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}"
-      >Invite</button>
-      <button
-        type="button"
-        onclick={() => (kind = 'participants')}
-        class="px-3 py-1.5 {kind === 'participants' ? 'bg-[var(--accent)] text-on-accent' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}"
-      >Participants</button>
-    </div>
+    <Segmented label="What to add" options={[['invite', 'Invite'], ['participants', 'Participants']]} value={kind} onChange={(next) => (kind = next)} />
     <span class="text-xs text-[var(--text-muted)]">
       {kind === 'invite'
         ? 'Screenshot (⌘⌃⇧4, then ⌘V here) or text copied from the Outlook invite'
@@ -168,14 +158,14 @@
           ? 'Paste a screenshot of the invite, or text such as the attendee line "Name <email>; …" or the invite body'
           : 'Paste a screenshot of the participant list, or the names'}
         class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-               focus:outline-none focus:ring-2 focus:ring-[var(--accent)] placeholder-[var(--text-muted)]"
+               focus:outline-none focus:ring-2 focus:ring-[var(--ring)] placeholder-[var(--text-muted)]"
       ></textarea>
       <div class="flex gap-2 mt-2">
         <button
           type="button"
           onclick={read}
           disabled={reading || (!file && !text.trim())}
-          class="px-3 py-1.5 bg-[var(--accent)] text-on-accent rounded-lg text-xs font-medium hover:opacity-90 disabled:opacity-40"
+          class="px-3 py-1.5 bg-fill text-on-fill rounded-lg text-xs font-medium hover:bg-fill-hover disabled:opacity-40"
         >{reading ? 'Reading…' : 'Read'}</button>
       </div>
     </div>
@@ -236,7 +226,7 @@
 
       <div class="flex gap-2 pt-1">
         <button type="button" onclick={apply} disabled={busy}
-                class="px-3 py-1.5 bg-[var(--accent)] text-on-accent rounded-lg text-xs font-medium hover:opacity-90 disabled:opacity-40">
+                class="px-3 py-1.5 bg-fill text-on-fill rounded-lg text-xs font-medium hover:bg-fill-hover disabled:opacity-40">
           {applyLabel}
         </button>
         <button type="button" onclick={clear}

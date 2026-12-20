@@ -10,46 +10,61 @@ A visually polished, browser-based single-page application. In production, every
 
 ### 1.1 Visual Identity
 
-- **Clean, warm, professional** — think Linear meets Notion. Not sterile or clinical.
+- **Quiet, dense and fast**, in the spirit of Linear: near-black by default, one lavender accent, one line per meeting, and single keys for what you do most.
 - **Generous whitespace** — content breathes. No cramped tables or walls of text.
 - **Soft color palette** — muted backgrounds, accent colors for interactive elements, never garish.
-- **Typography-first** — IBM Plex Sans, served by the app itself (`web/src/lib/fonts`). 14px for the interface, 15px for text to read (`text-read` and `.markdown-content`), never smaller than 12px. Monospace only for IDs and timestamps.
+- **Typography-first** — Geist, served by the app itself (`web/src/lib/fonts`): 14px for the interface, 15px for text to read (`text-read` and `.markdown-content`), never smaller than 12px. The name of a meeting, person or series is `text-title` (27px, semibold). Geist Mono for times, keys and IDs.
+- **Rows, not boxes** — lists are rows with a thin line between them, and groups have a band (`bg-raised`) with their name. A card with a border means that something waits for you, such as actions to review, or groups a form or a chart.
+- **Headings in sentence case**, 14px semibold. No capitals.
 - **Subtle motion** — transitions on route changes (150-200ms fade), hover states, skeleton loaders instead of spinners.
 
 ### 1.2 Color System
 
 | Token | Light Mode | Dark Mode | Usage |
 |-------|-----------|-----------|-------|
-| `bg-primary` | `#EEF2F3` | `#0C1518` | Page background |
-| `bg-surface` | `#FFFFFF` | `#132024` | Cards, panels, modals |
-| `bg-surface-hover` | `#E6ECEE` | `#1B2B30` | Hover state on surfaces |
-| `border-subtle` | `#D3DCDF` | `#263A40` | Dividers, card borders |
-| `text-primary` | `#0F2127` | `#E6EFF1` | Headings, body text |
-| `text-secondary` | `#405158` | `#A9BBC1` | Metadata, timestamps, labels |
-| `text-muted` | `#54656C` | `#8CA0A7` | Hints, dates and names in lists, placeholders |
-| `accent` | `#0B6673` | `#62C9D6` | Links, active states, primary buttons |
-| `accent-hover` | `#084F5A` | `#86DAE4` | Hover on accent elements |
-| `on-accent` | `#FFFFFF` | `#04252B` | Text and icons on an accent background |
+| `bg-app` | `#F3F4F6` | `#08090B` | Around the page: the sidebar |
+| `bg-primary` | `#FFFFFF` | `#101114` | The page panel and lists |
+| `bg-surface` | `#FFFFFF` | `#17191D` | Fields, menus, modals |
+| `bg-raised` | `#F6F7F9` | `#17191D` | Bands with the name of a group, the review card |
+| `bg-surface-hover` | `#ECEEF2` | `#1E2025` | Hover, and the selected row or menu item |
+| `border-subtle` | `#CDD1D9` | `#383B44` | Borders of cards and controls |
+| `border-soft` | `#E4E6EB` | `#24262C` | Lines between rows and panels |
+| `text-primary` | `#15171C` | `#F3F4F6` | Headings, body text |
+| `text-secondary` | `#424855` | `#C2C7D0` | Longer text, metadata |
+| `text-muted` | `#5F6674` | `#9097A3` | Hints, dates and times in lists, placeholders |
+| `accent` | `#4450B5` | `#A3ACFF` | Links, counts such as "2 to review" |
+| `accent-hover` | `#343E99` | `#BFC5FF` | Hover on accent elements |
+| `accent-tint` | `#E6E8F8` | `#262A48` | Behind accent text |
+| `on-accent` | `#FFFFFF` | `#14162E` | Text and icons on an accent background |
+| `ring` | `#5E6AD2` | `#6E7AE6` | Around the selected row; the focus |
+| `fill` | `#4C58C0` | `#5E6AD2` | The main action of a view |
+| `fill-hover` | `#3F4AA8` | `#525DC2` | Hover on the main action |
+| `on-fill` | `#FFFFFF` | `#FFFFFF` | Text on the main action |
 | `success` | `#22C55E` | `#4ADE80` | Completed actions, positive indicators |
-| `warning` | `#F59E0B` | `#FBBF24` | Overdue items, alerts |
+| `warning` | `#F59E0B` | `#FBBF24` | Alerts |
 | `danger` | `#EF4444` | `#F87171` | Destructive actions, errors |
-| `success-text` | `#166534` | `#4ADE80` | Text: completed, OK |
-| `warning-text` | `#854D0E` | `#FBBF24` | Text: overdue, warnings |
+| `success-text` | `#166534` | `#58C08A` | Text: completed, OK |
+| `warning-text` | `#964708` | `#F0A35E` | Text: overdue, warnings |
 | `danger-text` | `#A61B1B` | `#F87171` | Text: errors, delete |
-| `info-text` | `#1D4ED8` | `#60A5FA` | Text: neutral status |
+| `info-text` | `#1D4ED8` | `#7FB0FF` | Text: neutral status |
 
-Text needs a contrast of at least 4.5:1 on every background it is used on, including the hover and selected ones. `success`, `warning` and `danger` are for fills and borders: as text they are too light in light mode. White text goes on `green-700`, `red-600` or darker, and text on `accent` uses `text-on-accent`, because the accent is light in dark mode.
+Text needs a contrast of at least 4.5:1 on every background it is used on, including the hover and selected ones. `success`, `warning` and `danger` are for fills and borders: as text they are too light in light mode. White text goes on `green-700`, `red-600` or darker. Text on `fill` uses `text-on-fill` and text on `accent` uses `text-on-accent`, because both are light in dark mode.
 
-The sidebar is dark in both themes. It sets its own values for these tokens in `.sidebar` in `app.css`.
+A view has one main action, such as Accept or Save. It has the `fill` color. `accent` is for links, counts and progress, not for buttons. The selected row and the focus have a `ring` around them.
 
-Corners are 4px on controls and cards and 6px on dialogs. Badges and avatars are round.
+The sidebar lies on `bg-app`. The page beside it is a panel in `bg-primary` with rounded corners and a `border-soft` line.
+
+Corners are 7px on controls and 10px on cards and dialogs. Avatars are round, with initials on a neutral color, so that color keeps its meaning.
+
+People avatars are the same neutral color for everyone; the meeting types have the only colored marks: small squares.
+
+Dates are written with the day first, as in "18 Dec 2026" (`DATE_LOCALE` in `web/src/lib/format.js`).
 
 For a tint of `accent`, `danger` or `text-muted`, use the Tailwind color (`bg-accent/10`). `bg-[var(--accent)]/10` has no effect.
 
 ### 1.3 Dark Mode
 
-- Toggle in the top-right corner (sun/moon icon)
-- Follows system preference on first visit (`prefers-color-scheme`)
+- Dark until you choose **Light theme** at the bottom of the sidebar (or Settings → Appearance)
 - Preference persisted in `localStorage`
 - All color tokens swap via CSS custom properties on `<html data-theme="dark">`
 
@@ -68,48 +83,57 @@ For a tint of `accent`, `danger` or `text-muted`, use the Tailwind color (`bg-ac
 ### 2.1 Shell Layout
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│  ┌─────────┐   Meeting Minutes Taker          🔍  ☀️  ⚙️       │
-│  │ Logo    │                                                    │
-├──┴─────────┴────────────────────────────────────────────────────┤
-│  │           │                                                  │
-│  │  Sidebar  │               Main Content Area                  │
-│  │           │                                                  │
-│  │  📋 Meetings │                                               │
-│  │  ✅ Actions   │                                               │
-│  │  📌 Decisions │                                               │
-│  │  👤 People    │                                               │
-│  │  📊 Stats     │                                               │
-│  │           │                                                  │
-│  │  ──────── │                                                  │
-│  │  ⏺ Record │                                                  │
-│  │  ⚙ Settings│                                                  │
-│  │           │                                                  │
-└──┴───────────┴──────────────────────────────────────────────────┘
+┌──────────────────────┬───────────────────────────────────────────┐
+│ ▤ Meeting Minutes  ▯ │╭─────────────────────────────────────────╮│
+│ [ Search        ⌘K ] ││                                         ││
+│                      ││                                         ││
+│  Meetings            ││                                         ││
+│  Action items      3 ││           Page (framed panel)           ││
+│  Decisions           ││                                         ││
+│  Brief               ││                                         ││
+│  Chat                ││                                         ││
+│  People              ││                                         ││
+│  Series              ││                                         ││
+│  Stats               ││                                         ││
+│                      ││                                         ││
+│  Templates           ││                                         ││
+│  Settings            ││                                         ││
+│  Light theme         ││                                         ││
+│ [● Record   ⌥⇧R | ≡] │╰─────────────────────────────────────────╯│
+└──────────────────────┴───────────────────────────────────────────┘
 ```
 
-### 2.2 Sidebar Navigation
+There is no top bar. A page has its own bar at the top, 48px high, with its name and its filters or buttons (`PageHeader.svelte`). It stays in view while the page scrolls.
 
-The sidebar is the primary navigation. It is always visible on desktop (240px wide), collapsible on tablet/mobile.
+### 2.2 Sidebar
 
-| Item | Icon | Route | Description |
-|------|------|-------|-------------|
-| **Meetings** | `📋` | `/` | Default view. Meeting list and search. |
-| **Action Items** | `✅` | `/actions` | Cross-meeting action item tracker |
-| **Decisions** | `📌` | `/decisions` | Decision log across all meetings |
-| **People** | `👤` | `/people` | People directory with meeting history |
-| **Stats** | `📊` | `/stats` | Meeting analytics and charts |
-| — separator — | | | |
-| **Record** | `⏺` | `/record` | Recording controls |
-| **Settings** | `⚙` | `/settings` | Configuration editor |
+212px wide, always visible on desktop. The button beside the name hides it; then a bar at the top of the page has a button to show it again, the search and Record. In windows up to 1024px wide it is hidden at first and opens over the page.
 
-Active item has accent-colored left border and tinted background.
+- **Search** is the only search box for meetings (3.1.2)
+- **Record** at the bottom starts at once (`⌥⇧R`). The part on the right opens the Record page without starting, to choose the device and language. While recording, it shows the time and opens the Record page, and a bar above every page shows time, sound level and Stop
 
-### 2.3 Top Bar
+| Place | Pages |
+|-------|-------|
+| List | Meetings `/`, Action items `/actions`, Decisions `/decisions`, Brief `/brief`, Chat `/chat`, People `/people`, Series `/series`, Stats `/stats` |
+| Bottom | Templates `/templates`, Settings `/settings`, and the theme |
 
-- **Left**: App logo/icon + "Meeting Minutes" title (clickable → home)
-- **Center**: Global search input (always visible on desktop, icon-only on mobile that expands)
-- **Right**: Record button, dark mode toggle, settings gear. While recording, a bar below the top bar shows time, sound level and Stop on every page
+The number beside **Action items** is how many proposed actions wait for review in all meetings (`web/src/lib/stores/review.js`). The open page has a tinted background and `aria-current`.
+
+### 2.3 Keys
+
+Single keys work when no field has the focus and no dialog is open (`isShortcut` in `web/src/lib/keys.js`). The pages show them in a line at the bottom.
+
+| Key | Where | Does |
+|-----|-------|------|
+| `⌘K` / `Ctrl+K` | everywhere | Search |
+| `⌥⇧R` / `Alt+Shift+R` | everywhere | Start or stop recording |
+| `J` / `K` | Meetings, Action items | Next and previous row |
+| `Enter` | Meetings, Action items | Open the meeting |
+| `1`–`6` | a meeting | Open a tab |
+| `A` / `E` / `X` | where actions wait for review | Accept, edit or reject the selected proposal |
+| `Space` / `E` | Action items, on a row | Check it off, edit it |
+
+Accepting or rejecting with a key shows a message with the action, so a key pressed by accident is noticed. A rejected action can be restored on the meeting's Actions tab.
 
 ---
 
@@ -125,20 +149,19 @@ A list on the left, the selected meeting (3.2) on the right. In windows narrower
 
 ```
 ┌───────────────────────────────┬─────────────────────────────┐
-│ [List|Calendar]  + Upload     │  Roadmap Q1 planning        │
-├───────────────────────────────┤  …                          │
-│ DECEMBER 2026                 │                             │
-│ 1-on-1 Alex       Fri 18, 13:00                             │
-│ (1-on-1) Alex, Priya  1 to review                           │
-│ Roadmap Q1 planning  Fri 18, 11:30                          │
-│ (Planning) Jonas, Priya +2    │                             │
+│ Meetings                 ▦  + │  Roadmap Q1 planning        │
+│ Friday 18 December            │  …                          │
+│ ■ 1-on-1 Alex  1 to review 13:00                            │
+│ ■ Roadmap Q1 planning Planning 11:30                        │
+│ Thursday 17 December          │                             │
+│ ■ Northwind call  Customer 10:00                            │
+│ J K Move  ↵ Open  1–6 Tabs    │                             │
 └───────────────────────────────┴─────────────────────────────┘
 ```
 
-**List** (default): all meetings, newest first, under Today, Yesterday, This week and months. A row has two lines, so that about a dozen fit on a screen:
-- Title, and on the right what the heading doesn't say yet: the time, the weekday or the day of the month
-- Type (colored badge), up to 3 people and `+N`, and `N to review` when there are proposed actions (`MeetingListItem.proposed_action_count`)
-- The summary is the tooltip. Delete appears on hover.
+**List** (default): all meetings, newest first, under the day they were on: Today, Yesterday, "Friday 18 December" (`groupByDay` in `web/src/lib/meetings.js`). A row is one line, so that about twenty fit on a screen: a square in the color of the type, the title, then `N to review` when there are proposed actions (`MeetingListItem.proposed_action_count`) or else the short name of the type (`short` in `web/src/lib/meetingTypes.js`), and the time. The day is a band above its meetings. The tooltip has the type, the people and the summary. Delete appears on hover.
+
+The calendar button and **+** (upload a transcript) are in the bar at the top of the list.
 
 **Calendar**: a month with dots in the color of the meeting type's group. A day shows its meetings below the calendar. The view is remembered in the browser.
 
@@ -153,7 +176,7 @@ The address is what the page shows, so refresh, Back, Forward and bookmarks work
 | `day` | The day in the calendar (`YYYY-MM-DD`); opens the calendar | yes |
 | `q` | The search | no |
 
-**Search** is the box in the top bar, the only one. It searches while typing (300ms) and shows the results with the matching text in place of the list. What is open on the right stays open.
+**Search** is the box in the sidebar, the only one. It searches while typing (300ms) and shows the results with the matching text in place of the list. What is open on the right stays open.
 
 The browser tab shows the title of the open meeting, person or series, or else the name of the page (`web/src/lib/stores/title.js`).
 
@@ -183,46 +206,28 @@ The richest page. Shows everything about a single meeting.
 #### 3.2.1 Layout
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│  ← Back to Meetings                                        │
-│                                                             │
-│  Daily Standup                                      [Edit]  │
-│  (standup)  Mar 28 · 15 min  ★★★★☆  Daily standup series →  │
-│  (A)(B)(C) Alice, Bob, Carol                                │
-│                                                             │
-│  ┌─────────┬──────────┬────────────┬────────────┐          │
-│  │ Minutes │Transcript│ Actions (2)│ Decisions(1)│ [Export] │
-│  ├─────────┴──────────┴────────────┴────────────┤          │
-│  │                                               │          │
-│  │  ## Summary                                   │          │
-│  │  Sprint velocity discussed. Team agreed to...│          │
-│  │                                               │          │
-│  │  ## Decisions           ## Risks & Concerns   │          │
-│  │  ◆ Ship on Thursday     ⚠ API spec is late    │          │
-│  │                                               │          │
-│  │  ## Alice                                     │          │
-│  │  - **Done**: Completed the API refactor...   │          │
-│  │  - **Today**: Working on auth flow...        │          │
-│  │  - **Blockers**: None                        │          │
-│  │                                               │          │
-│  │  ## Bob                                       │          │
-│  │  - **Done**: Fixed the CI pipeline...        │          │
-│  │  - **Today**: Database migration script...   │          │
-│  │  - **Blockers**: Waiting on API spec from... │          │
-│  │                                               │          │
-│  │  ## Action Items                              │          │
-│  │  ☐ Review API spec — Bob (Due: Mar 29)       │          │
-│  │  ☐ Update sprint board — Alice               │          │
-│  │                                               │          │
-│  └───────────────────────────────────────────────┘          │
-│                                                             │
-│  ┌───────────────────────────────────┐                     │
-│  │ 🏷 Tags: engineering, sprint-14   │  [+ Add tag]       │
-│  └───────────────────────────────────┘                     │
-│                                                             │
-│  [Regenerate]                                     [Delete]  │
-└─────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────┬──────────────────┐
+│ Roadmap planning › Friday 18 December, 11:30   │ Details          │
+│                                [Edit] [Export] ├──────────────────┤
+│ Q1 roadmap planning                            │ Type    ■ Planning│
+│ [Minutes] Transcript  Actions 4  Decisions 3 … │ Length  52 min   │
+│ ┌ To review 2 ──────────────────────────────┐  │ Series  Roadmap… │
+│ │ Tell Northwind …   [Accept A][Edit E][X]  │  │ Tags    roadmap  │
+│ │ Test the migration …                      │  ├──────────────────┤
+│ └───────────────────────────────────────────┘  │ People 4         │
+│ Summary                                        │ (JW) Jonas Weber │
+│ Search quality comes first in Q1, …            │ …                │
+│ Decisions 3                                    ├──────────────────┤
+│ ⌑ Ship search relevance first           (PN)   │ Risks 2          │
+│ Agreed actions 2                               │ ⚠ The migration… │
+│ ☐ Ask finance to approve …   Mon 21 Dec (SM)   │                  │
+│ Discussion 4                       Expand all  │                  │
+│ › Search quality                     (PN)(TO)  │                  │
+│ [Regenerate]                          [Delete] │                  │
+└────────────────────────────────────────────────┴──────────────────┘
 ```
+
+The bar at the top and the tabs stay in view while the page scrolls. The **Details** panel stays in view beside the meeting. When the pane is narrower than 46rem it comes below the meeting, and the names are under the title instead.
 
 #### 3.2.2 Tabs
 
@@ -237,37 +242,32 @@ The richest page. Shows everything about a single meeting.
 
 Tabs stay on one line and scroll sideways when they don't fit. The open tab is kept in view.
 
-The row with the tabs and **Export** is sticky: it stays at the top while the page scrolls. Opening another tab after scrolling shows that tab from its start. **Export** offers PDF, Word and Markdown, and is only an icon in windows narrower than 1400px.
+The row with the tabs is sticky: it stays at the top while the page scrolls. Opening another tab after scrolling shows that tab from its start.
 
 #### 3.2.3 Header Section
 
 - **Edit panel**: one **Edit** button opens the title, type and language together. Each has its own button, because the server runs one job per meeting at a time (409 otherwise). **Change type** and **Transcribe again** ask for confirmation and save a changed title first. While minutes are being written, only the title can be changed. `Esc` closes the panel.
 - **Title**: Large heading. `Enter` in the edit panel saves. Saving calls `PATCH /api/meetings/:id` with `{title}`; the server rewrites the embedded title in `data/minutes/{id}.md` (`# heading`) and `data/minutes/{id}.json` (`metadata.title`), refreshes the FTS index, mirrors the new title to `data/notes/{id}.json` (so a future regeneration won't overwrite it), and renames the Obsidian export from `{date} {old_safe_title}.md` to `{date} {new_safe_title}.md`. Internal data files under `recordings/`, `transcripts/`, `minutes/`, and `notes/` are keyed by `meeting_id` (UUID) and are not renamed.
-- **Details line**: Meeting type (colored badge), date, duration, effectiveness and series on one line, plus the state when it matters: `Regenerating minutes…`, `Regeneration failed` or `Language unsure`
-- **Attendees**: One line with up to 5 avatars and 3 names, `+N` for the rest. Click for everyone, with their sentiment.
-- **Tags**: Inline editable. Click `+` to add, click `×` on tag to remove.
+- **Bar at the top**: the series, if any, and the day and time, plus the state when it matters: `Regenerating minutes…`, `Regeneration failed` or `Language unsure`. **Edit** and **Export** are on the right. **Export** offers PDF, Word and Markdown
+- **Details panel**: type, length, series, language, tone, rating (effectiveness), topics and tags; the people, 8 at first, with their sentiment; the risks
+- **Tags**: In the Details panel. Click **Add tag** to add, click `×` on a tag to remove.
 
 #### 3.2.4 Minutes Tab
 
-Structured card layout (replaces the old flat markdown render), in this order: the summary, what was decided and what can go wrong, the minutes themselves, and last what has to be done.
+In this order. Sections without content are left out:
 
-- **TL;DR card**: prominent top card showing the `tldr` field (~100-word executive digest). Always present. Omitted only when the field is blank (rare).
-- **Confidentiality pill**: badge next to the meeting title showing `public` / `internal` / `confidential` / `restricted` with escalating color (green → blue → amber → red).
-- **Summary card**: accent left-border, sentiment badge in the corner, summary text.
-- **Decisions** (◆) and **Risks & Concerns** (yellow left border, ⚠ per item): side by side when both fit, otherwise below each other. Both show all items. "Details →" opens the Decisions tab.
-- **Detailed notes**: collapsible card, open at first.
-- **Key topics chips**: hashtag-style chips from `key_topics`.
-- **Discussion section**: collapsible cards for each item in `discussion_points`. Header bar shows topic title, sentiment badge, and participant avatars (up to 3 + overflow). Click to expand for full summary and complete participant list. "Expand all / Collapse all" toggle beside the heading.
-- **Open Questions**: blue left-border card with ? icon per item; shows `raised_by` and `owner` chips.
-- **Parking lot**: dashed-border card.
-- **Follow-ups**: card with owner/timeframe badges per item.
-- **Action items**, last: every item except the rejected ones, `○` for confirmed and done, `?` for proposed. The subhead reads `{C} confirmed`, plus `· {M} to review` while there are proposals. The link to the Actions tab reads "Review →" in that case and "Details →" otherwise.
-- **Prior Action Item Updates**: card listing each `{action_item_id, new_status, evidence}` with a status pill (done / in_progress / cancelled) — the system auto-closed these during ingestion based on the LLM's acknowledged-closure detection.
-- **Follow-up Email Draft**: card with a "Copy" button; renders `subject`, `to`, `cc`, and `body`. Only shown when `email_draft` is non-null.
-- **Sections fallback**: when `discussion_points` is empty but `sections[]` (from text+regex path) has content, renders sections as collapsible cards identical to Discussion. Deduplicates sections whose headings match already-rendered cards.
-- **Raw markdown toggle**: button in the top-right of the summary card switches to the original markdown blob for anyone who wants the flat view.
+- **To review**: the proposals, 4 at first, with Accept, Edit and Reject and their keys (`ReviewList.svelte`, 3.2.7).
+- **Summary**.
+- **Decisions**: a line per decision, with the reason under it and the initials of who made it.
+- **Agreed actions**: the confirmed ones, with a checkbox, the due date and the owner's initials. Rejected ones are only on the Actions tab.
+- **Discussion**: a line per item in `discussion_points`, with the initials of who took part. Click it for the text and the tone. **Expand all / Collapse all** is beside the heading. When `discussion_points` is empty but `sections[]` has content, those are shown the same way, without the ones that have their own place on the page.
+- **Detailed notes**: open at first, can be folded.
+- **Follow-ups**, with owner and timeframe, and **Parking lot**.
+- **Raw markdown**, which shows the minutes as one text.
 
-Card data comes from `MinutesResponse`: `tldr`, `confidentiality`, `sentiment`, `discussion_points`, `risks_and_concerns`, `open_questions`, `follow_ups`, `parking_lot`, `prior_action_updates`, `email_draft`, `key_topics`, `meeting_effectiveness`, `sections`. Fields are populated from `minutes.structured_json` in the DB or fall back to reading the on-disk minutes JSON file. Empty fields render no card (no "Not discussed" placeholders).
+Risks, topics and tone are in the Details panel.
+
+The data comes from `MinutesResponse`. Fields are populated from `minutes.structured_json` in the DB or fall back to reading the on-disk minutes JSON file.
 
 #### 3.2.5 Transcript Tab
 
@@ -300,38 +300,32 @@ Card data comes from `MinutesResponse`: `tldr`, `confidentiality`, `sentiment`, 
 
 LLM-extracted action items land as **proposals** on this tab and only become tracked actions after the user accepts them. The contract is the same one specified in `specs/02-minutes-generation.md` § 4A.3.3: only `proposal_state == "confirmed"` items reach the global tracker, the rendered markdown, the Obsidian / DOCX exports, the chat embeddings, and the prior-action carryover.
 
-**Review banner** (rendered at the top of the tab when `proposedActions.length > 0`):
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│  5 proposed actions to review                               │
-│  Accept turns each into a tracked action.   [Accept all]    │
-│  Edit before accepting if the wording is off. [Reject all]  │
-└─────────────────────────────────────────────────────────────┘
-```
+**To review** (`ReviewList.svelte`) is at the top of the tab when there are proposals, with **Accept all** and **Reject all** in its heading:
 
 - **Accept all** → `POST /api/action-items/bulk-review/{meeting_id}` with every proposed id under `confirm`.
 - **Reject all** → same endpoint with every proposed id under `reject`.
 
-**ActionItemRow states** (`web/src/lib/components/ActionItemRow.svelte`):
+One proposal is selected: the first, or the one clicked or reached with `J` / `K`. It has **Accept** (`A`), **Edit** (`E`) and **Reject** (`X`). After a decision the next one is selected. **Edit** opens fields for the description, owner and due date; Save keeps it a proposal.
+
+Below it are the confirmed actions and then the rejected ones (`ActionItemRow.svelte`):
 
 | State | Marker | Body | Trailing controls |
 |-------|--------|------|------|
-| Proposed | dashed-border `?` circle, dashed-border container, `PROPOSED` chip | description + owner + due chips | **Accept · Edit · Reject** |
-| Edit (proposed only) | same `?` circle | three inline inputs: description / owner / due_date (date picker) | **Save · Cancel** |
-| Confirmed, open | square checkbox | description + owner/due chips | (none — checkbox toggles done) |
-| Confirmed, done | filled green checkbox | line-through description | (checkbox toggles back to open) |
-| Rejected | dashed-border `?` (muted, opacity 50%), `REJECTED` chip, line-through description | — | **Restore** (flips back to confirmed) |
+| Confirmed, open | checkbox | description, due date (in a warning color when overdue), owner | **Edit**, on hover and focus |
+| Confirmed, done | filled checkbox | line-through description | (checkbox toggles back to open) |
+| Rejected | none | line-through description, dimmed | **Restore** (flips back to confirmed) |
 
-Per-row Accept / Reject calls `PATCH /api/action-items/{id}` with `{proposal_state: "confirmed" | "rejected"}`. **Edit** opens an inline editor that PATCHes `{description, owner, due_date}` and (when the user clicks the green Accept on the form) flips `proposal_state` to `confirmed` in the same request.
+On the Action items page a row also has the owner's name and the meeting, in columns when the page is at least 50rem wide.
 
-After any Accept / Reject / Edit, the parent `MeetingDetail` refetches the meeting via `onActionRowUpdate` so counts, the tab label, the list on the Minutes tab, and the rendered minutes markdown all stay in sync. The server side already re-rendered the on-disk `## Action Items` section + Obsidian export via `resync_action_items_artifacts`, so an Obsidian user pivots to their vault and sees the curated set immediately.
+Per-row Accept / Reject calls `PATCH /api/action-items/{id}` with `{proposal_state: "confirmed" | "rejected"}`. **Edit** PATCHes `{description, owner, due_date}`.
+
+After any Accept / Reject / Edit, the parent `MeetingDetail` refetches the meeting via `onActionRowUpdate` so counts, the tab label, the lists on the Minutes tab, and the rendered minutes markdown all stay in sync. The server side already re-rendered the on-disk `## Action Items` section + Obsidian export via `resync_action_items_artifacts`, so an Obsidian user pivots to their vault and sees the curated set immediately.
 
 **Regenerate caveat.** Hitting **Regenerate** on a meeting wipes and re-extracts action items; every fresh item lands back as `proposed` and the user re-reviews. This is intentional and called out in the regenerate confirmation modal.
 
 #### 3.2.8 Action Bar
 
-Bottom of the page. **Export** is beside the tabs (3.2.2).
+Bottom of the page. **Export** is in the header (3.2.3).
 
 | Button | Style | Action |
 |--------|-------|--------|
@@ -342,55 +336,47 @@ Bottom of the page. **Export** is beside the tabs (3.2.2).
 
 ### 3.3 Action Items Page (`/actions`)
 
-A filterable list of all action items across meetings. The page is scoped to **confirmed** actions by default — proposals live on the per-meeting Actions tab and don't pollute the global tracker until you bless them.
+All action items across meetings. Proposals wait in a card at the top; the list below it has only **confirmed** ones, so the tracker stays clean.
 
-#### 3.3.1 Default: List View
+#### 3.3.1 Layout
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  Action Items     [Confirmed | Proposed | All] [Owner ▾]   │
-│                                          [Status ▾]         │
-│  Confirm all proposals from before a date…                  │
-│                                                             │
-│  ⌄ Overdue 1                                                │
-│  ☐  Review API spec                                        │
-│     Bob · Overdue: Mar 29 · from Daily Standup             │
-│                                                             │
-│  ⌄ Next 7 days 1                                            │
-│  ☐  Send revised pricing proposal to Acme                  │
-│     Dave · Due Apr 1 · from Q2 Pricing Decision            │
-│                                                             │
-│  ⌄ No date 1                                                │
-│  ☐  Update sprint board                          [Edit]    │
-│     Alice · from Daily Standup                             │
-│                                                             │
-│  › Completed 4                                              │
-│                                                             │
+│ Action items                       [Owner ▾] [Status ▾]     │
+├─────────────────────────────────────────────────────────────┤
+│ ┌ To review 9            Accept all from before a date… ──┐ │
+│ │ Tell Northwind …            [Accept A] [Edit E] [Rej X]  │ │
+│ │ Test the migration …                                     │ │
+│ │ Show all 9                                               │ │
+│ └──────────────────────────────────────────────────────────┘ │
+│ Overdue 1                                                   │
+│ ☐ Review API spec       (BO) Bob    Mon 29 Mar  Daily Standup│
+│ Next 7 days 1                                               │
+│ ☐ Send revised pricing  (DA) Dave   Thu 1 Apr   Q2 Pricing  │
+│ Completed 4 ›                                               │
+├─────────────────────────────────────────────────────────────┤
+│ J K Move  A Accept  E Edit  X Reject  Space Done  ↵ Open    │
 └─────────────────────────────────────────────────────────────┘
 ```
 
-- Checkbox toggles status between open/done (instant, optimistic update)
-- Each item links to its source meeting
-- Overdue items have a warning color. An item is overdue from the day after its due date
-- Grouped by due date, soonest first (`groupByDue` in `web/src/lib/actions.js`): **Overdue**, **Next 7 days** (today up to and including 7 days from now), **Later**, **No date**. Then **Completed** and **Rejected or cancelled**, folded at first. Empty groups are left out. Which groups are folded is kept in the browser
+- The card has the proposals from the latest meetings first: 3, or all with **Show all N**. It is left out when nothing waits
+- Checkbox or `Space` toggles status between open/done (instant, optimistic update). The next row then has the focus
+- Each item links to its source meeting; `Enter` opens it
+- The due date of overdue items has a warning color. An item is overdue from the day after its due date
+- Grouped by due date, soonest first (`groupByDue` in `web/src/lib/actions.js`): **Overdue**, **Next 7 days** (today up to and including 7 days from now), **Later**, **No date**. Then **Completed** and **Rejected or cancelled**, folded at first. Empty groups are left out. Click a band to fold a group; this is kept in the browser
 - A due date can be text, because the minutes may say "next week". It is shown as it is, in **No date**
-- Confirmed open items have an **Edit** button on hover and focus, for the text, owner and due date
-- All items are loaded, 200 per request. After a change the list is refreshed in place and keeps its scroll position
+- Confirmed open items have an **Edit** button on hover and focus, and `E`, for the text, owner and due date
+- All items are loaded, in every review state, 200 per request. After a change the list is refreshed in place and keeps its scroll position
 
 #### 3.3.2 Filters
 
-- **Review state** (chip group, defaults to **Confirmed**):
-  - **Confirmed** — what shows up in the tracker today.
-  - **Proposed** — every still-unreviewed extraction across the workspace; rows render with the proposed-state ActionItemRow chrome (dashed border, Accept / Edit / Reject buttons) so you can triage in bulk without bouncing between meetings.
-  - **All** — confirmed + proposed + rejected, useful for audit.
-- **Owner**: Dropdown of all people with assigned actions
-- **Status**: Open / In Progress / Done / All
+- **Owner**: everyone with an action. Applies to the card too
+- **Status**: Open and completed (default), Open, Completed
 - **Due date**: no filter; the list is grouped by it
-- **Meeting**: Filter to a specific meeting's actions
 
-#### 3.3.3 Backlog clear (admin)
+#### 3.3.3 Backlog clear
 
-A subtle inline link — **Confirm all proposals from before a date…** — sits between the filter row and the list. Clicking it expands a date picker + **Confirm all** button. Submitting calls `POST /api/action-items/confirm-before` with `{before_date}`; the server flips every still-proposed action from meetings on or before that date to `confirmed` and re-renders each affected meeting's markdown + Obsidian export. Designed for the one-time clear right after the proposal-state migration leaves a backlog of historical extractions queued for review — not a permanent admin tool.
+**Accept all from before a date…** in the heading of the card opens a date field and an **Accept all** button. It calls `POST /api/action-items/confirm-before` with `{before_date}`; the server flips every still-proposed action from meetings on or before that date to `confirmed` and re-renders each affected meeting's markdown + Obsidian export. It is meant for the backlog that the proposal-state migration leaves.
 
 ---
 
@@ -400,13 +386,21 @@ Chronological log of all decisions across meetings.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  Decision Log                              🔍 Search...    │
+│  Decisions                                🔍 Search...      │
 │                                                             │
-│  Mar 27, 2026                                              │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │  Adopt tiered pricing model for Q2                  │   │
-│  │  Made by: Alice · Q2 Pricing Decision               │   │
-│  └─────────────────────────────────────────────────────┘   │
+│  27 Mar 2026                                                │
+│  ─────────────────────────────────────────────────────────  │
+│  Adopt tiered pricing model for Q2                          │
+│  Alice · Q2 Pricing Decision                                │
+│  ─────────────────────────────────────────────────────────  │
+│  Delay EU launch to Q3                                      │
+│  Dave · Q2 Pricing Decision                                 │
+│                                                             │
+│  25 Mar 2026                                                │
+│  ─────────────────────────────────────────────────────────  │
+│  Use PostgreSQL for the new service                         │
+│  Bob · Sprint Planning                                      │
+└─────────────────────────────────────────────────────┘   │
 │  ┌─────────────────────────────────────────────────────┐   │
 │  │  Delay EU launch to Q3                              │   │
 │  │  Made by: Dave · Q2 Pricing Decision                │   │
@@ -543,7 +537,7 @@ Controls for starting/stopping recording. Shows live status.
 - Pulsing red dot animation
 - Live elapsed time counter
 - Audio level visualizer (waveform or VU meter) using logarithmic dB-scaled levels
-- The top bar also shows a small pulsing red dot when recording is active (visible from any page)
+- The Record button at the bottom of the sidebar shows a pulsing red dot and the time while recording (visible from any page)
 - Recording and pipeline status updates are delivered in real time via WebSocket push (replaced HTTP polling). Each pipeline job is tracked with step/progress/error and auto-cleans up after 60 seconds.
 - **Auto-detect capture device**: On page load, calls `GET /api/auto-detect-device` which prefers MeetingCapture aggregate devices, tests each candidate by opening a brief stream to verify it is online, and skips offline devices. Shows an "auto-detected" indicator next to the device name.
 - Audio device selection uses native sample rate detection (queries device for its default rate)
@@ -610,11 +604,17 @@ Each setting has a label, description, and appropriate input control (dropdown, 
 
 | Component | Description |
 |-----------|-------------|
-| `MeetingCard` | Clickable card showing meeting summary. Used in list/grid views. |
-| `MeetingTypeBadge` | Pill with the meeting type, in the color of its group (§4.2). |
-| `ActionItemRow` | Checkbox + description + owner + due date. Toggle updates DB. |
+| `MeetingRow` | One-line row in the meeting list. |
+| `MeetingCard` | Row with a summary, in the meeting history of a person. |
+| `MeetingTypeBadge` | Square in the color of the type's group (§4.2) and its name. |
+| `ActionItemRow` | One confirmed or rejected action: checkbox, description, owner, due date, meeting. Toggle updates DB (§3.2.7). |
+| `ReviewList` | Proposals to accept, edit or reject, with the keys A, E and X (§3.2.7). |
+| `PageHeader` | The bar at the top of a page, with its name and filters. |
+| `Key` | A key to press, as shown beside buttons and at the bottom of pages. |
+| `Segmented` | Switch between a few views. |
+| `Icon` | Line icons for the menu and buttons. |
 | `DecisionCard` | Decision description with maker and source meeting link. |
-| `PersonAvatar` | Circle with initials, color derived from name hash. |
+| `PersonAvatar` | Circle with initials, in a neutral color. |
 | `SearchBar` | Debounced input with filter chips, command palette shortcut (`Cmd+K`). |
 | `AudioPlayer` | Minimal play/pause/seek/volume. Syncs with transcript segments. |
 | `MarkdownRenderer` | Renders minutes markdown with proper styling. Interactive checkboxes. |
@@ -795,7 +795,7 @@ web/
 │   │       ├── Toast.svelte
 │   │       └── Skeleton.svelte
 │   └── routes/
-│       ├── +layout.svelte          # Shell (sidebar + top bar)
+│       ├── +layout.svelte          # Shell (sidebar)
 │       ├── +page.svelte            # / (Meetings list)
 │       ├── meeting/
 │       │   └── [id]/+page.svelte   # /meeting/:id (Meeting detail)

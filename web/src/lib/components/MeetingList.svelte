@@ -1,6 +1,6 @@
 <script>
-  /** All meetings, newest first, under Today, Yesterday, This week and months. */
-  import { groupByPeriod, timeOf } from '$lib/meetings.js';
+  /** All meetings, newest first, under the day they were on. */
+  import { groupByDay, timeOf } from '$lib/meetings.js';
   import MeetingRow from './MeetingRow.svelte';
 
   /** @type {{
@@ -17,19 +17,7 @@
     onSelectMeeting, onDelete, onLoadMore,
   } = $props();
 
-  const groups = $derived(groupByPeriod(meetings));
-
-  /** What the heading doesn't say yet: the time, the weekday, or the day of the month. */
-  function when(meeting, label) {
-    const time = timeOf(meeting);
-    if (!meeting.date || label === 'Today' || label === 'Yesterday') return time;
-    const day = new Date(`${meeting.date.slice(0, 10)}T12:00:00`);
-    const weekday = day.toLocaleDateString('en-US', { weekday: 'short' });
-    const shown = label === 'Upcoming'
-      ? day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-      : label === 'This week' ? weekday : `${weekday} ${day.getDate()}`;
-    return time ? `${shown}, ${time}` : shown;
-  }
+  const groups = $derived(groupByDay(meetings));
 
   // Load the next page when the button comes near, so scrolling is enough.
   function whenNear(node) {
@@ -42,17 +30,17 @@
   }
 </script>
 
-<div class="px-4 pb-4">
-  {#each groups as group, i (`${group.label}-${i}`)}
-    <section aria-label={group.label}>
-      <h3 class="sticky top-0 z-10 py-2 bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">
+<div>
+  {#each groups as group, i (`${group.day}-${i}`)}
+    <section aria-label={group.label} >
+      <h3 class="sticky top-0 z-10 flex items-center h-[30px] px-3.5 bg-raised text-[0.8125rem] font-medium text-[var(--text-muted)]">
         {group.label}
       </h3>
-      <div class="space-y-0.5 mb-3">
+      <div>
         {#each group.meetings as meeting (meeting.id)}
           <MeetingRow
             {meeting}
-            when={when(meeting, group.label)}
+            when={timeOf(meeting)}
             selected={meeting.id === selectedMeetingId}
             onSelect={onSelectMeeting}
             {onDelete}

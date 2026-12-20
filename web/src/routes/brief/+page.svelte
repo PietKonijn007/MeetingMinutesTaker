@@ -1,4 +1,5 @@
 <script>
+  import PageHeader from '$lib/components/PageHeader.svelte';
   import { onMount } from 'svelte';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
@@ -259,8 +260,9 @@
   onMount(load);
 </script>
 
+<PageHeader title="Brief" />
+
 <div class="max-w-5xl mx-auto pb-6">
-  <h1 class="text-2xl font-semibold mb-1 text-[var(--text-primary)]">Pre-meeting briefing</h1>
   <p class="text-sm text-[var(--text-secondary)] mb-6">
     Everything you should know before you walk in, plus a shortcut to start recording.
   </p>
@@ -268,7 +270,7 @@
   <!-- Attendee picker — always visible so the user can grow / shrink the
        attendee set without leaving the page. -->
   <section class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 mb-4">
-    <h2 class="text-sm font-semibold uppercase tracking-wide text-[var(--text-secondary)] mb-3">
+    <h2 class="text-sm font-semibold text-[var(--text-secondary)] mb-3">
       Attendees
     </h2>
 
@@ -370,7 +372,7 @@
   {:else}
     <!-- BRF-2 — Topic + focus input panel -->
     <section class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 mb-4">
-      <h2 class="text-sm font-semibold uppercase tracking-wide text-[var(--text-secondary)] mb-3">
+      <h2 class="text-sm font-semibold text-[var(--text-secondary)] mb-3">
         Tell me about this meeting
       </h2>
       <div class="space-y-3">
@@ -401,7 +403,7 @@
           <button
             onclick={regenerateWithTopic}
             disabled={regenerating || downloading}
-            class="px-4 py-1.5 text-sm font-medium rounded-lg bg-[var(--accent)] text-on-accent hover:opacity-90 disabled:opacity-50"
+            class="px-4 py-1.5 text-sm font-medium rounded-lg bg-fill text-on-fill hover:bg-fill-hover disabled:opacity-50"
           >
             {regenerating ? 'Generating…' : (brief.topic || brief.focus_items?.length ? 'Refresh brief' : 'Generate with topic')}
           </button>
@@ -438,7 +440,7 @@
     <!-- BRF-2 — Suggested talking points -->
     {#if brief.talking_points && brief.talking_points.length > 0}
       <section class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 mb-4">
-        <h2 class="text-sm font-semibold uppercase tracking-wide text-[var(--text-secondary)] mb-3">
+        <h2 class="text-sm font-semibold text-[var(--text-secondary)] mb-3">
           Suggested talking points
         </h2>
         <ol class="space-y-3 list-decimal pl-5">
@@ -450,7 +452,7 @@
               {/if}
               <div class="flex flex-wrap gap-1.5 mt-1.5">
                 {#if tp.priority && tp.priority !== 'medium'}
-                  <span class="px-1.5 py-0.5 text-xs rounded uppercase tracking-wide
+                  <span class="px-1.5 py-0.5 text-xs rounded 
                     {tp.priority === 'high' ? 'bg-red-500/10 text-[var(--danger-text)]' : 'bg-[var(--bg-surface-hover)] text-[var(--text-secondary)]'}">
                     {tp.priority}
                   </span>
@@ -470,7 +472,7 @@
     <!-- BRF-2 — What you asked about (focus findings) -->
     {#if brief.focus_findings && brief.focus_findings.length > 0}
       <section class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 mb-4">
-        <h2 class="text-sm font-semibold uppercase tracking-wide text-[var(--text-secondary)] mb-3">
+        <h2 class="text-sm font-semibold text-[var(--text-secondary)] mb-3">
           What you asked about
         </h2>
         <div class="space-y-4">
@@ -503,7 +505,7 @@
 
     <!-- 1. Who & When Last -->
     <section class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 mb-4">
-      <h2 class="text-sm font-semibold uppercase tracking-wide text-[var(--text-secondary)] mb-3">
+      <h2 class="text-sm font-semibold text-[var(--text-secondary)] mb-3">
         Who &amp; when last
       </h2>
       <div class="flex flex-wrap gap-2 mb-3">
@@ -535,7 +537,7 @@
 
     <!-- 2. Open Commitments -->
     <section class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 mb-4">
-      <h2 class="text-sm font-semibold uppercase tracking-wide text-[var(--text-secondary)] mb-3">
+      <h2 class="text-sm font-semibold text-[var(--text-secondary)] mb-3">
         Open commitments
       </h2>
       {#if brief.open_commitments.length === 0}
@@ -561,7 +563,7 @@
 
     <!-- 3. Unresolved Topics -->
     <section class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 mb-4">
-      <h2 class="text-sm font-semibold uppercase tracking-wide text-[var(--text-secondary)] mb-3">
+      <h2 class="text-sm font-semibold text-[var(--text-secondary)] mb-3">
         Unresolved topics
       </h2>
       {#if brief.unresolved_topics.length === 0}
@@ -583,7 +585,7 @@
 
     <!-- 4. Recent Sentiment -->
     <section class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 mb-4">
-      <h2 class="text-sm font-semibold uppercase tracking-wide text-[var(--text-secondary)] mb-3">
+      <h2 class="text-sm font-semibold text-[var(--text-secondary)] mb-3">
         Recent sentiment
       </h2>
       {#if Object.keys(brief.recent_sentiment).length === 0}
@@ -615,7 +617,7 @@
 
     <!-- 5. Recent Decisions -->
     <section class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 mb-4">
-      <h2 class="text-sm font-semibold uppercase tracking-wide text-[var(--text-secondary)] mb-3">
+      <h2 class="text-sm font-semibold text-[var(--text-secondary)] mb-3">
         Recent decisions
       </h2>
       {#if brief.recent_decisions.length === 0}
@@ -638,7 +640,7 @@
 
     <!-- 6. Context Excerpts -->
     <section class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 mb-4">
-      <h2 class="text-sm font-semibold uppercase tracking-wide text-[var(--text-secondary)] mb-3">
+      <h2 class="text-sm font-semibold text-[var(--text-secondary)] mb-3">
         Context excerpts
       </h2>
       {#if brief.context_excerpts.length === 0}

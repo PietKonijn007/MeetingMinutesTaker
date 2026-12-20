@@ -1,4 +1,5 @@
 <script>
+  import PageHeader from '$lib/components/PageHeader.svelte';
   import { onMount } from 'svelte';
   import { api } from '$lib/api.js';
   import { countOf, formatDay } from '$lib/format.js';
@@ -349,18 +350,20 @@
   }
 </script>
 
-<div class="max-w-5xl mx-auto">
-  <h1 class="text-2xl font-semibold text-[var(--text-primary)] mb-6">Stats</h1>
+<PageHeader title="Stats" />
+
+<div class="max-w-[1060px] mx-auto">
 
   <!-- Tab bar -->
-  <div class="flex gap-1 border-b border-[var(--border-subtle)] mb-6 overflow-x-auto">
+  <div class="flex gap-1 mb-6 overflow-x-auto">
     {#each tabs as tab}
       <button
         onclick={() => setTab(tab.key)}
-        class="px-4 py-2 text-sm font-medium whitespace-nowrap border-b-2 transition-colors
+        aria-current={activeTab === tab.key ? 'true' : undefined}
+        class="h-[30px] px-2.5 rounded-lg text-[0.8125rem] whitespace-nowrap transition-colors
                {activeTab === tab.key
-                 ? 'border-[var(--accent)] text-[var(--accent)]'
-                 : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'}"
+                 ? 'bg-[var(--bg-surface-hover)] font-medium text-[var(--text-primary)]'
+                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}"
       >
         {tab.label}
       </button>
@@ -427,7 +430,7 @@
         <Skeleton type="text" lines={4} />
       {:else if commitments?.persons?.length}
         <table class="w-full text-sm">
-          <thead class="text-xs uppercase text-[var(--text-muted)]">
+          <thead class="text-[0.8125rem] text-[var(--text-muted)] [&_th]:font-medium">
             <tr>
               <th class="text-left py-2">Person</th>
               <th class="text-right py-2">Assigned</th>
@@ -510,7 +513,7 @@
         <Skeleton type="text" lines={4} />
       {:else if effectiveness?.types?.length}
         <table class="w-full text-sm">
-          <thead class="text-xs text-[var(--text-muted)]">
+          <thead class="text-[0.8125rem] text-[var(--text-muted)] [&_th]:font-medium">
             <tr>
               <th class="text-left font-medium py-2 pr-4">Meeting type</th>
               <th class="text-right font-medium py-2 pr-6">Meetings</th>

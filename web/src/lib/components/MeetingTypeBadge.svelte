@@ -7,10 +7,7 @@
   const config = $derived(getMeetingTypeDisplay(type));
 </script>
 
-<span
-  class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap"
-  style="color: color-mix(in srgb, {config.color} 60%, var(--text-primary));
-         background-color: color-mix(in srgb, {config.color} 14%, transparent);"
->
+<span class="inline-flex items-baseline gap-[7px] min-w-0">
+  <span class="shrink-0 w-2 h-2 rounded-sm self-center" style="background-color: {config.color}" aria-hidden="true"></span>
   {config.label}
 </span>

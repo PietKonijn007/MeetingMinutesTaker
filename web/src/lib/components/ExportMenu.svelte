@@ -97,18 +97,18 @@
     onclick={toggle}
     disabled={busy}
     title="Export"
-    class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-[var(--text-secondary)]
+    class="inline-flex items-center gap-1.5 h-[30px] px-2.5 text-[0.8125rem] font-medium text-[var(--text-secondary)]
            border border-[var(--border-subtle)] rounded-lg
            hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]
            disabled:opacity-50 transition-colors duration-150"
     aria-haspopup="menu"
     aria-expanded={open}
   >
-    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v11m0 0l-4-4m4 4l4-4"/>
     </svg>
-    <!-- Only the icon when the window is narrow, to leave room for the tabs -->
-    <span class="sr-only min-[1400px]:not-sr-only">{busy ? 'Exporting…' : 'Export'}</span>
+    <!-- Only the icon when the window is narrow -->
+    <span class="sr-only sm:not-sr-only">{busy ? 'Exporting…' : 'Export'}</span>
   </button>
 
   {#if open}

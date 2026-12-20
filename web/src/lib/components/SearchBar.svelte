@@ -1,5 +1,6 @@
 <script>
   import { browser } from '$app/environment';
+  import Key from './Key.svelte';
 
   /**
    * @type {{
@@ -60,7 +61,7 @@
 <div class="relative w-full">
   <div class="relative">
     <svg
-      class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]"
+      class="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--text-muted)]"
       fill="none" stroke="currentColor" viewBox="0 0 24 24"
     >
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
@@ -72,9 +73,9 @@
       oninput={handleInput}
       onkeydown={handleKeydown}
       {placeholder}
-      class="w-full pl-10 pr-16 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)]
+      class="w-full h-8 pl-8 pr-12 bg-[var(--bg-primary)] border border-[var(--border-soft)]
              rounded-lg text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)]
-             focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent
+             focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent
              transition-all duration-150"
     />
     {#if value}
@@ -89,11 +90,7 @@
         </svg>
       </button>
     {:else}
-      <kbd class="absolute right-3 top-1/2 -translate-y-1/2 hidden sm:inline-flex items-center gap-0.5
-                 px-1.5 py-0.5 bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)]
-                 rounded text-xs text-[var(--text-muted)] font-mono">
-        <span class="text-xs">&#8984;</span>K
-      </kbd>
+      <span class="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none"><Key>⌘K</Key></span>
     {/if}
   </div>
 

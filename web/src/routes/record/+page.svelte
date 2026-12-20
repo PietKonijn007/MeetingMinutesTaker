@@ -522,7 +522,7 @@
 -->
 <div class="{activeId ? 'w-full' : 'max-w-xl mx-auto'}">
   {#if !activeId}
-    <h1 class="text-2xl font-semibold text-[var(--text-primary)] mb-8 text-center">Record</h1>
+    <h1 class="text-title text-[var(--text-primary)] mb-8 text-center">Record</h1>
   {/if}
 
   {#if preflightModal}
@@ -664,7 +664,7 @@
             id="audio-device"
             bind:value={selectedDevice}
             class="w-full px-3 py-2.5 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
-                   text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
+                   text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring)]
                    focus:border-transparent transition-shadow"
           >
             {#each inputDevices as device}
@@ -698,7 +698,7 @@
             id="language"
             bind:value={selectedLanguage}
             class="w-full px-3 py-2.5 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
-                   text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
+                   text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring)]
                    focus:border-transparent transition-shadow"
           >
             {#each languages as lang}
@@ -784,7 +784,7 @@
                 style:resize="both"
                 class="w-full min-h-[16rem] px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
                        text-[var(--text-primary)] text-sm font-mono leading-relaxed
-                       focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
+                       focus:outline-none focus:ring-2 focus:ring-[var(--ring)]
                        focus:border-transparent placeholder-[var(--text-muted)]"
               ></textarea>
 
@@ -836,7 +836,7 @@
               rows="3"
               class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
                      text-[var(--text-primary)] text-sm font-mono leading-relaxed
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]
                      focus:border-transparent placeholder-[var(--text-muted)] resize-y"
             ></textarea>
             <p class="text-xs text-[var(--text-muted)] mt-1">
@@ -856,7 +856,7 @@
               bind:value={meetingTitle}
               placeholder="Leave empty to have one made"
               class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
-                     text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
+                     text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring)]
                      focus:border-transparent placeholder-[var(--text-muted)]"
             />
           </div>
@@ -878,7 +878,7 @@
               }}
               placeholder="Alice, Bob, Carol"
               class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
-                     text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
+                     text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring)]
                      focus:border-transparent placeholder-[var(--text-muted)]"
             />
             <p class="text-xs text-[var(--text-muted)] mt-1">
@@ -920,7 +920,7 @@
               id="meeting-type"
               bind:value={selectedMeetingType}
               class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
-                     text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
+                     text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring)]
                      focus:border-transparent"
             >
               <option value="">Figure it out for me</option>
@@ -944,7 +944,7 @@
               bind:value={selectedLanguage}
               onchange={() => (languageChangedWhileRecording = true)}
               class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
-                     text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
+                     text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring)]
                      focus:border-transparent"
             >
               {#each languages as lang}

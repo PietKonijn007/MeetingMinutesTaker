@@ -980,8 +980,8 @@ Open [http://localhost:8080](http://localhost:8080) in your browser. The API doc
 |------|-----|---------------|
 | **Onboarding** | `/onboarding` | 11 diagnostic checks with per-check retry and copy-paste fix hints. Auto-opens on first visit when the `meetings` table is empty. |
 | **Meetings** | `/` | All meetings, newest first, or a month calendar, with the selected meeting beside it. Search. |
-| **Meeting Detail** | `/meeting/:id` | Full minutes, transcript with audio player, action items, decisions, tags. **Export dropdown** (Markdown / PDF / DOCX / Obsidian) beside the tabs. Shows "Part of series: ... →" when the meeting belongs to a recurring series. |
-| **Action Items** | `/actions` | The tracked-actions view. Confirmed / Proposed / All chip filter (defaults to Confirmed), plus owner and status filters. Grouped by due date, with overdue items first. Check items off, or switch to Proposed to triage extractions waiting for review. |
+| **Meeting Detail** | `/meeting/:id` | Full minutes, transcript with audio player, action items, decisions, tags. **Export dropdown** (Markdown / PDF / DOCX / Obsidian) in the bar at the top. Links to the series when the meeting belongs to a recurring one. |
+| **Action Items** | `/actions` | Proposals waiting for review at the top, then the confirmed actions grouped by due date, with overdue items first. Filters for owner and status. |
 | **Decisions** | `/decisions` | Chronological log of all decisions, grouped by date. |
 | **Series** | `/series` | All detected recurring meeting series. Shows title, cadence (weekly/biweekly/monthly), member count, and last meeting date. |
 | **Series Detail** | `/series/:id` | Timeline of all member meetings, cross-meeting action items, decisions, recurring topics, plus a "Export all meetings (ZIP)" bulk action. |
@@ -995,32 +995,33 @@ Open [http://localhost:8080](http://localhost:8080) in your browser. The API doc
 
 ### 7.3 Navigation
 
-- **Sidebar**: Always visible on desktop (collapses on mobile). Shows all pages (including Templates) plus a recording status indicator.
-- **Record button**: In the top bar of every page. It opens the Record page and starts right away.
-- **Recording bar**: Below the top bar on every page while recording, with the elapsed time, the sound level and **Stop**. It also shows the warning before a recording stops because of silence, with **Keep recording**.
-- **Search**: Global search bar in the top bar. Press `Cmd+K` (or `Ctrl+K`) from anywhere to focus it. Results open on the Meetings page, and the search is part of the address (`/?q=…`), so refresh and Back keep it.
-- **Dark mode**: Toggle via the sun/moon icon in the top-right corner. Follows your system preference on first visit.
+- **Sidebar**: The search, all pages, and the Record button at the bottom. The button beside the name hides it, for more room. The number beside **Action items** is how many proposed actions wait for your review in all meetings.
+- **Record**: At the bottom of the sidebar. It opens the Record page and starts right away (`⌥⇧R`). The small part on the right opens the Record page without starting, to choose the device or language first.
+- **Recording bar**: At the top of every page while recording, with the elapsed time, the sound level and **Stop**. It also shows the warning before a recording stops because of silence, with **Keep recording**.
+- **Search**: In the sidebar. Press `Cmd+K` (or `Ctrl+K`) from anywhere to focus it. Results open on the Meetings page, and the search is part of the address (`/?q=…`), so refresh and Back keep it.
+- **Theme**: The app is dark until you choose **Light theme** at the bottom of the sidebar.
+- **Keys**: Single keys work when you are not typing in a field. Each page shows its keys at the bottom: `J` / `K` move through the rows, `Enter` opens a meeting, `1`–`6` open the tabs of a meeting, and `A` / `E` / `X` accept, edit or reject the selected proposal. Accepting or rejecting with a key shows a message with the action; a rejected action can be restored on the meeting's Actions tab.
 
 ### 7.4 Meetings page
 
 The home page shows your meetings on the left and the selected one on the right, with its full minutes, transcript and actions. The newest meeting is open when you arrive.
 
-**List** is the default view: all meetings, newest first, under **Today**, **Yesterday**, **This week** and then by month. Each row shows the title, time, type, people and how many actions are waiting for review. Point at a row to read the summary. Scroll down to load older ones.
+**List** is the default view: all meetings, newest first, under the day they were on, one line each. A row shows the title, how many actions are waiting for review or else the type, and the time. Point at a row to see the people and the summary. Scroll down to load older ones.
 
 The open meeting, its tab, the search and the day in the calendar are part of the address. Refresh keeps them, Back returns to the previous meeting, and you can bookmark or copy the address.
 
-**Calendar** shows a month with colored dots on days that have meetings: green for team meetings, blue for 1-on-1s, purple for leadership and reviews, orange for customers, vendors and interviews, and gray for the rest. Point at a day to see the names. Click a day to see its meetings. It opens on the month of the selected meeting. The app remembers which view you used last.
+**Calendar** (the calendar button at the top of the list) shows a month with colored dots on days that have meetings: green for team meetings, blue for 1-on-1s, purple for leadership and reviews, orange for customers, vendors and interviews, and gray for the rest. Point at a day to see the names. Click a day to see its meetings. It opens on the month of the selected meeting. The app remembers which view you used last.
 
-- **Search**: Type in the box at the top of the page to search all meetings. Results appear while you type, with the matching text, and replace the list. The heading shows how many meetings match; **Show more** loads the next 50. Click the X or **Clear** to go back.
+- **Search**: Type in the box in the sidebar to search all meetings. Results appear while you type, with the matching text, and replace the list. The heading shows how many meetings match; **Show more** loads the next 50. Click the X or **Clear** to go back.
 - **Keyboard**: `J` / `K` move down and up in the list, `Enter` opens the meeting. Once you are in the list, the arrow keys work too.
-- **Upload transcript**: Adds a meeting from a transcript file, on the date you choose.
+- **Upload transcript** (**+** at the top of the list): Adds a meeting from a transcript file, on the date you choose.
 - **Narrow windows** show the list or the meeting, not both. **All meetings** or `Esc` goes back to the list.
 
 ### 7.5 Meeting detail page
 
 The richest page. Shows everything about one meeting.
 
-**Header**: Title, one line with the type, date, duration, effectiveness and series, and the people. Click the names to see everyone and how they came across.
+**Header**: The bar at the top has the series and the date, with **Edit** and **Export** (Markdown, PDF or Word). Then the title and the tabs. The **Details** panel beside the meeting has the type, length, language, tone, rating, topics and tags, the people and the risks. In a narrow window it is below the meeting. Click the names to see everyone and how they came across.
 
 **Edit** opens one panel for:
 
@@ -1032,11 +1033,11 @@ Changing the type or transcribing again asks for confirmation first. Only one of
 
 Renaming rewrites the embedded `# Title` heading in `data/minutes/{id}.md` and the `metadata.title` field in `data/minutes/{id}.json`, refreshes the full-text-search index, mirrors the new title to `data/notes/{id}.json` (so a later regeneration won't overwrite it), and renames the Obsidian export file. The internal data files in `recordings/`, `transcripts/`, `minutes/`, and `notes/` are keyed by `meeting_id` (UUID) and stay put — only their contents change where the title is embedded.
 
-**Six tabs**, which stay in view while you scroll (in a narrow window they scroll sideways). **Export** is beside them: download as Markdown, PDF or Word. In a narrow window it is only an icon.
+**Six tabs**, which stay in view while you scroll (in a narrow window they scroll sideways).
 
 | Tab | Content |
 |-----|---------|
-| **Minutes** | The generated minutes: the summary, then decisions and risks, then the detailed notes and discussion, and last the follow-ups and action items. Action items you rejected are left out. Accept, edit and reject them on the Actions tab. **Raw markdown** shows the minutes as one text. |
+| **Minutes** | The generated minutes: first the actions to review, then the summary, the decisions, the agreed actions and the discussion (click a topic to read it), then the detailed notes and follow-ups. You can accept, edit, reject and check off actions here. **Raw markdown** at the end shows the minutes as one text. |
 | **Transcript** | Full transcript with speaker labels and timestamps. An audio player appears at the top while the recording still exists (retention may have removed it). Click any timestamp to jump to that point in the audio. The currently playing segment highlights automatically. **Search this transcript** shows only the lines that contain your text, or that a person said. **Show in transcript** goes to that line in the full transcript. |
 | **Actions** | The review queue + the tracked list. New extractions land as **proposals** — see § 7.6 for the workflow. |
 | **Decisions** | Decisions made, with who made them. |
@@ -1053,34 +1054,30 @@ Action items extracted by the LLM are **proposals** until you confirm them. This
 
 #### On a meeting's Actions tab
 
-When a meeting has any unreviewed proposals, the tab label reads **Actions (N to review)** (or `(C · M to review)` when both confirmed and proposed items exist) and the tab opens with a banner like:
+When a meeting has any unreviewed proposals, the number on the **Actions** tab is in the accent color and the tab opens with **To review**, which has **Accept all** and **Reject all** in its heading. One proposal is selected, and it has three buttons:
 
-> 5 proposed actions to review — Accept turns each into a tracked action. Edit before accepting if the wording is off. **[Accept all] [Reject all]**
-
-Each proposed row has three buttons:
-
-- **Accept** — marks the item `confirmed`. It joins the global tracker, gets carried forward into future meetings if it overlaps attendees, and shows up in the rendered Markdown / Obsidian / DOCX export.
-- **Edit** — opens an inline editor for description / owner / due date. Save to commit the edit (this also confirms the item in the same call). Use this when the wording or owner is close-but-not-quite-right.
-- **Reject** — marks the item `rejected` (soft delete). The row stays visible in the tab so you can spot a re-extraction of the same false positive on the next regenerate, but it's excluded from everything downstream.
+- **Accept** (`A`) — marks the item `confirmed`. It joins the global tracker, gets carried forward into future meetings if it overlaps attendees, and shows up in the rendered Markdown / Obsidian / DOCX export.
+- **Edit** (`E`) — opens fields for the description, owner and due date. Save keeps it a proposal, to accept afterwards.
+- **Reject** (`X`) — marks the item `rejected` (soft delete). The row stays visible in the tab so you can spot a re-extraction of the same false positive on the next regenerate, but it's excluded from everything downstream.
 
 Per-row decisions and the bulk Accept all / Reject all buttons all hit the same backend; on every change the server re-renders `data/minutes/{id}.md` (the `## Action Items` section) and re-exports to your Obsidian vault, so the curated set is what shows up everywhere.
 
 #### On the global Action Items page (`/actions`)
 
-The top of the page has a chip group: **Confirmed | Proposed | All**, defaulting to **Confirmed**. Switch to **Proposed** to triage the entire workspace's backlog from one place — proposals render with the same Accept / Edit / Reject controls.
+Proposals from all meetings are in a card at the top, the latest first, with the same Accept / Edit / Reject buttons and keys. It shows three; **Show all** shows the rest. The list below has only confirmed actions. `J` / `K` move through all of them; on a row, `Space` checks it off, `E` edits it and `Enter` opens its meeting.
 
 The list is split by due date, soonest first: **Overdue**, **Next 7 days**, **Later** and **No date**. Something due today is under Next 7 days, not overdue. A due date that is text, such as "next week", is shown as it is and counts as No date. **Completed** and **Rejected or cancelled** are at the end. Click a heading to fold a group; the app remembers it.
 
 To set or change a date, point at an action and click **Edit**.
 
-Filters that still work in every view: owner dropdown and status (open/done). The owner dropdown is built from whatever items match the current chip filter, so it'll narrow naturally as you triage.
+You can filter by owner, which applies to the proposals too, and by status (open, completed).
 
 #### Clearing a backlog after upgrading
 
 The migration that introduced this workflow flipped every existing action item to `proposed` — so the first time you load the app after upgrading, your tracker will be empty and your meetings will have a lot of "to review" badges. Two ways out:
 
 - Walk individual meetings (most thoughtful — useful when you want to re-evaluate what's still relevant).
-- Click **Confirm all proposals from before a date…** on `/actions`, pick a cutoff date, and confirm. Everything older flips to `confirmed` in one shot. The server re-renders each affected meeting's markdown + Obsidian export.
+- Click **Accept all from before a date…** on `/actions`, pick a cutoff date, and choose **Accept all**. Everything older flips to `confirmed` in one shot. The server re-renders each affected meeting's markdown + Obsidian export.
 
 #### Why proposals don't leak
 
@@ -1968,7 +1965,7 @@ Default output path: `data/exports/{YYYY-MM-DD}_{slug(title)}.{ext}`.
 
 ### From the web UI
 
-- **Meeting detail page** has an **Export** dropdown beside the tabs with options for Markdown / PDF / DOCX / Obsidian, plus an "Include full transcript" toggle.
+- **Meeting detail page** has an **Export** dropdown in the bar at the top with options for Markdown / PDF / DOCX / Obsidian, plus an "Include full transcript" toggle.
 - **Series detail page** has an "Export all meetings (ZIP)" button.
 
 ### From the API
@@ -2238,7 +2235,7 @@ The copilot generates suggestions based on signals:
 | **Minutes look wrong for meeting type** | Override the type: `mm generate <id> --type standup`. Or edit the template in `templates/`. |
 | **Missing action items** | The LLM may miss implicit tasks. Review the transcript and add them manually (the per-row Edit form on the Actions tab supports it), or adjust the template to emphasize action item extraction. |
 | **The tracker is empty after processing a meeting** | Expected — fresh extractions land as **proposals** on the meeting's Actions tab. Review them there (Accept / Edit / Reject) and they'll show up in the global tracker. See § 7.6. |
-| **Lots of "to review" badges after upgrading** | The proposal-state migration backfills every historical action item to `proposed`. Use **Confirm all proposals from before a date…** on `/actions` for a one-shot backlog clear, or walk meetings individually to re-evaluate. |
+| **Lots of "to review" badges after upgrading** | The proposal-state migration backfills every historical action item to `proposed`. Use **Accept all from before a date…** on `/actions` for a one-shot backlog clear, or walk meetings individually to re-evaluate. |
 
 ### Database issues
 

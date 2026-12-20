@@ -2,26 +2,12 @@ import { writable } from 'svelte/store';
 import { browser } from '$app/environment';
 
 function createThemeStore() {
-  const getInitialTheme = () => {
-    if (!browser) return 'light';
-    const stored = localStorage.getItem('theme');
-    if (stored) return stored;
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  };
+  // Dark until you choose the light one, whatever the system uses.
+  const getInitialTheme = () => (browser && localStorage.getItem('theme')) || 'dark';
 
   const { subscribe, set, update } = writable(getInitialTheme());
 
   if (browser) {
-    // Watch for system preference changes
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    mq.addEventListener('change', (e) => {
-      if (!localStorage.getItem('theme')) {
-        const newTheme = e.matches ? 'dark' : 'light';
-        set(newTheme);
-        applyTheme(newTheme);
-      }
-    });
-
     // Apply on initial load
     subscribe((theme) => {
       applyTheme(theme);

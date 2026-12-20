@@ -51,7 +51,7 @@
     class="mb-3 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-4 py-3.5"
   >
     <div class="flex items-center justify-between gap-3">
-      <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+      <h3 class="text-xs font-semibold text-[var(--text-muted)]">
         Assistant notes{open.length ? ` (${open.length})` : ''}
       </h3>
       {#if resolved.length}

@@ -1,4 +1,5 @@
 <script>
+  import PageHeader from '$lib/components/PageHeader.svelte';
   import { onMount } from 'svelte';
   import { api } from '$lib/api.js';
   import { formatDay } from '$lib/format.js';
@@ -57,17 +58,17 @@
   onMount(load);
 </script>
 
-<div class="max-w-5xl mx-auto">
-  <div class="flex items-center justify-between mb-6">
-    <h1 class="text-2xl font-semibold text-[var(--text-primary)]">Meeting Series</h1>
-    <button
-      onclick={detect}
-      disabled={detecting}
-      class="px-3 py-1.5 text-xs font-medium rounded-lg bg-[var(--accent)] text-on-accent hover:opacity-90 disabled:opacity-50 transition-opacity"
-    >
-      {detecting ? 'Detecting…' : 'Re-run detection'}
-    </button>
-  </div>
+<PageHeader title="Series">
+  <button
+    onclick={detect}
+    disabled={detecting}
+    class="px-2.5 h-[30px] text-[0.8125rem] font-medium rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+  >
+    {detecting ? 'Detecting…' : 'Detect series again'}
+  </button>
+</PageHeader>
+
+<div class="max-w-[1060px] mx-auto">
 
   <p class="text-sm text-[var(--text-muted)] mb-6">
     Groups of meetings sharing attendees and type. Series are detected
@@ -92,7 +93,7 @@
   {:else}
     <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden">
       <table class="w-full text-sm">
-        <thead class="bg-[var(--bg-surface-hover)] text-xs uppercase text-[var(--text-muted)]">
+        <thead class="bg-[var(--bg-surface-hover)] text-[0.8125rem] text-[var(--text-muted)] [&_th]:font-medium">
           <tr>
             <th class="text-left px-4 py-3">Title</th>
             <th class="text-left px-4 py-3">Type</th>

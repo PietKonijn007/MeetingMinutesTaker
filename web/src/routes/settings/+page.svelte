@@ -1,4 +1,5 @@
 <script>
+  import PageHeader from '$lib/components/PageHeader.svelte';
   import { onMount } from 'svelte';
   import { beforeNavigate, goto } from '$app/navigation';
   import { page } from '$app/stores';
@@ -760,21 +761,20 @@
   onMount(loadConfig);
 </script>
 
+<PageHeader title="Settings">
+  {#if !loading && !loadError}
+    <button
+      onclick={reloadConfig}
+      disabled={saving}
+      title="Read config.yaml again, with changes made outside this page"
+      class="px-2.5 h-[30px] text-[0.8125rem] font-medium rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+    >
+      Reload from file
+    </button>
+  {/if}
+</PageHeader>
+
 <div class="max-w-5xl mx-auto">
-  <div class="flex items-center justify-between gap-3 mb-6">
-    <h1 class="text-2xl font-semibold text-[var(--text-primary)]">Settings</h1>
-    {#if !loading && !loadError}
-      <button
-        onclick={reloadConfig}
-        disabled={saving}
-        title="Read config.yaml again, with changes made outside this page"
-        class="px-3 py-1.5 text-sm text-[var(--text-secondary)] border border-[var(--border-subtle)] rounded-lg
-               hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50 transition-colors duration-150"
-      >
-        Reload from file
-      </button>
-    {/if}
-  </div>
 
   {#if loading}
     <div class="space-y-6">
@@ -794,7 +794,7 @@
           aria-current={section === s.key ? 'page' : undefined}
           class="block px-3 py-2 rounded-lg text-sm transition-colors duration-150
                  {section === s.key
-                   ? 'bg-accent/10 text-[var(--accent)] font-medium'
+                   ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] font-medium'
                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'}"
         >{s.label}</a>
       {/each}
@@ -858,7 +858,7 @@
             <select id="recording-device"
               bind:value={recording_device}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             >
               <option value="auto">Choose automatically</option>
               {#if recording_device !== 'auto' && !audioDevices.some(d => (d.name || d) === recording_device)}
@@ -875,7 +875,7 @@
             <select id="recording-sample-rate"
               bind:value={recording_sample_rate}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             >
               <option value={16000}>16,000 Hz</option>
               <option value={44100}>44,100 Hz</option>
@@ -909,7 +909,7 @@
             <select id="transcription-engine"
               bind:value={transcription_engine}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             >
               <option value="whisper">Faster Whisper (CTranslate2) — GPU-accelerated, best accuracy</option>
               <option value="whisper-cpp">Whisper.cpp (GGML) — faster on CPU, lower memory</option>
@@ -932,7 +932,7 @@
             <select id="transcription-model"
               bind:value={transcription_model}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             >
               <optgroup label="Standard Models">
                 <option value="tiny">tiny (fastest, least accurate)</option>
@@ -969,7 +969,7 @@
               bind:value={transcription_custom_vocabulary}
               placeholder="(optional) path/to/vocabulary.txt"
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             />
             <p class="text-xs text-[var(--text-muted)] mt-1">Newline-separated custom terms (company names, jargon, acronyms). Leave blank to disable.</p>
           </div>
@@ -987,7 +987,7 @@
               type="checkbox"
               bind:checked={diarization_enabled}
               class="w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)]
-                     focus:ring-[var(--accent)] focus:ring-2"
+                     focus:ring-[var(--ring)] focus:ring-2"
             />
             <div>
               <span class="text-sm font-medium text-[var(--text-primary)]">Enable diarization</span>
@@ -1002,7 +1002,7 @@
                 id="diariz-engine"
                 bind:value={diarization_engine}
                 class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                       focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                       focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
               >
                 <option value="pyannote">Local — pyannote (PyTorch, default)</option>
                 <option value="pyannote-ai">Cloud — pyannoteAI hosted API (paid)</option>
@@ -1033,7 +1033,7 @@
                   type="text"
                   bind:value={diarization_model}
                   class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                         focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                 />
                 <p class="text-xs text-[var(--text-muted)] mt-1">HuggingFace model name. Default: <code class="text-xs">pyannote/speaker-diarization-community-1</code> (open weights, CC-BY-4.0). Override to <code class="text-xs">pyannote/speaker-diarization-3.1</code> for the legacy model.</p>
               </div>
@@ -1047,7 +1047,7 @@
                     id="diariz-tier"
                     bind:value={diarization_pyannote_ai_tier}
                     class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                           focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                           focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                   >
                     <option value="community-1">community-1 (~€0.04/hr, open weights)</option>
                     <option value="precision-2">precision-2 (~€0.11/hr, best DER)</option>
@@ -1061,7 +1061,7 @@
                     type="text"
                     bind:value={diarization_pyannote_ai_api_key_env}
                     class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                           focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                           focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                   />
                   <p class="text-xs text-[var(--text-muted)] mt-1">Name of the environment variable holding the key. Default: <code class="text-xs">PYANNOTEAI_API_KEY</code>.</p>
                 </div>
@@ -1089,13 +1089,13 @@
                       placeholder={diarization_pyannote_ai_key_status.is_set ? 'Replace key…' : 'Paste your pyannoteAI API key'}
                       autocomplete="off"
                       class="flex-1 px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                             focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                             focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                     />
                     <button
                       type="button"
                       onclick={savePyannoteApiKey}
                       disabled={saving_pyannote_key || !diarization_pyannote_ai_api_key_input.trim()}
-                      class="px-3 py-2 bg-[var(--accent)] text-on-accent rounded-lg text-sm font-medium disabled:opacity-50"
+                      class="px-3 py-2 bg-fill text-on-fill rounded-lg text-sm font-medium disabled:opacity-50"
                     >{saving_pyannote_key ? 'Saving…' : 'Save key'}</button>
                   </div>
                   <p class="text-xs text-[var(--text-muted)] mt-1">Stored in <code class="text-xs">.env</code> (gitignored, file mode 600). Server restart required to take effect. Get a key at <a href="https://dashboard.pyannote.ai" target="_blank" rel="noopener" class="text-[var(--accent)] hover:underline">dashboard.pyannote.ai</a>.</p>
@@ -1106,7 +1106,7 @@
                     type="checkbox"
                     bind:checked={diarization_fallback_to_local}
                     class="mt-0.5 w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)]
-                           focus:ring-[var(--accent)] focus:ring-2"
+                           focus:ring-[var(--ring)] focus:ring-2"
                   />
                   <div>
                     <span class="text-sm font-medium text-[var(--text-primary)]">Fall back to local pyannote on cloud failure</span>
@@ -1126,7 +1126,7 @@
                   type="text"
                   bind:value={diarization_pyannote_mlx_embedding_model}
                   class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                         focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                 />
                 <p class="text-xs text-[var(--text-muted)] mt-1">MLX wespeaker port from the mlx-community HuggingFace org. Replaces only the embedding stage; segmentation and clustering still run on PyTorch.</p>
               </div>
@@ -1145,7 +1145,7 @@
             type="checkbox"
             bind:checked={perf_pytorch_mps_fallback}
             class="mt-0.5 w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)]
-                   focus:ring-[var(--accent)] focus:ring-2"
+                   focus:ring-[var(--ring)] focus:ring-2"
           />
           <div>
             <span class="text-sm font-medium text-[var(--text-primary)]">Enable MPS CPU fallback (Apple Silicon)</span>
@@ -1184,7 +1184,7 @@
                 loadProviderModels(llm_provider);
               }}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             >
               <option value="anthropic">Anthropic</option>
               <option value="openai">OpenAI</option>
@@ -1230,7 +1230,7 @@
                 <select aria-label="Model"
                   bind:value={llm_model}
                   class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                         focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                 >
                   {#each provider_models as m}
                     <option value={m.id}>
@@ -1251,7 +1251,7 @@
                 <select aria-label="Model"
                   bind:value={llm_model}
                   class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                         focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                 >
                   {#if custom_models.ollama?.length > 0}
                     {#each custom_models.ollama as m}
@@ -1281,7 +1281,7 @@
               <select aria-label="Model"
                 bind:value={llm_model}
                 class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                       focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                       focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
               >
                 {#each groupModelsByProvider(provider_models) as [group, models]}
                   <optgroup label={group}>
@@ -1305,7 +1305,7 @@
               <select aria-label="Model"
                 bind:value={llm_model}
                 class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                       focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                       focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
               >
                 {#each provider_models as m}
                   <option value={m.id}>{formatModelLabel(m)}</option>
@@ -1325,7 +1325,7 @@
               <select aria-label="Model"
                 bind:value={llm_model}
                 class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                       focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                       focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
               >
                 {#if llm_model}
                   <option value={llm_model}>{llm_model}</option>
@@ -1349,7 +1349,7 @@
                   bind:value={llm_custom_model}
                   placeholder={llm_provider === 'openrouter' ? 'e.g., anthropic/claude-opus-4' : llm_provider === 'ollama' ? 'e.g., llama3' : llm_provider === 'openai_compatible' ? 'e.g., qwen2.5-7b-instruct' : `Enter a custom ${llm_provider} model ID`}
                   class="flex-1 px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                         focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                 />
                 <button
                   onclick={() => {
@@ -1396,7 +1396,7 @@
               bind:value={llm_max_tokens}
               min="256" max="32768" step="256"
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             />
           </div>
 
@@ -1408,7 +1408,7 @@
                 bind:value={llm_retry_attempts}
                 min="0" max="10" step="1"
                 class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                       focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                       focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
               />
             </div>
             <div>
@@ -1418,7 +1418,7 @@
                 bind:value={llm_timeout_seconds}
                 min="10" max="600" step="10"
                 class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                       focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                       focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
               />
             </div>
           </div>
@@ -1450,7 +1450,7 @@
                     }
                   }}
                   class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                         focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                 >
                   <option value="">Disabled</option>
                   <option value="anthropic">Anthropic</option>
@@ -1493,7 +1493,7 @@
                       <select aria-label="Fallback model"
                         bind:value={llm_fallback_model}
                         class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                               focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                               focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                       >
                         {#each fallback_provider_models as m}
                           <option value={m.id}>
@@ -1514,7 +1514,7 @@
                       <select aria-label="Fallback model"
                         bind:value={llm_fallback_model}
                         class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                               focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                               focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                       >
                         {#if custom_models.ollama?.length > 0}
                           {#each custom_models.ollama as m}
@@ -1529,7 +1529,7 @@
                     <select aria-label="Fallback model"
                       bind:value={llm_fallback_model}
                       class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                             focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                             focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                     >
                       {#each groupModelsByProvider(fallback_provider_models) as [group, models]}
                         <optgroup label={group}>
@@ -1552,7 +1552,7 @@
                     <select aria-label="Fallback model"
                       bind:value={llm_fallback_model}
                       class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                             focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                             focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                     >
                       {#each fallback_provider_models as m}
                         <option value={m.id}>{formatModelLabel(m)}</option>
@@ -1571,7 +1571,7 @@
                     <select aria-label="Fallback model"
                       bind:value={llm_fallback_model}
                       class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                             focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                             focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                     >
                       {#if llm_fallback_model}
                         <option value={llm_fallback_model}>{llm_fallback_model}</option>
@@ -1591,7 +1591,7 @@
                         bind:value={llm_fallback_custom_model}
                         placeholder={llm_fallback_provider === 'openrouter' ? 'e.g., anthropic/claude-opus-4' : llm_fallback_provider === 'ollama' ? 'e.g., llama3' : llm_fallback_provider === 'openai_compatible' ? 'e.g., qwen2.5-7b-instruct' : `Enter a custom ${llm_fallback_provider} model ID`}
                         class="flex-1 px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                               focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                               focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                       />
                       <button
                         onclick={() => {
@@ -1654,7 +1654,7 @@
                       oninput={(e) => { llm_fallback_max_tokens = parseInt(e.target.value) || null; }}
                       min="256" max="32768" step="256"
                       class="flex-1 px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                             focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                             focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                     />
                     {#if llm_fallback_max_tokens !== null}
                       <button
@@ -1679,7 +1679,7 @@
                         oninput={(e) => { llm_fallback_retry_attempts = parseInt(e.target.value) || null; }}
                         min="0" max="10" step="1"
                         class="flex-1 px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                               focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                               focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                       />
                       {#if llm_fallback_retry_attempts !== null}
                         <button
@@ -1701,7 +1701,7 @@
                         oninput={(e) => { llm_fallback_timeout_seconds = parseInt(e.target.value) || null; }}
                         min="10" max="600" step="10"
                         class="flex-1 px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                               focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                               focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                       />
                       {#if llm_fallback_timeout_seconds !== null}
                         <button
@@ -1728,7 +1728,7 @@
                     bind:value={llm_ollama_base_url}
                     placeholder="http://localhost:11434"
                     class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                           focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                           focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                   />
                 </div>
                 <div>
@@ -1738,7 +1738,7 @@
                     bind:value={llm_ollama_timeout_seconds}
                     min="30" max="1800" step="30"
                     class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                           focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                           focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                   />
                 </div>
               </div>
@@ -1757,7 +1757,7 @@
                     bind:value={llm_oai_compat_base_url}
                     placeholder="http://localhost:1234/v1"
                     class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                           focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                           focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                   />
                 </div>
                 <div>
@@ -1767,7 +1767,7 @@
                     bind:value={llm_oai_compat_timeout_seconds}
                     min="30" max="1800" step="30"
                     class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                           focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                           focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                   />
                 </div>
               </div>
@@ -1778,7 +1778,7 @@
                   bind:value={llm_oai_compat_api_key_env}
                   placeholder="leave empty for unauthenticated local servers"
                   class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                         focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                 />
                 <p class="text-xs text-[var(--text-muted)] mt-1">
                   Name of an environment variable holding the API key (e.g. <code class="text-xs bg-[var(--bg-surface)] px-1 py-0.5 rounded">MY_LOCAL_LLM_KEY</code>). The value never lives in YAML. Most local servers don't authenticate — leave empty if yours doesn't.
@@ -1803,7 +1803,7 @@
             <select id="gen-length-mode"
               bind:value={gen_length_mode}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             >
               <option value="concise">Concise (~150–400 words, TL;DR-first) — recommended</option>
               <option value="standard">Standard (~400–900 words)</option>
@@ -1816,7 +1816,7 @@
             <select id="gen-confidentiality-default"
               bind:value={gen_confidentiality_default}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             >
               <option value="auto">Auto (LLM classifies)</option>
               <option value="public">Public</option>
@@ -1832,7 +1832,7 @@
               type="checkbox"
               bind:checked={gen_generate_email_draft}
               class="mt-0.5 w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)]
-                     focus:ring-[var(--accent)] focus:ring-2"
+                     focus:ring-[var(--ring)] focus:ring-2"
             />
             <div>
               <span class="text-sm font-medium text-[var(--text-primary)]">Generate follow-up email draft</span>
@@ -1845,7 +1845,7 @@
               type="checkbox"
               bind:checked={gen_close_acknowledged_actions}
               class="mt-0.5 w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)]
-                     focus:ring-[var(--accent)] focus:ring-2"
+                     focus:ring-[var(--ring)] focus:ring-2"
             />
             <div>
               <span class="text-sm font-medium text-[var(--text-primary)]">Close acknowledged prior actions</span>
@@ -1860,7 +1860,7 @@
               bind:value={gen_prior_actions_lookback}
               min="0" max="20" step="1"
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             />
             <p class="text-xs text-[var(--text-muted)] mt-1">How many previous meetings to scan for open actions.</p>
           </div>
@@ -1872,7 +1872,7 @@
               rows="3"
               placeholder="AWS&#10;NetApp"
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             ></textarea>
             <p class="text-xs text-[var(--text-muted)] mt-1">One vendor name per line. Each gets a service-feedback sub-section in the template.</p>
           </div>
@@ -1884,7 +1884,7 @@
               bind:value={gen_templates_dir}
               placeholder="templates"
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             />
             <p class="text-xs text-[var(--text-muted)] mt-1">Directory containing .md.j2 Jinja templates.</p>
           </div>
@@ -1901,7 +1901,7 @@
             type="checkbox"
             bind:checked={brief_summarize_with_llm}
             class="mt-0.5 w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)]
-                   focus:ring-[var(--accent)] focus:ring-2"
+                   focus:ring-[var(--ring)] focus:ring-2"
           />
           <div>
             <span class="text-sm font-medium text-[var(--text-primary)]">Summarize briefing with LLM</span>
@@ -1920,7 +1920,7 @@
           <select id="pipeline-mode"
             bind:value={pipeline_mode}
             class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                   focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                   focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
           >
             <option value="automatic">Automatic (process immediately after recording)</option>
             <option value="semi-automatic">Semi-automatic (ask before processing)</option>
@@ -1948,7 +1948,7 @@
               placeholder="~/MeetingMinutesTaker/db/meetings.db"
               aria-invalid={storage_db_path_error ? 'true' : 'false'}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border rounded-lg text-sm text-[var(--text-primary)] font-mono
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]
                      {storage_db_path_error ? 'border-red-500' : 'border-[var(--border-subtle)]'}"
             />
             {#if storage_db_path_error}
@@ -1974,7 +1974,7 @@
               placeholder="~/MeetingMinutesTaker/data"
               aria-invalid={storage_data_dir_error ? 'true' : 'false'}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border rounded-lg text-sm text-[var(--text-primary)] font-mono
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]
                      {storage_data_dir_error ? 'border-red-500' : 'border-[var(--border-subtle)]'}"
             />
             {#if storage_data_dir_error}
@@ -1999,7 +1999,7 @@
               type="checkbox"
               bind:checked={backup_enabled}
               class="w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)]
-                     focus:ring-[var(--accent)] focus:ring-2"
+                     focus:ring-[var(--ring)] focus:ring-2"
             />
             <div>
               <span class="text-sm font-medium text-[var(--text-primary)]">Enable automatic backups</span>
@@ -2014,7 +2014,7 @@
               bind:value={backup_dir}
               placeholder="backups"
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             />
           </div>
 
@@ -2026,7 +2026,7 @@
               bind:value={backup_offsite_dir}
               placeholder="~/Library/CloudStorage/OneDrive-Personal/MeetingMinutesBackup"
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             />
             <p class="text-xs text-[var(--text-muted)] mt-1">
               A folder inside OneDrive, Google Drive, iCloud Drive or Dropbox. Each backup also copies the database,
@@ -2052,7 +2052,7 @@
               type="checkbox"
               bind:checked={backup_offsite_audio}
               class="w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)]
-                     focus:ring-[var(--accent)] focus:ring-2"
+                     focus:ring-[var(--ring)] focus:ring-2"
             />
             <div>
               <span class="text-sm font-medium text-[var(--text-primary)]">Include recordings in the cloud backup</span>
@@ -2253,7 +2253,7 @@
               type="checkbox"
               bind:checked={security_mcp_read_only}
               class="shrink-0 w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)]
-                     focus:ring-[var(--accent)] focus:ring-2"
+                     focus:ring-[var(--ring)] focus:ring-2"
             />
             <div>
               <span class="text-sm font-medium text-[var(--text-primary)]">Read-only for AI assistants</span>
@@ -2269,7 +2269,7 @@
               type="checkbox"
               bind:checked={security_encryption_enabled}
               class="w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)]
-                     focus:ring-[var(--accent)] focus:ring-2"
+                     focus:ring-[var(--ring)] focus:ring-2"
             />
             <div>
               <span class="text-sm font-medium text-[var(--text-primary)]">Enable encryption at rest</span>
@@ -2285,7 +2285,7 @@
                 bind:value={security_encryption_key}
                 placeholder="Fernet encryption key"
                 class="flex-1 px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                       focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                       focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
               />
               <button
                 onclick={async () => {
@@ -2348,13 +2348,13 @@
                 placeholder={security_api_key_status.is_set ? 'Replace key...' : 'Paste or type an API key'}
                 autocomplete="off"
                 class="flex-1 px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                       focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                       focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
               />
               <button
                 type="button"
                 onclick={saveApiKey}
                 disabled={saving_api_key || !security_api_key_input.trim()}
-                class="px-3 py-2 bg-[var(--accent)] text-on-accent rounded-lg text-sm font-medium disabled:opacity-50"
+                class="px-3 py-2 bg-fill text-on-fill rounded-lg text-sm font-medium disabled:opacity-50"
               >{saving_api_key ? 'Saving...' : 'Save key'}</button>
               <button
                 type="button"
@@ -2389,7 +2389,7 @@
               type="checkbox"
               bind:checked={obsidian_enabled}
               class="w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)]
-                     focus:ring-[var(--accent)] focus:ring-2"
+                     focus:ring-[var(--ring)] focus:ring-2"
             />
             <div>
               <span class="text-sm font-medium text-[var(--text-primary)]">Enable Obsidian export</span>
@@ -2404,7 +2404,7 @@
               bind:value={obsidian_vault_path}
               placeholder="~/Documents/Obsidian Vault"
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             />
             <p class="text-xs text-[var(--text-muted)] mt-1">Absolute path to your Obsidian vault root folder.</p>
           </div>
@@ -2453,7 +2453,7 @@
                 notifications_enabled = v === 'auto' ? null : v === 'on';
               }}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             >
               <option value="auto">Auto (on for macOS, off elsewhere)</option>
               <option value="on">Always on</option>
@@ -2466,7 +2466,7 @@
               type="checkbox"
               bind:checked={notifications_sound}
               class="mt-0.5 w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)]
-                     focus:ring-[var(--accent)] focus:ring-2"
+                     focus:ring-[var(--ring)] focus:ring-2"
             />
             <div>
               <span class="text-sm font-medium text-[var(--text-primary)]">Play sound</span>
@@ -2481,7 +2481,7 @@
               bind:value={notifications_click_url_base}
               placeholder="http://localhost:8080/meeting"
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             />
             <p class="text-xs text-[var(--text-muted)] mt-1">Meeting ID is appended to this URL when the user clicks a notification.</p>
           </div>
@@ -2500,7 +2500,7 @@
             bind:value={export_default_out_dir}
             placeholder="data/exports"
             class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                   focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                   focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
           />
           <p class="text-xs text-[var(--text-muted)] mt-1">Relative paths resolve against <code class="text-xs">data_dir</code>.</p>
         </div>
@@ -2518,7 +2518,7 @@
             <select id="log-level"
               bind:value={log_level}
               class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             >
               <option value="DEBUG">DEBUG</option>
               <option value="INFO">INFO</option>
@@ -2538,7 +2538,7 @@
                   bind:value={api_host}
                   placeholder="127.0.0.1"
                   class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                         focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                 />
               </div>
               <div>
@@ -2548,7 +2548,7 @@
                   bind:value={api_port}
                   min="1" max="65535" step="1"
                   class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                         focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                 />
               </div>
             </div>
@@ -2559,7 +2559,7 @@
                 rows="4"
                 placeholder="http://localhost:8080"
                 class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                       focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                       focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
               ></textarea>
             </div>
           </div>
@@ -2575,7 +2575,7 @@
                   bind:value={disk_default_planned_minutes}
                   min="5" max="480" step="5"
                   class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                         focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                 />
               </div>
               <div>
@@ -2585,7 +2585,7 @@
                   bind:value={disk_flac_compression_factor}
                   min="0.3" max="1.0" step="0.05"
                   class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                         focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                 />
               </div>
               <div>
@@ -2595,7 +2595,7 @@
                   bind:value={disk_watchdog_interval_seconds}
                   min="5" max="300" step="5"
                   class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                         focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                 />
               </div>
               <div>
@@ -2605,7 +2605,7 @@
                   bind:value={disk_watchdog_graceful_stop_factor}
                   min="0.1" max="1.0" step="0.1"
                   class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                         focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                         focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                 />
               </div>
             </div>
@@ -2625,7 +2625,7 @@
             checked={$theme === 'dark'}
             onchange={() => theme.toggle()}
             class="w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)]
-                   focus:ring-[var(--accent)] focus:ring-2"
+                   focus:ring-[var(--ring)] focus:ring-2"
           />
           <div>
             <span class="text-sm font-medium text-[var(--text-primary)]">Dark mode</span>
@@ -2640,8 +2640,8 @@
           <button
             onclick={saveConfig}
             disabled={saving}
-            class="px-5 py-2 bg-[var(--accent)] text-on-accent rounded-lg text-sm font-medium
-                   hover:bg-[var(--accent-hover)] disabled:opacity-50 transition-colors duration-150"
+            class="px-5 py-2 bg-fill text-on-fill rounded-lg text-sm font-medium
+                   hover:bg-fill-hover disabled:opacity-50 transition-colors duration-150"
           >
             {saving ? 'Saving…' : 'Save'}
           </button>

@@ -13,6 +13,8 @@
   import MeetingDetail from '$lib/components/MeetingDetail.svelte';
   import MeetingList from '$lib/components/MeetingList.svelte';
   import MeetingTypeBadge from '$lib/components/MeetingTypeBadge.svelte';
+  import Icon from '$lib/components/Icon.svelte';
+  import Key from '$lib/components/Key.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import UploadModal from '$lib/components/UploadModal.svelte';
 
@@ -79,7 +81,7 @@
   let showUploadModal = $state(false);
   let uploadToastMsg = $state('');
 
-  // Search, typed in the box at the top
+  // Search, typed in the box in the sidebar
   let searchResults = $state([]);
   let searchTotal = $state(0);
   let loadingMore = $state(false);
@@ -402,42 +404,38 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div class="flex h-[calc(100%+3rem)] -m-6">
+<div class="flex h-[calc(100%+4.5rem)] -mx-8 -my-9">
   <!-- Left panel: search and view on top, meetings below -->
   <div
     bind:this={leftPanel}
-    class="{detailOpen ? 'hidden lg:flex' : 'flex'} flex-col w-full lg:w-80 xl:w-96 shrink-0
-           border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+    class="{detailOpen ? 'hidden lg:flex' : 'flex'} flex-col w-full lg:w-[308px] min-[1400px]:w-[376px] shrink-0
+           border-r border-[var(--border-soft)]"
   >
-    <div class="shrink-0 px-4 py-3 border-b border-[var(--border-subtle)]">
-      <div class="flex items-center justify-between">
-        <div role="group" aria-label="Show meetings as" class="inline-flex rounded-lg border border-[var(--border-subtle)] overflow-hidden text-xs font-medium">
-          {#each [['list', 'List'], ['calendar', 'Calendar']] as [key, label]}
-            <button
-              onclick={() => setView(key)}
-              aria-pressed={view === key}
-              class="px-3 py-1.5 transition-colors {view === key
-                ? 'bg-accent/10 text-[var(--accent)]'
-                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'}"
-            >{label}</button>
-          {/each}
-        </div>
-        <button
-          onclick={handleUploadClick}
-          class="inline-flex items-center gap-1 px-2 py-1.5 rounded-md text-xs text-[var(--text-secondary)] hover:text-[var(--accent)] hover:bg-[var(--bg-surface-hover)] transition-colors"
-          title="Add a meeting from a transcript file"
-        >
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-          </svg>
-          Upload transcript
-        </button>
-      </div>
+    <div class="shrink-0 flex items-center gap-1 h-12 pl-3.5 pr-2 border-b border-[var(--border-soft)]">
+      <h1 class="flex-1 text-sm font-semibold text-[var(--text-primary)]">Meetings</h1>
+      <button
+        onclick={() => setView(view === 'calendar' ? 'list' : 'calendar')}
+        aria-pressed={view === 'calendar'}
+        aria-label="Calendar"
+        title={view === 'calendar' ? 'Show the list' : 'Show a calendar'}
+        class="p-2 rounded-lg transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]
+               {view === 'calendar' ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}"
+      >
+        <Icon name="calendar" class="w-[15px] h-[15px]" />
+      </button>
+      <button
+        onclick={handleUploadClick}
+        aria-label="Upload transcript"
+        title="Add a meeting from a transcript file"
+        class="p-2 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors"
+      >
+        <Icon name="plus" class="w-[15px] h-[15px]" />
+      </button>
     </div>
 
     <div class="flex-1 overflow-y-auto">
       {#if view === 'calendar'}
-        <div class="border-b border-[var(--border-subtle)]">
+        <div class="border-b border-[var(--border-soft)]">
           <CalendarMonth
             year={currentYear}
             month={currentMonth}
@@ -452,10 +450,10 @@
 
       {#if query}
         <!-- Search results -->
-        <div class="px-4 py-2">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-xs text-[var(--text-muted)] uppercase tracking-wide">
-              Search Results{isSearching || searchError ? '' : ` (${searchTotal})`}
+        <div>
+          <div class="sticky top-0 z-10 flex items-center justify-between h-[30px] px-3.5 bg-raised">
+            <span class="text-[0.8125rem] font-medium text-[var(--text-muted)]">
+              Search results{isSearching || searchError ? '' : ` (${searchTotal})`}
             </span>
             <button onclick={clearSearch} class="text-xs text-[var(--accent)] hover:underline">Clear</button>
           </div>
@@ -466,23 +464,21 @@
           {:else if searchResults.length === 0}
             <p class="text-sm text-[var(--text-muted)] py-4 text-center">No results found</p>
           {:else}
-            <div class="space-y-2">
+            <div>
               {#each searchResults as result (result.id)}
                 <button
                   onclick={() => openMeeting(result.id)}
                   data-meeting-row={result.id}
-                  class="w-full text-left p-3 rounded-lg border transition-colors duration-150
-                         {selectedMeetingId === result.id
-                             ? 'border-[var(--accent)] bg-accent/5'
-                             : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)]'}"
+                  class="w-full text-left py-2.5 px-3.5 border-b border-[var(--border-soft)] transition-colors duration-100 hover:bg-[var(--bg-surface-hover)] focus-visible:-outline-offset-2
+                         {selectedMeetingId === result.id ? 'bg-[var(--bg-surface-hover)] shadow-[inset_0_0_0_1px_var(--ring)]' : ''}"
                 >
                   <div class="text-sm font-medium text-[var(--text-primary)] truncate">{result.title || 'Untitled'}</div>
-                  <div class="flex items-center gap-2 mt-1">
+                  <div class="flex items-center justify-between gap-2 mt-0.5 text-[0.8125rem] text-[var(--text-muted)]">
                     <MeetingTypeBadge type={result.type} />
-                    <span class="text-xs text-[var(--text-muted)]">{formatDay(result.date)}</span>
+                    <span class="shrink-0">{formatDay(result.date)}</span>
                   </div>
                   {#if result.snippet}
-                    <p class="text-xs text-[var(--text-secondary)] mt-1 line-clamp-2">{#each snippetParts(result.snippet) as part}{#if part.hit}<mark class="bg-transparent font-semibold text-[var(--text-primary)]">{part.text}</mark>{:else}{part.text}{/if}{/each}</p>
+                    <p class="text-[0.8125rem] text-[var(--text-secondary)] mt-1 line-clamp-2">{#each snippetParts(result.snippet) as part}{#if part.hit}<mark class="bg-transparent font-semibold text-[var(--text-primary)]">{part.text}</mark>{:else}{part.text}{/if}{/each}</p>
                   {/if}
                 </button>
               {/each}
@@ -532,6 +528,12 @@
         />
       {/if}
     </div>
+
+    <div class="shrink-0 hidden lg:flex flex-wrap gap-x-4 gap-y-2 px-3.5 py-3 border-t border-[var(--border-soft)] text-[0.8125rem] text-[var(--text-muted)]">
+      <span class="flex items-center gap-1.5"><Key>J</Key><Key>K</Key>Move</span>
+      <span class="flex items-center gap-1.5"><Key>↵</Key>Open</span>
+      <span class="flex items-center gap-1.5"><Key>1–6</Key>Tabs</span>
+    </div>
   </div>
 
   <!-- Right panel: Meeting detail -->
@@ -579,7 +581,7 @@
 />
 
 {#if uploadToastMsg}
-  <div class="fixed bottom-4 right-4 z-40 px-4 py-2 rounded-lg bg-[var(--accent)] text-on-accent text-sm shadow-lg">
+  <div class="fixed bottom-4 right-4 z-40 px-4 py-2 rounded-lg bg-fill text-on-fill text-sm shadow-lg">
     {uploadToastMsg}
   </div>
 {/if}

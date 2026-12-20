@@ -17,20 +17,18 @@
   let { decision } = $props();
 </script>
 
-<div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-4 hover:bg-[var(--bg-surface-hover)] transition-colors duration-150">
+<div class="py-3.5 border-t border-[var(--border-soft)]">
   <!-- The description is markdown: it can carry the options considered as a nested list. -->
   <div class="decision-text text-[var(--text-primary)]">
     <MarkdownRenderer content={decision.description} />
   </div>
   {#if decision.rationale}
-    <p class="text-sm text-[var(--text-secondary)] mt-1.5">
-      <span class="font-medium">Why:</span> {decision.rationale}
-    </p>
+    <p class="max-w-3xl mt-1 text-[0.9375rem] leading-normal text-[var(--text-secondary)]">{decision.rationale}</p>
   {/if}
-  <div class="flex items-center gap-2 mt-2 text-xs text-[var(--text-secondary)]">
+  <div class="flex items-center gap-2 mt-1.5 text-[0.8125rem] text-[var(--text-muted)]">
     {#if decision.made_by}
-      <span>Made by: {decision.made_by}</span>
-      <span class="text-[var(--text-muted)]">-</span>
+      <span>{decision.made_by}</span>
+      {#if decision.meeting_title}<span aria-hidden="true">·</span>{/if}
     {/if}
     {#if decision.meeting_title}
       <a
@@ -45,6 +43,6 @@
 
 <style>
   /* The decision itself (first paragraph) stands out from the options under it. */
-  .decision-text :global(.markdown-content) { font-size: 0.875rem; }
+  .decision-text :global(.markdown-content) { font-size: 1rem; line-height: 1.45; max-width: 48rem; }
   .decision-text :global(.markdown-content > p:first-child) { font-weight: 500; }
 </style>

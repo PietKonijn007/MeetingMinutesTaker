@@ -165,18 +165,18 @@
                 bind:value={editName}
                 placeholder="Name"
                 class="w-full px-2 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded text-lg font-bold text-[var(--text-primary)]
-                       focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                       focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
               />
               <input
                 type="email"
                 bind:value={editEmail}
                 placeholder="Email (optional)"
                 class="w-full px-2 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded text-sm text-[var(--text-secondary)]
-                       focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                       focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
               />
             </div>
           {:else}
-            <h1 class="text-2xl font-semibold text-[var(--text-primary)] truncate">{person.name || 'Unknown'}</h1>
+            <h1 class="text-title text-[var(--text-primary)] truncate">{person.name || 'Unknown'}</h1>
             {#if person.email}
               <p class="text-sm text-[var(--text-secondary)] truncate">{person.email}</p>
             {/if}
@@ -189,8 +189,8 @@
           <button
             onclick={savePerson}
             disabled={saving}
-            class="px-3 py-1.5 bg-[var(--accent)] text-on-accent text-sm font-medium rounded-lg
-                   hover:opacity-90 disabled:opacity-50 transition-opacity"
+            class="px-3 py-1.5 bg-fill text-on-fill text-sm font-medium rounded-lg
+                   hover:bg-fill-hover disabled:opacity-50 transition-opacity"
           >
             {saving ? 'Saving...' : 'Save'}
           </button>
@@ -205,8 +205,8 @@
         {:else}
           <a
             href={`/brief?person=${id}`}
-            class="px-3 py-1.5 text-sm text-on-accent bg-[var(--accent)] rounded-lg
-                   hover:opacity-90 transition-opacity"
+            class="px-3 py-1.5 text-sm text-on-fill bg-fill rounded-lg
+                   hover:bg-fill-hover transition-opacity"
             title="Open the pre-meeting briefing for this person"
           >
             Start a briefing →
@@ -255,11 +255,11 @@
     </div>
 
     <!-- Meeting history -->
-    <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-4">Meeting History</h2>
+    <h2 class="text-sm font-semibold text-[var(--text-primary)] pb-1.5">Meetings</h2>
     {#if meetings.length > 0}
-      <div class="space-y-3 mb-8">
+      <div class="mb-9">
         {#each meetings as meeting (meeting.id || meeting.meeting_id)}
-          <MeetingCard meeting={{ ...meeting, id: meeting.id || meeting.meeting_id, type: meeting.type || meeting.meeting_type }} view="list" />
+          <MeetingCard meeting={{ ...meeting, id: meeting.id || meeting.meeting_id, type: meeting.type || meeting.meeting_type }} />
         {/each}
         {#if meetings.length < meetingsTotal}
           <button
@@ -277,8 +277,8 @@
 
     <!-- Action items -->
     {#if person.action_items?.length}
-      <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-4">Action Items</h2>
-      <div class="space-y-1">
+      <h2 class="text-sm font-semibold text-[var(--text-primary)] pb-1.5">Action items</h2>
+      <div>
         {#each person.action_items as item}
           <ActionItemRow {item} />
         {/each}
@@ -306,12 +306,12 @@
       </p>
 
       <div class="mb-4">
-        <label for="merge-target" class="block text-xs font-medium text-[var(--text-secondary)] mb-1.5 uppercase tracking-wider">Target person</label>
+        <label for="merge-target" class="block text-xs font-medium text-[var(--text-secondary)] mb-1.5 ">Target person</label>
         <select
           id="merge-target"
           bind:value={mergeTargetId}
           class="w-full px-3 py-2 bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                 focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
         >
           <option value="">Select a person…</option>
           {#each allPeople as p}
@@ -326,7 +326,7 @@
         <input
           type="checkbox"
           bind:checked={mergeRenameActions}
-          class="mt-0.5 w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)] focus:ring-[var(--accent)]"
+          class="mt-0.5 w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)] focus:ring-[var(--ring)]"
         />
         <div class="text-xs">
           <span class="text-[var(--text-primary)]">Rename owner/maker in action items and decisions</span>
@@ -348,8 +348,8 @@
         <button
           onclick={performMerge}
           disabled={merging || !mergeTargetId}
-          class="px-3 py-1.5 text-sm font-medium text-on-accent bg-[var(--accent)] rounded-lg
-                 hover:opacity-90 disabled:opacity-50 transition-opacity"
+          class="px-3 py-1.5 text-sm font-medium text-on-fill bg-fill rounded-lg
+                 hover:bg-fill-hover disabled:opacity-50 transition-opacity"
         >
           {merging ? 'Merging…' : 'Merge'}
         </button>

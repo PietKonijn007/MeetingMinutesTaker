@@ -224,7 +224,7 @@
             placeholder="Meeting title"
             class="w-full px-3 py-2 text-sm bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
                    text-[var(--text-primary)] placeholder:text-[var(--text-muted)]
-                   focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
+                   focus:outline-none focus:ring-1 focus:ring-[var(--ring)] focus:border-[var(--accent)]"
           />
         </div>
 
@@ -238,7 +238,7 @@
               bind:value={dateValue}
               class="w-full px-3 py-2 text-sm bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
                      text-[var(--text-primary)]
-                     focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
+                     focus:outline-none focus:ring-1 focus:ring-[var(--ring)] focus:border-[var(--accent)]"
             />
           </div>
           <div>
@@ -249,7 +249,7 @@
               bind:value={timeValue}
               class="w-full px-3 py-2 text-sm bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
                      text-[var(--text-primary)]
-                     focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
+                     focus:outline-none focus:ring-1 focus:ring-[var(--ring)] focus:border-[var(--accent)]"
             />
           </div>
         </div>
@@ -264,7 +264,7 @@
             placeholder="Alice, Bob, Charlie"
             class="w-full px-3 py-2 text-sm bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
                    text-[var(--text-primary)] placeholder:text-[var(--text-muted)]
-                   focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
+                   focus:outline-none focus:ring-1 focus:ring-[var(--ring)] focus:border-[var(--accent)]"
           />
         </div>
 
@@ -277,7 +277,7 @@
               bind:value={meetingType}
               class="w-full px-3 py-2 text-sm bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
                      text-[var(--text-primary)]
-                     focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
+                     focus:outline-none focus:ring-1 focus:ring-[var(--ring)] focus:border-[var(--accent)]"
             >
               <option value="">Auto-detect</option>
               {#each meetingTypes as t}
@@ -292,7 +292,7 @@
               bind:value={language}
               class="w-full px-3 py-2 text-sm bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
                      text-[var(--text-primary)]
-                     focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
+                     focus:outline-none focus:ring-1 focus:ring-[var(--ring)] focus:border-[var(--accent)]"
             >
               {#each languages as lang}
                 <option value={lang.code}>{lang.name}</option>
@@ -327,8 +327,8 @@
         <button
           onclick={handleUpload}
           disabled={!file || uploading}
-          class="px-4 py-2 text-sm font-medium text-on-accent rounded-lg transition-colors duration-150
-                 bg-[var(--accent)] hover:bg-[var(--accent-hover)]
+          class="px-4 py-2 text-sm font-medium text-on-fill rounded-lg transition-colors duration-150
+                 bg-fill hover:bg-fill-hover
                  disabled:opacity-50 disabled:cursor-not-allowed
                  flex items-center gap-2"
         >

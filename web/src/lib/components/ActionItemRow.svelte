@@ -1,8 +1,17 @@
 <script>
   import { formatDue, isOverdue } from '$lib/actions.js';
   import { api } from '$lib/api.js';
+  import { goto } from '$app/navigation';
+  import PersonAvatar from './PersonAvatar.svelte';
 
   /**
+   * One confirmed or rejected action, on one line. Proposals are in ReviewList.
+   * With `showMeeting` the owner, due date and meeting are in columns; inside a
+   * meeting there is only the due date and the owner's initials. When there is
+   * little room, they go under the text.
+   *
+   * With the row focused, Space checks it off, E edits and Enter opens the meeting.
+   *
    * @type {{
    *   item: {
    *     id?: string,
@@ -27,10 +36,9 @@
 
   const itemId = $derived(item.action_item_id || item.id);
   const proposalState = $derived(item.proposal_state || 'confirmed');
-  const isProposed = $derived(proposalState === 'proposed');
   const isRejected = $derived(proposalState === 'rejected');
   const isDone = $derived(item.status === 'done');
-  const overdue = $derived(isOverdue(item) && !isProposed && !isRejected);
+  const overdue = $derived(isOverdue(item) && !isRejected);
 
   async function patch(payload, optimistic) {
     if (!itemId) {
@@ -50,17 +58,12 @@
   }
 
   async function toggleStatus() {
-    if (isProposed) return; // can't tick a proposal
     const newStatus = isDone ? 'open' : 'done';
     await patch({ status: newStatus }, { status: newStatus });
   }
 
   async function accept() {
     await patch({ proposal_state: 'confirmed' }, { proposal_state: 'confirmed' });
-  }
-
-  async function reject() {
-    await patch({ proposal_state: 'rejected' }, { proposal_state: 'rejected' });
   }
 
   function startEdit() {
@@ -88,167 +91,134 @@
   function cancelEdit() {
     editing = false;
   }
+
+  /** After checking it off, the row moves to Completed: go on with the row now in its place. */
+  async function toggleAndMoveOn(row) {
+    const at = [...document.querySelectorAll('[data-action-row]')].indexOf(row);
+    await toggleStatus();
+    for (let waited = 0; waited < 3000 && row.isConnected; waited += 100) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (!row.isConnected && document.activeElement === document.body) {
+      /** @type {HTMLElement} */ (document.querySelectorAll('[data-action-row]')[at])?.focus();
+    }
+  }
+
+  function handleKeydown(e) {
+    if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === ' ' && !isRejected) toggleAndMoveOn(e.currentTarget);
+    else if (e.key.toLowerCase() === 'e' && !isDone && !isRejected) startEdit();
+    else if (e.key === 'Enter' && showMeeting) goto(`/meeting/${item.meeting_id}`);
+    else return;
+    e.preventDefault();
+  }
+
+  const field = `h-[30px] px-2 text-sm rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]`;
+  const button = `h-[30px] px-2.5 rounded-lg text-[0.8125rem] font-medium border border-[var(--border-subtle)] text-[var(--text-secondary)]
+    hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-40 transition-colors duration-100`;
 </script>
 
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
-  class="group flex items-start gap-3 p-3 rounded-lg transition-colors duration-150
-         {isProposed
-           ? 'bg-[var(--bg-surface)] border border-dashed border-accent/40'
-           : 'hover:bg-[var(--bg-surface-hover)]'}
-         {isRejected ? 'opacity-50' : ''}
-         {overdue ? 'border-l-2 border-[var(--warning)]' : ''}"
+  role="group"
+  aria-label={item.description}
+  tabindex="-1"
+  data-action-row
+  onkeydown={handleKeydown}
+  class="frame border-b border-[var(--border-soft)] hover:bg-raised focus:outline-none focus:bg-[var(--bg-surface-hover)] focus:shadow-[inset_0_0_0_1px_var(--ring)] transition-colors duration-100"
 >
-  {#if isProposed}
-    <span
-      class="mt-0.5 shrink-0 w-5 h-5 rounded-full border-2 border-dashed border-accent/60 flex items-center justify-center text-[var(--accent)]"
-      title="Proposed — needs review"
-      aria-label="Proposed action — needs review"
-    >
-      <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 6v6m0 4h.01" />
-      </svg>
-    </span>
-  {:else}
-    <button
-      onclick={toggleStatus}
-      disabled={loading}
-      class="mt-0.5 shrink-0 w-5 h-5 rounded border-2 flex items-center justify-center transition-all duration-150
-             {isDone
-               ? 'bg-green-700 border-green-700 text-white'
-               : 'border-[var(--border-subtle)] hover:border-[var(--accent)]'}"
-      aria-label={isDone ? 'Mark as open' : 'Mark as done'}
-    >
-      {#if isDone}
-        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
-        </svg>
-      {/if}
-    </button>
-  {/if}
-
-  <div class="flex-1 min-w-0">
-    {#if editing}
-      <div class="space-y-2">
-        <input
-          type="text"
-          bind:value={draft.description}
-          class="w-full text-sm px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-primary)]"
-          placeholder="Description"
-        />
-        <div class="flex gap-2 flex-wrap">
-          <input
-            type="text"
-            bind:value={draft.owner}
-            class="text-xs px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-primary)]"
-            placeholder="Owner"
-          />
-          <input
-            type="date"
-            bind:value={draft.due_date}
-            class="text-xs px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-primary)]"
-          />
-          <button
-            onclick={saveEdit}
-            disabled={loading || !draft.description.trim()}
-            class="text-xs px-2 py-1 rounded bg-[var(--accent)] text-on-accent hover:opacity-90 disabled:opacity-40"
-          >
-            Save
-          </button>
-          <button
-            onclick={cancelEdit}
-            disabled={loading}
-            class="text-xs px-2 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)]"
-          >
-            Cancel
-          </button>
-        </div>
-      </div>
-    {:else}
-      <p class="text-sm text-[var(--text-primary)]
-                {isDone ? 'line-through opacity-60' : ''}
-                {isRejected ? 'line-through' : ''}">
-        {item.description}
-      </p>
-      <div class="flex items-center gap-2 mt-1 flex-wrap">
-        {#if isProposed}
-          <span class="text-xs uppercase tracking-wide px-1.5 py-0.5 rounded bg-accent/10 text-[var(--accent)] font-medium">
-            Proposed
-          </span>
-        {/if}
-        {#if isRejected}
-          <span class="text-xs uppercase tracking-wide px-1.5 py-0.5 rounded bg-text-muted/15 text-[var(--text-muted)] font-medium">
-            Rejected
-          </span>
-        {/if}
-        {#if item.owner}
-          <span class="text-xs text-[var(--text-secondary)]">{item.owner}</span>
-        {/if}
-        {#if item.due_date}
-          <span class="text-xs {overdue ? 'text-[var(--warning-text)] font-medium' : 'text-[var(--text-muted)]'}">
-            {overdue ? 'Overdue: ' : 'Due '}{formatDue(item)}
-          </span>
-        {/if}
-        {#if showMeeting && item.meeting_title}
-          <a
-            href="/meeting/{item.meeting_id}"
-            class="text-xs text-[var(--accent)] hover:underline"
-          >
-            from {item.meeting_title}
-          </a>
-        {/if}
-      </div>
-    {/if}
-  </div>
-
-  {#if isProposed && !editing}
-    <div class="flex items-center gap-1 shrink-0">
+  {#if editing}
+    <div class="flex gap-2 flex-wrap py-2 pr-2" class:pl-5={showMeeting}>
+      <!-- svelte-ignore a11y_autofocus -->
+      <input
+        type="text" bind:value={draft.description} aria-label="Description" autofocus
+        onkeydown={(e) => { if (e.key === 'Enter') saveEdit(); else if (e.key === 'Escape') cancelEdit(); }}
+        class="flex-1 min-w-[16rem] {field}"
+      />
+      <input type="text" bind:value={draft.owner} aria-label="Owner" placeholder="Owner" class="w-36 {field}" />
+      <input type="date" bind:value={draft.due_date} aria-label="Due date" class={field} />
       <button
-        onclick={accept}
-        disabled={loading}
-        class="text-xs px-2 py-1 rounded bg-green-700 text-white hover:bg-green-800 disabled:opacity-40"
-        aria-label="Accept proposal"
-        title="Accept — adds this to the tracked actions"
-      >
-        Accept
-      </button>
-      <button
-        onclick={startEdit}
-        disabled={loading}
-        class="text-xs px-2 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)] disabled:opacity-40"
-        aria-label="Edit proposal"
-        title="Edit before accepting"
-      >
-        Edit
-      </button>
-      <button
-        onclick={reject}
-        disabled={loading}
-        class="text-xs px-2 py-1 rounded border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] disabled:opacity-40"
-        aria-label="Reject proposal"
-        title="Reject — drops this proposal"
-      >
-        Reject
-      </button>
+        onclick={saveEdit}
+        disabled={loading || !draft.description.trim()}
+        class="h-[30px] px-3 rounded-lg text-[0.8125rem] font-medium bg-fill text-on-fill hover:bg-fill-hover disabled:opacity-40"
+      >Save</button>
+      <button onclick={cancelEdit} disabled={loading} class={button}>Cancel</button>
     </div>
-  {:else if isRejected}
-    <button
-      onclick={accept}
-      disabled={loading}
-      class="text-xs px-2 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)] disabled:opacity-40 shrink-0"
-      title="Restore — confirm this action"
-    >
-      Restore
-    </button>
-  {:else if !isDone && !editing}
-    <button
-      onclick={startEdit}
-      disabled={loading}
-      class="text-xs px-2 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] disabled:opacity-40 shrink-0
-             opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-150"
-      aria-label="Edit action"
-      title="Change the text, owner or due date"
-    >
-      Edit
-    </button>
+  {:else}
+    <div class="item group" class:wide={showMeeting} class:opacity-60={isRejected}>
+      {#if isRejected}
+        <span></span>
+      {:else}
+        <button
+          onclick={toggleStatus}
+          disabled={loading}
+          class="w-4 h-4 rounded-[5px] border-[1.5px] flex items-center justify-center transition-colors duration-100
+                 {isDone ? 'bg-fill border-transparent text-on-fill' : 'border-[var(--text-muted)] hover:border-[var(--accent)]'}"
+          aria-label={isDone ? 'Mark as open' : 'Mark as done'}
+        >
+          {#if isDone}
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
+            </svg>
+          {/if}
+        </button>
+      {/if}
+
+      <p class="text text-sm leading-snug text-[var(--text-primary)] {isDone || isRejected ? 'line-through opacity-70' : ''}">{item.description}</p>
+
+      <div class="meta text-[0.8125rem] text-[var(--text-secondary)]">
+        {#if showMeeting}
+          <span class="owner">{#if item.owner}<PersonAvatar name={item.owner} size="xs" /><span class="truncate">{item.owner}</span>{/if}</span>
+        {/if}
+        <span
+          class="due {overdue ? 'text-[var(--warning-text)]' : showMeeting ? '' : 'text-[var(--text-muted)]'}"
+          title={overdue ? 'Overdue' : undefined}
+        >{#if overdue}<span class="sr-only">Overdue: </span>{/if}{formatDue(item)}</span>
+        {#if showMeeting}
+          <span class="meeting">
+            {#if item.meeting_title}<a href="/meeting/{item.meeting_id}" title={item.meeting_title} class="hover:text-[var(--text-primary)] hover:underline">{item.meeting_title}</a>{/if}
+          </span>
+        {:else if item.owner}
+          <PersonAvatar name={item.owner} size="xs" />
+        {/if}
+      </div>
+
+      <div class="edit">
+        {#if isRejected}
+          <button onclick={accept} disabled={loading} class="text-[0.8125rem] text-[var(--accent)] hover:underline" title="Restore: confirms this action">Restore</button>
+        {:else if !isDone}
+          <button
+            onclick={startEdit}
+            disabled={loading}
+            title="Change the text, owner or due date"
+            aria-label="Edit action"
+            class="text-[0.8125rem] text-[var(--text-muted)] hover:text-[var(--text-primary)]
+                   opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-100"
+          >Edit</button>
+        {/if}
+      </div>
+    </div>
   {/if}
 </div>
+
+<style>
+  .frame { container-type: inline-size; }
+  .item { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; column-gap: 12px; align-items: center; min-height: 38px; padding-block: 6px; }
+  .meta { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+  .edit { min-width: 3.25rem; text-align: right; }
+  .wide { padding-inline: 20px; }
+  .owner { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .meeting { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+  @container (min-width: 50rem) {
+    .wide .owner { width: 10.5rem; }
+    .wide .due { width: 6.5rem; }
+    .wide .meeting { width: 15rem; }
+  }
+  @container (max-width: 49.99rem) {
+    .wide { grid-template: 'check text edit' auto 'none meta edit' auto / 16px minmax(0, 1fr) auto; }
+    .wide .text { grid-area: text; }
+    .wide .meta { grid-area: meta; margin-top: 4px; }
+    .wide .edit { grid-area: edit; }
+  }
+</style>
