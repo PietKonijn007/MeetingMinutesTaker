@@ -19,7 +19,7 @@ export function dateKey(d) {
   return `${d.getFullYear()}-${month}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function daysFrom(d, days) {
+export function daysFrom(d, days) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days);
 }
 

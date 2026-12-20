@@ -981,7 +981,7 @@ Open [http://localhost:8080](http://localhost:8080) in your browser. The API doc
 | **Onboarding** | `/onboarding` | 11 diagnostic checks with per-check retry and copy-paste fix hints. Auto-opens on first visit when the `meetings` table is empty. |
 | **Meetings** | `/` | All meetings, newest first, or a month calendar, with the selected meeting beside it. Search. |
 | **Meeting Detail** | `/meeting/:id` | Full minutes, transcript with audio player, action items, decisions, tags. **Export dropdown** (Markdown / PDF / DOCX / Obsidian) next to the Regenerate button. Shows "Part of series: ... →" when the meeting belongs to a recurring series. |
-| **Action Items** | `/actions` | The tracked-actions view. Confirmed / Proposed / All chip filter (defaults to Confirmed), plus owner, status, and overdue filters. Check items off, or switch to Proposed to triage extractions waiting for review. |
+| **Action Items** | `/actions` | The tracked-actions view. Confirmed / Proposed / All chip filter (defaults to Confirmed), plus owner and status filters. Grouped by due date, with overdue items first. Check items off, or switch to Proposed to triage extractions waiting for review. |
 | **Decisions** | `/decisions` | Chronological log of all decisions, grouped by date. |
 | **Series** | `/series` | All detected recurring meeting series. Shows title, cadence (weekly/biweekly/monthly), member count, and last meeting date. |
 | **Series Detail** | `/series/:id` | Timeline of all member meetings, cross-meeting action items, decisions, recurring topics, plus a "Export all meetings (ZIP)" bulk action. |
@@ -1068,7 +1068,11 @@ Per-row decisions and the bulk Accept all / Reject all buttons all hit the same 
 
 The top of the page has a chip group: **Confirmed | Proposed | All**, defaulting to **Confirmed**. Switch to **Proposed** to triage the entire workspace's backlog from one place — proposals render with the same Accept / Edit / Reject controls.
 
-Filters that still work in every view: owner dropdown, status (open/done), overdue. The owner dropdown is built from whatever items match the current chip filter, so it'll narrow naturally as you triage.
+The list is split by due date, soonest first: **Overdue**, **Next 7 days**, **Later** and **No date**. Something due today is under Next 7 days, not overdue. A due date that is text, such as "next week", is shown as it is and counts as No date. **Completed** and **Rejected or cancelled** are at the end. Click a heading to fold a group; the app remembers it.
+
+To set or change a date, point at an action and click **Edit**.
+
+Filters that still work in every view: owner dropdown and status (open/done). The owner dropdown is built from whatever items match the current chip filter, so it'll narrow naturally as you triage.
 
 #### Clearing a backlog after upgrading
 
