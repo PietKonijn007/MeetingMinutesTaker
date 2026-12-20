@@ -980,7 +980,7 @@ Open [http://localhost:8080](http://localhost:8080) in your browser. The API doc
 |------|-----|---------------|
 | **Onboarding** | `/onboarding` | 11 diagnostic checks with per-check retry and copy-paste fix hints. Auto-opens on first visit when the `meetings` table is empty. |
 | **Meetings** | `/` | All meetings, newest first, or a month calendar, with the selected meeting beside it. Search. |
-| **Meeting Detail** | `/meeting/:id` | Full minutes, transcript with audio player, action items, decisions, tags. **Export dropdown** (Markdown / PDF / DOCX / Obsidian) next to the Regenerate button. Shows "Part of series: ... →" when the meeting belongs to a recurring series. |
+| **Meeting Detail** | `/meeting/:id` | Full minutes, transcript with audio player, action items, decisions, tags. **Export dropdown** (Markdown / PDF / DOCX / Obsidian) beside the tabs. Shows "Part of series: ... →" when the meeting belongs to a recurring series. |
 | **Action Items** | `/actions` | The tracked-actions view. Confirmed / Proposed / All chip filter (defaults to Confirmed), plus owner and status filters. Grouped by due date, with overdue items first. Check items off, or switch to Proposed to triage extractions waiting for review. |
 | **Decisions** | `/decisions` | Chronological log of all decisions, grouped by date. |
 | **Series** | `/series` | All detected recurring meeting series. Shows title, cadence (weekly/biweekly/monthly), member count, and last meeting date. |
@@ -1030,12 +1030,12 @@ Changing the type or transcribing again asks for confirmation first. Only one of
 
 Renaming rewrites the embedded `# Title` heading in `data/minutes/{id}.md` and the `metadata.title` field in `data/minutes/{id}.json`, refreshes the full-text-search index, mirrors the new title to `data/notes/{id}.json` (so a later regeneration won't overwrite it), and renames the Obsidian export file. The internal data files in `recordings/`, `transcripts/`, `minutes/`, and `notes/` are keyed by `meeting_id` (UUID) and stay put — only their contents change where the title is embedded.
 
-**Six tabs** (in a narrow window they scroll sideways):
+**Six tabs**, which stay in view while you scroll (in a narrow window they scroll sideways). **Export** is beside them: download as Markdown, PDF or Word. In a narrow window it is only an icon.
 
 | Tab | Content |
 |-----|---------|
-| **Minutes** | Rendered markdown of the generated minutes. The `## Action Items` block lists confirmed items only — see the Actions tab to review proposals. |
-| **Transcript** | Full transcript with speaker labels and timestamps. An audio player appears at the top while the recording still exists (retention may have removed it). Click any timestamp to jump to that point in the audio. The currently playing segment highlights automatically. |
+| **Minutes** | The generated minutes: the summary, then decisions and risks, then the detailed notes and discussion, and last the follow-ups and action items. Action items you rejected are left out. Accept, edit and reject them on the Actions tab. **Raw markdown** shows the minutes as one text. |
+| **Transcript** | Full transcript with speaker labels and timestamps. An audio player appears at the top while the recording still exists (retention may have removed it). Click any timestamp to jump to that point in the audio. The currently playing segment highlights automatically. **Search this transcript** shows only the lines that contain your text, or that a person said. **Show in transcript** goes to that line in the full transcript. |
 | **Actions** | The review queue + the tracked list. New extractions land as **proposals** — see § 7.6 for the workflow. |
 | **Decisions** | Decisions made, with who made them. |
 | **Analytics** | Talk time, questions and long monologues per speaker. |
@@ -1043,7 +1043,6 @@ Renaming rewrites the embedded `# Title` heading in `data/minutes/{id}.md` and t
 
 **Actions at the bottom**:
 - **Regenerate**: Re-run LLM generation with the current transcript. Action items you confirmed, rejected or edited are kept as they are; only newly found actions appear as `proposed`. If the LLM words an action very differently the second time, it can show up again as a new proposal.
-- **Export**: Download as Markdown or PDF.
 - **Delete**: Remove the meeting and all its data (with confirmation).
 
 ### 7.6 Reviewing action items
@@ -1967,7 +1966,7 @@ Default output path: `data/exports/{YYYY-MM-DD}_{slug(title)}.{ext}`.
 
 ### From the web UI
 
-- **Meeting detail page** has an **Export ▾** dropdown next to the Regenerate button with options for Markdown / PDF / DOCX / Obsidian, plus an "Include full transcript" toggle.
+- **Meeting detail page** has an **Export** dropdown beside the tabs with options for Markdown / PDF / DOCX / Obsidian, plus an "Include full transcript" toggle.
 - **Series detail page** has an "Export all meetings (ZIP)" button.
 
 ### From the API

@@ -1,5 +1,5 @@
 <script>
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { api } from '$lib/api.js';
   import MeetingTypeBadge from './MeetingTypeBadge.svelte';
@@ -17,6 +17,7 @@
   import InviteBox from './InviteBox.svelte';
   import { addToast } from '$lib/stores/toasts.js';
   import { formatDuration } from '$lib/format.js';
+  import { hasMatch, matchParts } from '$lib/textSearch.js';
 
   /** @type {{
    *   meetingId: string,
@@ -124,6 +125,17 @@
       };
     }
     activeTab = key;
+    tick().then(showTabTop);
+  }
+
+  // The tabs stay in view while the page scrolls. After a switch, or a search
+  // in the transcript, show the new content from its start.
+  let tabsTop = $state(null);             // where the tabs are without scrolling
+  let stickyBar = $state(null);
+  function showTabTop() {
+    if (!tabsTop || !stickyBar) return;
+    const scrolledPast = tabsTop.getBoundingClientRect().top < stickyBar.getBoundingClientRect().top - 1;
+    if (scrolledPast) tabsTop.scrollIntoView({ block: 'start' });
   }
 
   // In a narrow window the tabs scroll sideways: keep the open one in view.
@@ -554,7 +566,7 @@
 
   // Action-review state. Action items extracted from the transcript land as
   // "proposed" — the user accepts/rejects each before it joins the tracked
-  // set. Counts drive the tab label, outcomes preview card, and review banner.
+  // set. Counts drive the tab label, the list on the Minutes tab, and the review banner.
   const proposedActions = $derived(
     (meeting?.actions || []).filter(a => (a.proposal_state || 'confirmed') === 'proposed')
   );
@@ -564,6 +576,8 @@
   const rejectedActions = $derived(
     (meeting?.actions || []).filter(a => (a.proposal_state || 'confirmed') === 'rejected')
   );
+  // The list on the Minutes tab: what was rejected only shows on the Actions tab.
+  const keptActions = $derived((meeting?.actions || []).filter(a => !rejectedActions.includes(a)));
   let bulkReviewing = $state(false);
 
   // Keep a list beside this meeting in step with changes made here.
@@ -834,6 +848,31 @@
     return sentiment ? sentiment.charAt(0).toUpperCase() + sentiment.slice(1) : 'Unknown';
   }
 
+  // Search in the transcript: only the lines that match, by text or speaker.
+  let transcriptQuery = $state('');
+  let shownSegment = $state(-1);          // picked from the results
+  const speakerNames = $derived(
+    Object.fromEntries((transcript?.speakers || []).map(s => [s.label, s.name || s.label]))
+  );
+  const speakerName = (segment) => speakerNames[segment.speaker] || segment.speaker || 'Unknown';
+  const foundSegments = $derived(
+    (transcript?.segments || [])
+      .map((segment, index) => ({ segment, index }))
+      .filter(({ segment }) => hasMatch(segment.text, transcriptQuery) || hasMatch(speakerName(segment), transcriptQuery))
+  );
+
+  function searchTranscript() {
+    shownSegment = -1;
+    tick().then(showTabTop);
+  }
+
+  async function showInTranscript(index) {
+    transcriptQuery = '';
+    shownSegment = index;
+    await tick();
+    document.querySelector(`[data-segment="${index}"]`)?.scrollIntoView({ block: 'center' });
+  }
+
   function seekToTimestamp(seconds) {
     audioPlayerRef?.seekTo(seconds);
   }
@@ -851,6 +890,8 @@
       editing = false;
       storedInvite = null;
       attachmentCount = 0;
+      transcriptQuery = '';
+      shownSegment = -1;
       loadMeeting(id);
       loadTranscript(id);
       loadAnalytics(id);
@@ -1050,30 +1091,59 @@
       </div>
     {/if}
 
-    <!-- Tabs: scroll sideways when they don't fit -->
-    <div class="border-b border-[var(--border-subtle)] mb-5 overflow-x-auto" bind:this={tabBar}>
-      <div class="flex">
-        {#each tabs as tab}
-          <button
-            onclick={() => openTab(tab.key)}
-            data-tab={tab.key}
-            aria-current={activeTab === tab.key ? 'true' : undefined}
-            class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors duration-150
-                   {activeTab === tab.key
-                     ? 'text-[var(--accent)] border-[var(--accent)]'
-                     : 'text-[var(--text-secondary)] border-transparent hover:text-[var(--text-primary)] hover:border-[var(--border-subtle)]'}"
-          >
-            {tab.label}
-            {#if tab.count}
-              <span class="text-xs font-normal text-[var(--text-muted)]">{tab.count}</span>
-            {/if}
-            {#if tab.flag}
-              <span class="px-1.5 py-0.5 rounded text-xs leading-none
-                           {tab.flag === 'failed' ? 'bg-red-500/15 text-[var(--danger-text)]' : 'bg-accent/10 text-[var(--accent)]'}">{tab.flag}</span>
-            {/if}
-          </button>
-        {/each}
+    <!-- Tabs and Export stay at the top while the rest scrolls -->
+    <div bind:this={tabsTop}></div>
+    <div bind:this={stickyBar} class="sticky top-0 z-10 -mx-6 px-6 mb-5 bg-[var(--bg-primary)] border-b border-[var(--border-subtle)]">
+      <div class="flex items-center gap-3">
+        <!-- The tabs scroll sideways when they don't fit -->
+        <div class="flex flex-1 min-w-0 overflow-x-auto" bind:this={tabBar}>
+          {#each tabs as tab}
+            <button
+              onclick={() => openTab(tab.key)}
+              data-tab={tab.key}
+              aria-current={activeTab === tab.key ? 'true' : undefined}
+              class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors duration-150
+                     {activeTab === tab.key
+                       ? 'text-[var(--accent)] border-[var(--accent)]'
+                       : 'text-[var(--text-secondary)] border-transparent hover:text-[var(--text-primary)] hover:border-[var(--border-subtle)]'}"
+            >
+              {tab.label}
+              {#if tab.count}
+                <span class="text-xs font-normal text-[var(--text-muted)]">{tab.count}</span>
+              {/if}
+              {#if tab.flag}
+                <span class="px-1.5 py-0.5 rounded text-xs leading-none
+                             {tab.flag === 'failed' ? 'bg-red-500/15 text-[var(--danger-text)]' : 'bg-accent/10 text-[var(--accent)]'}">{tab.flag}</span>
+              {/if}
+            </button>
+          {/each}
+        </div>
+        <ExportMenu {meetingId} meetingTitle={meeting.title || meetingId} />
       </div>
+      {#if activeTab === 'transcript' && transcript?.segments?.length}
+        <div class="flex items-center gap-3 py-2.5">
+          <div class="relative flex-1 max-w-md">
+            <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+            </svg>
+            <input
+              bind:value={transcriptQuery}
+              onkeydown={(e) => { if (e.key === 'Escape') transcriptQuery = ''; }}
+              oninput={searchTranscript}
+              placeholder="Search this transcript..."
+              aria-label="Search this transcript"
+              class="w-full pl-10 pr-3 py-1.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
+                     placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+            />
+          </div>
+          {#if transcriptQuery.trim()}
+            <span class="text-xs text-[var(--text-muted)]" role="status">
+              {foundSegments.length} of {transcript.segments.length} lines
+            </span>
+            <button onclick={() => transcriptQuery = ''} class="text-xs text-[var(--accent)] hover:underline">Clear</button>
+          {/if}
+        </div>
+      {/if}
     </div>
 
     <!-- Tab content -->
@@ -1121,6 +1191,60 @@
                       <div class="text-[var(--text-primary)]"><MarkdownRenderer content={meeting.summary} /></div>
                     </div>
                   </div>
+                </div>
+              {/if}
+
+              <!-- Decisions and risks, side by side when there is room for both -->
+              {#if meeting.decisions?.length || meeting.risks_and_concerns?.length}
+                <div class="grid grid-cols-[repeat(auto-fit,minmax(min(18rem,100%),1fr))] gap-3">
+                  {#if meeting.decisions?.length}
+                    <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-4 py-3.5">
+                      <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                          Decisions ({meeting.decisions.length})
+                        </h3>
+                        <button
+                          onclick={() => openTab('decisions')}
+                          class="text-xs text-[var(--accent)] hover:underline"
+                        >
+                          Details →
+                        </button>
+                      </div>
+                      <ul class="space-y-2">
+                        {#each meeting.decisions as d}
+                          <li class="flex gap-2 text-sm text-[var(--text-primary)]">
+                            <span class="text-[var(--accent)] mt-0.5">◆</span>
+                            <span class="flex-1">{d.description}</span>
+                          </li>
+                        {/each}
+                      </ul>
+                    </div>
+                  {/if}
+                  {#if meeting.risks_and_concerns?.length}
+                    <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden">
+                      <div class="flex h-full">
+                        <div class="w-1 bg-yellow-500"></div>
+                        <div class="flex-1 px-4 py-3.5">
+                          <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-3">
+                            Risks & Concerns ({meeting.risks_and_concerns.length})
+                          </h3>
+                          <ul class="space-y-2">
+                            {#each meeting.risks_and_concerns as risk}
+                              <li class="flex gap-2 text-sm text-[var(--text-primary)]">
+                                <span class="text-[var(--warning-text)] mt-0.5">⚠</span>
+                                <div class="flex-1">
+                                  <span>{risk.description}</span>
+                                  {#if risk.raised_by}
+                                    <span class="text-xs text-[var(--text-muted)] ml-1">— {risk.raised_by}</span>
+                                  {/if}
+                                </div>
+                              </li>
+                            {/each}
+                          </ul>
+                        </div>
+                      </div>
+                    </div>
+                  {/if}
                 </div>
               {/if}
 
@@ -1283,93 +1407,24 @@
                 {/if}
               {/if}
 
-              <!-- Outcomes grid: Decisions + Actions (compact preview, full lists in tabs) -->
-              {#if meeting.decisions?.length || meeting.actions?.length}
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {#if meeting.decisions?.length}
-                    <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-4 py-3.5">
-                      <div class="flex items-center justify-between mb-3">
-                        <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                          Decisions ({meeting.decisions.length})
-                        </h3>
-                        <button
-                          onclick={() => openTab('decisions')}
-                          class="text-xs text-[var(--accent)] hover:underline"
-                        >
-                          View all →
-                        </button>
-                      </div>
-                      <ul class="space-y-2">
-                        {#each meeting.decisions.slice(0, 3) as d}
-                          <li class="flex gap-2 text-sm text-[var(--text-primary)]">
-                            <span class="text-[var(--accent)] mt-0.5">◆</span>
-                            <span class="flex-1">{d.description}</span>
-                          </li>
-                        {/each}
-                      </ul>
-                    </div>
-                  {/if}
-                  {#if meeting.actions?.length}
-                    <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-4 py-3.5">
-                      <div class="flex items-center justify-between mb-3">
-                        <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                          Action items
-                          <span class="ml-1 normal-case font-normal text-[var(--text-muted)]">
-                            {confirmedActions.length} confirmed{#if proposedActions.length} · <span class="text-[var(--accent)] font-medium">{proposedActions.length} to review</span>{/if}
-                          </span>
-                        </h3>
-                        <button
-                          onclick={() => openTab('actions')}
-                          class="text-xs text-[var(--accent)] hover:underline"
-                        >
-                          {proposedActions.length ? 'Review →' : 'View all →'}
-                        </button>
-                      </div>
-                      <ul class="space-y-2">
-                        {#each meeting.actions.slice(0, 3) as a}
-                          {@const ps = a.proposal_state || 'confirmed'}
-                          <li class="flex gap-2 text-sm">
-                            <span class="mt-0.5 {ps === 'proposed' ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'}">
-                              {ps === 'proposed' ? '?' : '○'}
-                            </span>
-                            <div class="flex-1 min-w-0">
-                              <span class="text-[var(--text-primary)] {ps === 'rejected' ? 'line-through opacity-60' : ''}">{a.description}</span>
-                              {#if a.owner}
-                                <span class="text-xs text-[var(--text-muted)] ml-1">— {a.owner}</span>
-                              {/if}
-                            </div>
-                          </li>
-                        {/each}
-                      </ul>
-                    </div>
-                  {/if}
+              <!-- Fallback: if no structured data, show markdown -->
+              {#if !meeting.summary && !meeting.discussion_points?.length && !meeting.sections?.length && meeting.minutes_markdown}
+                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-6">
+                  <MarkdownRenderer content={meeting.minutes_markdown} />
                 </div>
               {/if}
 
-              <!-- Risks & Concerns -->
-              {#if meeting.risks_and_concerns?.length}
-                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden">
-                  <div class="flex">
-                    <div class="w-1 bg-yellow-500"></div>
-                    <div class="flex-1 px-4 py-3.5">
-                      <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-3">
-                        Risks & Concerns ({meeting.risks_and_concerns.length})
-                      </h3>
-                      <ul class="space-y-2">
-                        {#each meeting.risks_and_concerns as risk}
-                          <li class="flex gap-2 text-sm text-[var(--text-primary)]">
-                            <span class="text-[var(--warning-text)] mt-0.5">⚠</span>
-                            <div class="flex-1">
-                              <span>{risk.description}</span>
-                              {#if risk.raised_by}
-                                <span class="text-xs text-[var(--text-muted)] ml-1">— {risk.raised_by}</span>
-                              {/if}
-                            </div>
-                          </li>
-                        {/each}
-                      </ul>
-                    </div>
-                  </div>
+              <!-- Parking lot -->
+              {#if meeting.parking_lot?.length}
+                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] border-dashed rounded-lg px-4 py-3.5">
+                  <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-3">
+                    Parking lot ({meeting.parking_lot.length})
+                  </h3>
+                  <ul class="space-y-1.5">
+                    {#each meeting.parking_lot as item}
+                      <li class="text-sm text-[var(--text-secondary)]">• {item}</li>
+                    {/each}
+                  </ul>
                 </div>
               {/if}
 
@@ -1398,24 +1453,39 @@
                 </div>
               {/if}
 
-              <!-- Parking lot -->
-              {#if meeting.parking_lot?.length}
-                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] border-dashed rounded-lg px-4 py-3.5">
-                  <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-3">
-                    Parking lot ({meeting.parking_lot.length})
-                  </h3>
-                  <ul class="space-y-1.5">
-                    {#each meeting.parking_lot as item}
-                      <li class="text-sm text-[var(--text-secondary)]">• {item}</li>
+              <!-- Action items, last. Accepting and changing them happens in their tab. -->
+              {#if keptActions.length}
+                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-4 py-3.5">
+                  <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      Action items
+                      <span class="ml-1 normal-case font-normal text-[var(--text-muted)]">
+                        {confirmedActions.length} confirmed{#if proposedActions.length} · <span class="text-[var(--accent)] font-medium">{proposedActions.length} to review</span>{/if}
+                      </span>
+                    </h3>
+                    <button
+                      onclick={() => openTab('actions')}
+                      class="text-xs text-[var(--accent)] hover:underline"
+                    >
+                      {proposedActions.length ? 'Review →' : 'Details →'}
+                    </button>
+                  </div>
+                  <ul class="space-y-2">
+                    {#each keptActions as a}
+                      {@const proposed = a.proposal_state === 'proposed'}
+                      <li class="flex gap-2 text-sm">
+                        <span class="mt-0.5 {proposed ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'}">
+                          {proposed ? '?' : '○'}
+                        </span>
+                        <div class="flex-1 min-w-0">
+                          <span class="text-[var(--text-primary)]">{a.description}</span>
+                          {#if a.owner}
+                            <span class="text-xs text-[var(--text-muted)] ml-1">— {a.owner}</span>
+                          {/if}
+                        </div>
+                      </li>
                     {/each}
                   </ul>
-                </div>
-              {/if}
-
-              <!-- Fallback: if no structured data, show markdown -->
-              {#if !meeting.summary && !meeting.discussion_points?.length && !meeting.sections?.length && meeting.minutes_markdown}
-                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-6">
-                  <MarkdownRenderer content={meeting.minutes_markdown} />
                 </div>
               {/if}
             </div>
@@ -1557,7 +1627,6 @@
         {/if}
 
         {#if transcript?.segments?.length}
-          {@const speakerMap = Object.fromEntries((transcript.speakers || []).map(s => [s.label, s.name || s.label]))}
           {@const speakerColors = ['#6366F1', '#0EA5E9', '#22C55E', '#F59E0B', '#EC4899', '#F97316', '#14B8A6', '#A855F7']}
           {@const uniqueSpeakers = [...new Set(transcript.segments.map(s => s.speaker).filter(Boolean))]}
           {@const colorFor = (label) => label ? speakerColors[uniqueSpeakers.indexOf(label) % speakerColors.length] : '#6B7280'}
@@ -1570,7 +1639,7 @@
                 {#each uniqueSpeakers as label}
                   <span class="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
                     <span class="w-2 h-2 rounded-full" style="background-color: {colorFor(label)}"></span>
-                    {speakerMap[label] || label}
+                    {speakerNames[label] || label}
                   </span>
                 {/each}
               </div>
@@ -1748,13 +1817,20 @@
             </div>
           {/if}
 
+          {#snippet marked(text)}
+            {#each matchParts(text, transcriptQuery) as part}{#if part.hit}<mark class="rounded-sm bg-accent/20 text-[var(--text-primary)]">{part.text}</mark>{:else}{part.text}{/if}{/each}
+          {/snippet}
+
+          {#if !foundSegments.length}
+            <p class="py-8 text-sm text-center text-[var(--text-muted)]">Nothing in this transcript matches “{transcriptQuery.trim()}”.</p>
+          {/if}
           <div class="space-y-1">
-            {#each transcript.segments as segment, i}
-              {@const displayName = speakerMap[segment.speaker] || segment.speaker || 'Unknown'}
+            {#each foundSegments as { segment, index } (index)}
               {@const speakerColor = colorFor(segment.speaker)}
               <div
+                data-segment={index}
                 class="flex gap-3 p-3 rounded-lg transition-colors duration-150
-                       {isActiveSegment(segment) ? 'bg-accent/5' : 'hover:bg-[var(--bg-surface-hover)]'}"
+                       {index === shownSegment ? 'bg-accent/10' : isActiveSegment(segment) ? 'bg-accent/5' : 'hover:bg-[var(--bg-surface-hover)]'}"
               >
                 <button
                   onclick={() => seekToTimestamp(segment.start_time)}
@@ -1765,10 +1841,18 @@
                 <div class="flex-1 min-w-0">
                   <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
                     <span class="w-2 h-2 rounded-full shrink-0" style="background-color: {speakerColor}"></span>
-                    {displayName}
+                    {@render marked(speakerName(segment))}
                   </span>
-                  <p class="text-sm text-[var(--text-secondary)] mt-0.5">{segment.text}</p>
+                  <p class="text-sm text-[var(--text-secondary)] mt-0.5">{@render marked(segment.text)}</p>
                 </div>
+                {#if transcriptQuery.trim()}
+                  <button
+                    onclick={() => showInTranscript(index)}
+                    class="shrink-0 self-start text-xs text-[var(--accent)] hover:underline"
+                  >
+                    Show in transcript
+                  </button>
+                {/if}
               </div>
             {/each}
           </div>
@@ -1949,11 +2033,6 @@
       >
         {regenerating ? 'Regenerating...' : 'Regenerate'}
       </button>
-
-      <ExportMenu
-        meetingId={meetingId}
-        meetingTitle={meeting?.title || meetingId}
-      />
 
       <div class="ml-auto">
         <button
