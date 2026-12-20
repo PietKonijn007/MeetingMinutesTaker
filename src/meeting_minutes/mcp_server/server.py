@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
+import sys
 from contextlib import contextmanager
 
 from mcp.server import Server
@@ -46,7 +48,9 @@ resources.register(app, _db_context)
 async def run() -> None:
     """Run the MCP server over stdio."""
     async with stdio_server() as (read_stream, write_stream):
-        await app.run(read_stream, write_stream, app.create_initialization_options())
+        # stdout carries the protocol, so anything the app prints goes to stderr.
+        with contextlib.redirect_stdout(sys.stderr):
+            await app.run(read_stream, write_stream, app.create_initialization_options())
 
 
 def main() -> None:

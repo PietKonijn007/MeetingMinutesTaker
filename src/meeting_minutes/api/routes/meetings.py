@@ -342,12 +342,11 @@ def _meeting_to_detail(m: MeetingORM) -> MeetingDetail:
 def list_meetings(
     storage: Annotated[StorageEngine, Depends(get_storage)],
     search_engine: Annotated[SearchEngine, Depends(get_search)],
-    session: Annotated[Session, Depends(get_db_session)],
     q: Optional[str] = Query(None, description="Full-text search query"),
     type: Optional[str] = Query(None, alias="type", description="Meeting type filter"),
     after: Optional[str] = Query(None, description="After date (ISO)"),
     before: Optional[str] = Query(None, description="Before date (ISO)"),
-    person: Optional[str] = Query(None, description="Attendee email filter"),
+    person: Optional[str] = Query(None, description="Attendee name, or part of it"),
     limit: int = Query(20, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ):
@@ -412,15 +411,7 @@ def list_meetings(
     )
     meetings = storage.list_meetings(limit=limit, offset=offset, filters=filters)
 
-    # Total count (without limit/offset)
-    total_query = session.query(MeetingORM)
-    if type:
-        total_query = total_query.filter(MeetingORM.meeting_type == type)
-    if after_dt:
-        total_query = total_query.filter(MeetingORM.date >= after_dt)
-    if before_dt:
-        total_query = total_query.filter(MeetingORM.date <= before_dt)
-    total = total_query.count()
+    total = storage.count_meetings(filters)
 
     items = [_meeting_to_list_item(m) for m in meetings]
     return PaginatedResponse(

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 import uuid
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -30,6 +32,22 @@ from meeting_minutes.system3.db import (
 # order, and the id makes the order certain, so that paging never skips or
 # repeats a meeting.
 NEWEST_FIRST = (MeetingORM.date.desc(), MeetingORM.created_at.desc(), MeetingORM.meeting_id)
+
+
+def matching_names(names: Iterable[str | None], query: str) -> list[str]:
+    """The names in which every word of ``query`` starts a word.
+
+    "sarah" and "chen" both find "Sarah Chen"; "ann" does not find "Joanna".
+    """
+    wanted = re.findall(r"\w+", query.casefold())
+    if not wanted:
+        return []
+
+    def matches(name: str) -> bool:
+        words = re.findall(r"\w+", name.casefold())
+        return all(any(word.startswith(part) for word in words) for part in wanted)
+
+    return sorted({name for name in names if name and matches(name)})
 
 
 class MeetingFilters:
@@ -196,14 +214,8 @@ class StorageEngine:
     def get_meeting(self, meeting_id: str) -> MeetingORM | None:
         return self._session.get(MeetingORM, meeting_id)
 
-    def list_meetings(
-        self,
-        limit: int = 20,
-        offset: int = 0,
-        filters: MeetingFilters | None = None,
-    ) -> list[MeetingORM]:
+    def _meeting_query(self, filters: MeetingFilters | None):
         query = self._session.query(MeetingORM)
-
         if filters:
             if filters.meeting_type:
                 query = query.filter(MeetingORM.meeting_type == filters.meeting_type)
@@ -211,9 +223,24 @@ class StorageEngine:
                 query = query.filter(MeetingORM.date >= filters.after_date)
             if filters.before_date:
                 query = query.filter(MeetingORM.date <= filters.before_date)
+            if filters.attendee:
+                names = matching_names(
+                    (name for (name,) in self._session.query(PersonORM.name)), filters.attendee
+                )
+                query = query.filter(MeetingORM.attendees.any(PersonORM.name.in_(names)))
+        return query
 
-        query = query.order_by(*NEWEST_FIRST)
+    def list_meetings(
+        self,
+        limit: int = 20,
+        offset: int = 0,
+        filters: MeetingFilters | None = None,
+    ) -> list[MeetingORM]:
+        query = self._meeting_query(filters).order_by(*NEWEST_FIRST)
         return query.offset(offset).limit(limit).all()
+
+    def count_meetings(self, filters: MeetingFilters | None = None) -> int:
+        return self._meeting_query(filters).count()
 
     def delete_meeting(self, meeting_id: str) -> bool:
         """Delete meeting and all associated data including FTS index."""
@@ -235,6 +262,11 @@ class StorageEngine:
         )
         self._session.execute(
             text("DELETE FROM action_item_origins WHERE meeting_id = :mid"),
+            {"mid": meeting_id},
+        )
+
+        self._session.execute(
+            text("DELETE FROM annotations WHERE meeting_id = :mid"),
             {"mid": meeting_id},
         )
 

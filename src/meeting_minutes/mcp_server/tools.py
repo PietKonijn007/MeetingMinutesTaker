@@ -3,25 +3,27 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
-import sys
 import uuid
 from contextlib import contextmanager
-from datetime import date, datetime, timezone
-from typing import Any, Callable
+from datetime import date, datetime, time, timezone
+from typing import Any, Callable, Iterable
 
 from mcp.server import Server
 from mcp.types import TextContent, Tool
 
+from meeting_minutes.action_review import resync_action_items_artifacts
+from meeting_minutes.config import ConfigLoader
+from meeting_minutes.models import ActionItem
 from meeting_minutes.system3.db import (
     ActionItemORM,
     AnnotationORM,
     DecisionORM,
     MeetingORM,
     MeetingSeriesORM,
+    PersonORM,
 )
-from meeting_minutes.system3.storage import ActionItemFilters, MeetingFilters
+from meeting_minutes.system3.storage import NEWEST_FIRST, MeetingFilters, matching_names
 
 _LOG = logging.getLogger(__name__)
 
@@ -50,6 +52,23 @@ _PART_SCHEMA = {
 }
 
 
+_AFTER_SCHEMA = {"type": "string", "description": "Only meetings on or after this date (YYYY-MM-DD)"}
+_BEFORE_SCHEMA = {"type": "string", "description": "Only meetings on or before this date (YYYY-MM-DD)"}
+
+_STATUSES = ["open", "in_progress", "done", "cancelled"]
+_FINISHED = ("done", "cancelled")
+_STATUS_ICONS = {"open": "[ ]", "in_progress": "[~]", "done": "[x]", "cancelled": "[-]"}
+_REVIEW_STATES = {"confirm": "confirmed", "reject": "rejected"}
+
+_OWNER_SCHEMA = {"type": "string", "description": "Owner's full name (empty string for nobody)"}
+_DUE_SCHEMA = {"type": "string", "description": "Due date YYYY-MM-DD (empty string for none)"}
+
+
+class ToolError(Exception):
+    """A request that can't be done. The message tells the agent what to change,
+    and the MCP library returns it marked as an error."""
+
+
 def register(app: Server, db_context: Callable) -> None:
     """Register all MCP tools on the server instance."""
 
@@ -65,8 +84,9 @@ def register(app: Server, db_context: Callable) -> None:
                         "limit": {"type": "integer", "description": "Max results (default 20)", "default": 20},
                         "offset": {"type": "integer", "description": "Pagination offset", "default": 0},
                         "meeting_type": {"type": "string", "description": "Filter by type (standup, one_on_one, team_meeting, etc.)"},
-                        "after": {"type": "string", "description": "Only meetings after this date (YYYY-MM-DD)"},
-                        "before": {"type": "string", "description": "Only meetings before this date (YYYY-MM-DD)"},
+                        "person": {"type": "string", "description": "Only meetings this person attended (full or partial name)"},
+                        "after": _AFTER_SCHEMA,
+                        "before": _BEFORE_SCHEMA,
                     },
                 },
             ),
@@ -115,8 +135,8 @@ def register(app: Server, db_context: Callable) -> None:
                         "query": {"type": "string", "description": "A question or topic in natural language"},
                         "person": {"type": "string", "description": "Only meetings this person attended, or passages that mention them"},
                         "meeting_type": {"type": "string", "description": "Filter by type (standup, one_on_one, team_meeting, etc.)"},
-                        "after": {"type": "string", "description": "Only meetings on or after this date (YYYY-MM-DD)"},
-                        "before": {"type": "string", "description": "Only meetings on or before this date (YYYY-MM-DD)"},
+                        "after": _AFTER_SCHEMA,
+                        "before": _BEFORE_SCHEMA,
                         "kinds": {
                             "type": "array",
                             "items": {"type": "string", "enum": list(_PASSAGE_KINDS)},
@@ -129,26 +149,97 @@ def register(app: Server, db_context: Callable) -> None:
             ),
             Tool(
                 name="list_action_items",
-                description="List action items with optional filters. Shows open/overdue items by default.",
+                description=(
+                    "List action items. By default the confirmed ones that are not finished yet. "
+                    "Use proposal_state=proposed for the items that were extracted from a meeting and "
+                    "still wait for the user's review. Very long answers come in parts; the answer says so."
+                ),
                 inputSchema={
                     "type": "object",
                     "properties": {
-                        "status": {"type": "string", "enum": ["open", "in_progress", "done", "cancelled"], "description": "Filter by status"},
-                        "owner": {"type": "string", "description": "Filter by owner name"},
-                        "proposal_state": {"type": "string", "enum": ["proposed", "confirmed", "rejected"], "description": "Filter by review state"},
+                        "status": {
+                            "type": "string",
+                            "enum": [*_STATUSES, "all"],
+                            "description": "Filter by status (default: open and in progress, or all outside the confirmed items)",
+                        },
+                        "owner": {"type": "string", "description": "Filter by owner (full or partial name)"},
+                        "proposal_state": {
+                            "type": "string",
+                            "enum": ["proposed", "confirmed", "rejected", "all"],
+                            "default": "confirmed",
+                            "description": "Filter by review state (default confirmed)",
+                        },
+                        "meeting_id": {"type": "string", "description": "Only items from this meeting"},
+                        "overdue": {"type": "boolean", "default": False, "description": "Only unfinished items past their due date"},
+                        "part": _PART_SCHEMA,
                     },
                 },
             ),
             Tool(
+                name="review_action_items",
+                description=(
+                    "Confirm or reject action items that were extracted from meetings, optionally "
+                    "correcting them in the same step. Confirmed items enter the user's tracker, minutes "
+                    "and exports; rejected ones stay out. The decision is the user's: show them the items "
+                    "first and pass on only what they decided. Either every review is saved or none."
+                ),
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "reviews": {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "action_item_id": {"type": "string", "description": "The action item ID"},
+                                    "decision": {"type": "string", "enum": list(_REVIEW_STATES)},
+                                    "description": {"type": "string", "description": "Corrected wording"},
+                                    "owner": _OWNER_SCHEMA,
+                                    "due_date": _DUE_SCHEMA,
+                                    "status": {"type": "string", "enum": _STATUSES, "description": "For example done, when it already is"},
+                                },
+                                "required": ["action_item_id", "decision"],
+                                "additionalProperties": False,
+                            },
+                        },
+                    },
+                    "required": ["reviews"],
+                },
+            ),
+            Tool(
+                name="add_action_item",
+                description=(
+                    "Add an action item that the user asks for to a meeting. It is confirmed right away. "
+                    "Check list_action_items for that meeting first (proposal_state=all): an item that is "
+                    "already there should be confirmed with review_action_items instead."
+                ),
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "meeting_id": {"type": "string", "description": "The meeting the action belongs to"},
+                        "description": {"type": "string", "description": "What has to be done"},
+                        "owner": _OWNER_SCHEMA,
+                        "due_date": _DUE_SCHEMA,
+                    },
+                    "required": ["meeting_id", "description"],
+                    "additionalProperties": False,
+                },
+            ),
+            Tool(
                 name="update_action_item",
-                description="Update an action item's status, owner, or due date.",
+                description=(
+                    "Change an action item's status, wording, owner, or due date. "
+                    "This does not confirm or reject it: use review_action_items for that."
+                ),
                 inputSchema={
                     "type": "object",
                     "properties": {
                         "action_item_id": {"type": "string", "description": "The action item ID"},
-                        "status": {"type": "string", "enum": ["open", "in_progress", "done", "cancelled"]},
-                        "owner": {"type": "string", "description": "New owner name (empty string to clear)"},
-                        "due_date": {"type": "string", "description": "New due date YYYY-MM-DD (empty string to clear)"},
+                        "status": {"type": "string", "enum": _STATUSES},
+                        "description": {"type": "string", "description": "New wording"},
+                        "owner": _OWNER_SCHEMA,
+                        "due_date": _DUE_SCHEMA,
                     },
                     "required": ["action_item_id"],
                 },
@@ -171,19 +262,21 @@ def register(app: Server, db_context: Callable) -> None:
             ),
             Tool(
                 name="list_decisions",
-                description="List decisions extracted from meetings, optionally filtered by meeting or person.",
+                description="List decisions extracted from meetings, newest first.",
                 inputSchema={
                     "type": "object",
                     "properties": {
                         "meeting_id": {"type": "string", "description": "Filter by meeting"},
-                        "made_by": {"type": "string", "description": "Filter by decision-maker name"},
+                        "made_by": {"type": "string", "description": "Filter by decision-maker (full or partial name)"},
+                        "after": _AFTER_SCHEMA,
+                        "before": _BEFORE_SCHEMA,
                         "limit": {"type": "integer", "description": "Max results (default 20)", "default": 20},
                     },
                 },
             ),
             Tool(
                 name="post_note",
-                description="Attach a note or annotation to a meeting for later review.",
+                description="Attach a note to a meeting for later review. The user sees it on the meeting's page.",
                 inputSchema={
                     "type": "object",
                     "properties": {
@@ -209,6 +302,18 @@ def register(app: Server, db_context: Callable) -> None:
                         "include_resolved": {"type": "boolean", "description": "Include resolved notes (default false)", "default": False},
                         "part": _PART_SCHEMA,
                     },
+                },
+            ),
+            Tool(
+                name="resolve_note",
+                description="Mark a note as handled, or open it again.",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "note_id": {"type": "string", "description": "The note ID, as list_notes shows it"},
+                        "resolved": {"type": "boolean", "default": True, "description": "false opens the note again"},
+                    },
+                    "required": ["note_id"],
                 },
             ),
             Tool(
@@ -244,21 +349,17 @@ def register(app: Server, db_context: Callable) -> None:
 
     @app.call_tool()
     async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
+        handler = _HANDLERS.get(name)
+        if not handler:
+            raise ToolError(f"Unknown tool: {name}")
         if name == "semantic_search":
             # Loading the model takes seconds; keep answering the client.
             try:
                 await _load_embedding_engine()
             except Exception as exc:
-                return [TextContent(type="text", text=f"Error: semantic search is unavailable: {exc}")]
+                raise ToolError(f"semantic search is unavailable: {exc}") from exc
         with db_context() as (storage, search, session):
-            handler = _HANDLERS.get(name)
-            if not handler:
-                return [TextContent(type="text", text=f"Unknown tool: {name}")]
-            try:
-                result = handler(storage, search, session, arguments)
-                return [TextContent(type="text", text=result)]
-            except Exception as exc:
-                return [TextContent(type="text", text=f"Error: {exc}")]
+            return [TextContent(type="text", text=handler(storage, search, session, arguments))]
 
     _HANDLERS: dict[str, Callable] = {
         "list_meetings": _handle_list_meetings,
@@ -266,11 +367,14 @@ def register(app: Server, db_context: Callable) -> None:
         "search": _handle_search,
         "semantic_search": _handle_semantic_search,
         "list_action_items": _handle_list_action_items,
+        "review_action_items": _handle_review_action_items,
+        "add_action_item": _handle_add_action_item,
         "update_action_item": _handle_update_action_item,
         "get_transcript": _handle_get_transcript,
         "list_decisions": _handle_list_decisions,
         "post_note": _handle_post_note,
         "list_notes": _handle_list_notes,
+        "resolve_note": _handle_resolve_note,
         "list_series": _handle_list_series,
         "one_on_one_prep": _handle_one_on_one_prep,
     }
@@ -279,6 +383,48 @@ def register(app: Server, db_context: Callable) -> None:
 # ---------------------------------------------------------------------------
 # Handler implementations
 # ---------------------------------------------------------------------------
+
+
+def _day(args: dict, name: str) -> date | None:
+    raw = (args.get(name) or "").strip()
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        raise ToolError(f"Invalid '{name}' date: {raw}. Use YYYY-MM-DD.") from None
+
+
+def _date_range(args: dict) -> tuple[datetime | None, datetime | None]:
+    """From the start of ``after`` to the end of ``before``."""
+    after, before = _day(args, "after"), _day(args, "before")
+    return (
+        datetime.combine(after, time.min) if after else None,
+        datetime.combine(before, time.max) if before else None,
+    )
+
+
+def _names_like(names: Iterable[str | None], wanted: str) -> list[str]:
+    """The stored names that ``wanted`` means, or an error that lists them all."""
+    names = {name for name in names if name}
+    found = matching_names(names, wanted)
+    if not found:
+        raise ToolError(f"No name matches '{wanted}'. Known names: {', '.join(sorted(names)) or 'none'}")
+    return found
+
+
+def _get_meeting(storage, meeting_id: str) -> MeetingORM:
+    meeting = storage.get_meeting(meeting_id)
+    if not meeting:
+        raise ToolError(f"Meeting not found: {meeting_id}")
+    return meeting
+
+
+def _meeting_label(meeting: MeetingORM | None) -> str:
+    if meeting is None:
+        return "no meeting"
+    day = meeting.date.strftime("%Y-%m-%d") if meeting.date else "no date"
+    return f"{meeting.title or 'Untitled'} ({day}) `{meeting.meeting_id}`"
 
 
 def _format_meeting_row(m: MeetingORM) -> str:
@@ -291,10 +437,14 @@ def _format_meeting_row(m: MeetingORM) -> str:
 
 
 def _handle_list_meetings(storage, search, session, args: dict) -> str:
+    after, before = _date_range(args)
+    if args.get("person"):
+        _names_like((name for (name,) in session.query(PersonORM.name)), args["person"])
     filters = MeetingFilters(
         meeting_type=args.get("meeting_type"),
-        after_date=datetime.fromisoformat(args["after"]) if args.get("after") else None,
-        before_date=datetime.fromisoformat(args["before"]) if args.get("before") else None,
+        after_date=after,
+        before_date=before,
+        attendee=args.get("person"),
     )
     meetings = storage.list_meetings(
         limit=args.get("limit", 20),
@@ -304,13 +454,12 @@ def _handle_list_meetings(storage, search, session, args: dict) -> str:
     if not meetings:
         return "No meetings found matching the filters."
     lines = [_format_meeting_row(m) for m in meetings]
-    return f"Found {len(meetings)} meetings:\n\n" + "\n".join(lines)
+    total = storage.count_meetings(filters)
+    return f"Found {total} meetings (showing {len(meetings)}):\n\n" + "\n".join(lines)
 
 
 def _handle_get_meeting(storage, search, session, args: dict) -> str:
-    meeting = storage.get_meeting(args["meeting_id"])
-    if not meeting:
-        return f"Meeting not found: {args['meeting_id']}"
+    meeting = _get_meeting(storage, args["meeting_id"])
 
     parts = []
     date_str = meeting.date.strftime("%Y-%m-%d %H:%M") if meeting.date else "unknown"
@@ -327,11 +476,8 @@ def _handle_get_meeting(storage, search, session, args: dict) -> str:
     if meeting.action_items:
         parts.append("## Action Items")
         for ai in meeting.action_items:
-            status_icon = {"open": "[ ]", "in_progress": "[~]", "done": "[x]", "cancelled": "[-]"}.get(ai.status, "[ ]")
-            owner = f" @{ai.owner}" if ai.owner else ""
-            due = f" (due: {ai.due_date})" if ai.due_date else ""
             proposal = f" [{ai.proposal_state}]" if ai.proposal_state != "confirmed" else ""
-            parts.append(f"- {status_icon} {ai.description}{owner}{due}{proposal}")
+            parts.append(_format_action(ai) + proposal)
             parts.append(f"  ID: `{ai.action_item_id}`")
         parts.append("")
 
@@ -349,6 +495,8 @@ def _handle_get_meeting(storage, search, session, args: dict) -> str:
 
 def _handle_search(storage, search, session, args: dict) -> str:
     query = search.parse_query(args["query"])
+    if query.before_date:  # that whole day, also for meetings with a time
+        query.before_date = datetime.combine(query.before_date, time.max)
     query.limit = args.get("limit", 10)
     results = search.search(query)
 
@@ -375,13 +523,10 @@ async def _load_embedding_engine():
     global _engine
     async with _engine_lock:
         if _engine is None:
-            from meeting_minutes.config import ConfigLoader
             from meeting_minutes.embeddings import EmbeddingEngine
 
             engine = EmbeddingEngine(ConfigLoader.load_default())
-            # stdout carries the MCP protocol; libraries must not print to it.
-            with contextlib.redirect_stdout(sys.stderr):
-                await asyncio.to_thread(engine.embed_query, "warm up")
+            await asyncio.to_thread(engine.embed_query, "warm up")
             _engine = engine
     return _engine
 
@@ -389,13 +534,8 @@ async def _load_embedding_engine():
 def _handle_semantic_search(storage, search, session, args: dict) -> str:
     query = (args.get("query") or "").strip()
     if not query:
-        return "Please give a question or topic to search for."
-    for name in ("after", "before"):
-        if args.get(name):
-            try:
-                date.fromisoformat(args[name])
-            except ValueError:
-                return f"Invalid '{name}' date: {args[name]}. Use YYYY-MM-DD."
+        raise ToolError("Please give a question or topic to search for.")
+    after, before = _day(args, "after"), _day(args, "before")
 
     results = _engine.search(
         query,
@@ -403,8 +543,8 @@ def _handle_semantic_search(storage, search, session, args: dict) -> str:
         limit=min(max(args.get("limit") or 8, 1), 30),
         person=args.get("person"),
         include_attended=True,
-        after_date=args.get("after"),
-        before_date=args.get("before"),
+        after_date=after.isoformat() if after else None,
+        before_date=before.isoformat() if before else None,
         meeting_type=args.get("meeting_type"),
         chunk_types=args.get("kinds"),
     )
@@ -426,44 +566,165 @@ def _handle_semantic_search(storage, search, session, args: dict) -> str:
     return "\n".join(lines)
 
 
-def _handle_list_action_items(storage, search, session, args: dict) -> str:
-    filters = ActionItemFilters(
-        owner=args.get("owner"),
-        status=args.get("status"),
-        proposal_state=args.get("proposal_state"),
-    )
-    items = storage.get_action_items(filters=filters)
-    if not items:
-        return "No action items found."
+def _is_overdue(item: ActionItemORM) -> bool:
+    if item.status in _FINISHED:
+        return False
+    try:
+        return date.fromisoformat(item.due_date or "") < date.today()
+    except ValueError:  # none, or text from the minutes such as "next week"
+        return False
 
-    lines = [f"Found {len(items)} action items:\n"]
-    for ai in items:
-        status_icon = {"open": "[ ]", "in_progress": "[~]", "done": "[x]", "cancelled": "[-]"}.get(ai.status, "[ ]")
-        owner = f" @{ai.owner}" if ai.owner else ""
-        due = f" (due: {ai.due_date})" if ai.due_date else ""
-        lines.append(f"- {status_icon} {ai.description}{owner}{due}")
-        lines.append(f"  ID: `{ai.action_item_id}` | Meeting: `{ai.meeting_id}` | State: {ai.proposal_state}")
+
+def _format_action(item: ActionItemORM) -> str:
+    owner = f" @{item.owner}" if item.owner else ""
+    overdue = ", OVERDUE" if _is_overdue(item) else ""
+    due = f" (due: {item.due_date}{overdue})" if item.due_date else ""
+    return f"- {_STATUS_ICONS.get(item.status, '[ ]')} {item.description}{owner}{due}"
+
+
+def _format_action_row(item: ActionItemORM) -> str:
+    return (
+        f"{_format_action(item)}\n"
+        f"  ID: `{item.action_item_id}` | State: {item.proposal_state} | Meeting: {_meeting_label(item.meeting)}"
+    )
+
+
+def _handle_list_action_items(storage, search, session, args: dict) -> str:
+    state = args.get("proposal_state") or "confirmed"
+    status = args.get("status") or ("unfinished" if state == "confirmed" else "all")
+
+    query = session.query(ActionItemORM).outerjoin(ActionItemORM.meeting)
+    if args.get("meeting_id"):
+        query = query.filter(MeetingORM.meeting_id == _get_meeting(storage, args["meeting_id"]).meeting_id)
+    if args.get("owner"):
+        owners = (name for (name,) in session.query(ActionItemORM.owner).distinct())
+        query = query.filter(ActionItemORM.owner.in_(_names_like(owners, args["owner"])))
+    everything = query.order_by(*NEWEST_FIRST).all()
+
+    items = [i for i in everything if state in ("all", i.proposal_state)]
+    if status == "unfinished":
+        items = [i for i in items if i.status not in _FINISHED]
+    elif status != "all":
+        items = [i for i in items if (i.status or "open") == status]
+    if args.get("overdue"):
+        items = [i for i in items if _is_overdue(i)]
+
+    lines = [f"Found {len(items)} action items:\n" if items else "No action items found."]
+    lines += [_format_action_row(i) for i in items]
+    waiting = sum(i.proposal_state == "proposed" for i in everything)
+    if waiting and state not in ("proposed", "all"):
+        lines.append(f"\n{waiting} more wait for review (proposal_state=proposed).")
+    return _in_parts("list_action_items", args, "\n".join(lines))
+
+
+def _owner_name(session, name: str) -> str | None:
+    """The known person's full name when ``name`` is a clear part of it.
+
+    The app links actions to people by their exact name, so "Sarah" would not
+    show up on Sarah Chen's page.
+    """
+    name = name.strip()
+    words = set(name.casefold().split())
+    people = [person for (person,) in session.query(PersonORM.name) if person]
+    matches = {person for person in people if words <= set(person.casefold().split())}
+    return matches.pop() if words and len(matches) == 1 else name or None
+
+
+def _action_fields(session, args: dict) -> dict[str, str | None]:
+    """The checked new values for an action item; only the ones that were given."""
+    fields: dict[str, str | None] = {}
+    if args.get("status"):
+        fields["status"] = args["status"]
+    if args.get("description") is not None:
+        fields["description"] = args["description"].strip()
+        if not fields["description"]:
+            raise ToolError("The description can't be empty.")
+    if args.get("owner") is not None:
+        fields["owner"] = _owner_name(session, args["owner"])
+    if args.get("due_date") is not None:
+        due = _day(args, "due_date")
+        fields["due_date"] = due.isoformat() if due else None
+    return fields
+
+
+def _save_actions(session, items: list[ActionItemORM]) -> None:
+    """Save, and bring the minutes, search index and Obsidian export up to date."""
+    session.commit()
+    config = ConfigLoader.load_default()
+    for meeting_id in sorted({i.meeting_id for i in items if i.meeting_id}):
+        try:
+            resync_action_items_artifacts(session=session, config=config, meeting_id=meeting_id)
+        except Exception as exc:  # noqa: BLE001 - the change itself is saved
+            session.rollback()
+            _LOG.warning("Could not update the minutes of %s: %s", meeting_id, exc)
+
+
+def _handle_review_action_items(storage, search, session, args: dict) -> str:
+    reviews = args["reviews"]
+    ids = [r["action_item_id"] for r in reviews]
+    if len(set(ids)) < len(ids):
+        raise ToolError("Nothing was changed: list each action item only once.")
+    found = {
+        item.action_item_id: item
+        for item in session.query(ActionItemORM).filter(ActionItemORM.action_item_id.in_(ids))
+    }
+    missing = [i for i in ids if i not in found]
+    if missing:
+        raise ToolError(f"Nothing was changed. Action items not found: {', '.join(missing)}")
+
+    # Check everything before changing anything.
+    changes = []
+    for review in reviews:
+        try:
+            fields = _action_fields(session, review)
+        except ToolError as exc:
+            raise ToolError(f"Nothing was changed. {review['action_item_id']}: {exc}") from exc
+        fields["proposal_state"] = _REVIEW_STATES[review["decision"]]
+        changes.append((found[review["action_item_id"]], fields))
+    for item, fields in changes:
+        for name, value in fields.items():
+            setattr(item, name, value)
+    items = [item for item, _ in changes]
+    _save_actions(session, items)
+
+    waiting = session.query(ActionItemORM).filter_by(proposal_state="proposed").count()
+    lines = [f"Saved {len(items)} reviews:\n", *(_format_action_row(i) for i in items)]
+    lines.append(f"\n{waiting} action items still wait for review.")
     return "\n".join(lines)
 
 
-def _handle_update_action_item(storage, search, session, args: dict) -> str:
-    action_id = args["action_item_id"]
-    item = storage.update_action_item(
-        action_id,
-        status=args.get("status"),
-        owner=args.get("owner"),
-        due_date=args.get("due_date"),
+def _handle_add_action_item(storage, search, session, args: dict) -> str:
+    meeting = _get_meeting(storage, args["meeting_id"])
+    fields = _action_fields(session, args)
+    item = ActionItemORM(
+        action_item_id=ActionItem(description=fields["description"]).id,
+        meeting_id=meeting.meeting_id,
+        status="open",
+        proposal_state="confirmed",
+        **fields,
     )
+    session.add(item)
+    _save_actions(session, [item])
+    return f"Added:\n\n{_format_action_row(item)}"
+
+
+def _handle_update_action_item(storage, search, session, args: dict) -> str:
+    item = session.get(ActionItemORM, args["action_item_id"])
     if not item:
-        return f"Action item not found: {action_id}"
-    return f"Updated action item `{action_id}`: status={item.status}, owner={item.owner}, due={item.due_date}"
+        raise ToolError(f"Action item not found: {args['action_item_id']}")
+    fields = _action_fields(session, args)
+    if not fields:
+        raise ToolError("Nothing to change: give a status, description, owner or due_date.")
+    for name, value in fields.items():
+        setattr(item, name, value)
+    _save_actions(session, [item])
+    return f"Updated:\n\n{_format_action_row(item)}"
 
 
 def _transcript_text(meeting: MeetingORM) -> str:
     """Transcript with speaker names when the file has them, else plain text."""
     from pathlib import Path
 
-    from meeting_minutes.config import ConfigLoader
     from meeting_minutes.system2.ingest import TranscriptIngester
 
     stored = meeting.transcript.full_text or ""
@@ -499,7 +760,7 @@ def _in_parts(tool: str, args: dict, text: str, header: str = "") -> str:
     pages = _split_text(text, PART_CHARS)
     part = args.get("part") or 1
     if not 1 <= part <= len(pages):
-        return f"Part {part} does not exist: there are {len(pages)} part(s)."
+        raise ToolError(f"Part {part} does not exist: there are {len(pages)} part(s).")
     if len(pages) == 1:
         return f"{header}\n\n{pages[0]}" if header else pages[0]
     if part < len(pages):
@@ -511,41 +772,42 @@ def _in_parts(tool: str, args: dict, text: str, header: str = "") -> str:
 
 
 def _handle_get_transcript(storage, search, session, args: dict) -> str:
-    meeting = storage.get_meeting(args["meeting_id"])
-    if not meeting:
-        return f"Meeting not found: {args['meeting_id']}"
+    meeting = _get_meeting(storage, args["meeting_id"])
     if not meeting.transcript:
-        return f"No transcript available for meeting: {args['meeting_id']}"
+        raise ToolError(f"No transcript available for meeting: {args['meeting_id']}")
     return _in_parts("get_transcript", args, _transcript_text(meeting), f"# Transcript: {meeting.title}")
 
 
 def _handle_list_decisions(storage, search, session, args: dict) -> str:
-    from sqlalchemy.orm import Session as SASession
-
-    query = session.query(DecisionORM)
+    after, before = _date_range(args)
+    query = session.query(DecisionORM).outerjoin(DecisionORM.meeting)
     if args.get("meeting_id"):
-        query = query.filter(DecisionORM.meeting_id == args["meeting_id"])
+        query = query.filter(MeetingORM.meeting_id == _get_meeting(storage, args["meeting_id"]).meeting_id)
     if args.get("made_by"):
-        query = query.filter(DecisionORM.made_by == args["made_by"])
-    decisions = query.limit(args.get("limit", 20)).all()
+        makers = (name for (name,) in session.query(DecisionORM.made_by).distinct())
+        query = query.filter(DecisionORM.made_by.in_(_names_like(makers, args["made_by"])))
+    if after:
+        query = query.filter(MeetingORM.date >= after)
+    if before:
+        query = query.filter(MeetingORM.date <= before)
+    total = query.count()
+    decisions = query.order_by(*NEWEST_FIRST).limit(args.get("limit", 20)).all()
 
     if not decisions:
         return "No decisions found."
 
-    lines = [f"Found {len(decisions)} decisions:\n"]
+    lines = [f"Found {total} decisions (showing {len(decisions)}):\n"]
     for d in decisions:
         by = f" (by {d.made_by})" if d.made_by else ""
         lines.append(f"- {d.description}{by}")
-        lines.append(f"  Meeting: `{d.meeting_id}`")
+        lines.append(f"  Meeting: {_meeting_label(d.meeting)}")
         if d.rationale:
             lines.append(f"  Rationale: {d.rationale}")
     return "\n".join(lines)
 
 
 def _handle_post_note(storage, search, session, args: dict) -> str:
-    meeting = storage.get_meeting(args["meeting_id"])
-    if not meeting:
-        return f"Meeting not found: {args['meeting_id']}"
+    _get_meeting(storage, args["meeting_id"])
 
     note = AnnotationORM(
         annotation_id=str(uuid.uuid4()),
@@ -559,7 +821,16 @@ def _handle_post_note(storage, search, session, args: dict) -> str:
     session.add(note)
     session.commit()
     label_str = f" [{note.label}]" if note.label else ""
-    return f"Note posted{label_str} on meeting `{args['meeting_id']}`: {args['content'][:100]}"
+    return f"Note `{note.annotation_id}` posted{label_str} on meeting `{note.meeting_id}`: {note.content[:100]}"
+
+
+def _handle_resolve_note(storage, search, session, args: dict) -> str:
+    note = session.get(AnnotationORM, args["note_id"])
+    if not note:
+        raise ToolError(f"Note not found: {args['note_id']}")
+    note.resolved = args.get("resolved", True)
+    session.commit()
+    return f"Note `{note.annotation_id}` is {'resolved' if note.resolved else 'open again'}: {note.content[:100]}"
 
 
 def _handle_list_notes(storage, search, session, args: dict) -> str:
@@ -601,7 +872,6 @@ def _handle_list_series(storage, search, session, args: dict) -> str:
 def _handle_one_on_one_prep(storage, search, session, args: dict) -> str:
     from pathlib import Path
 
-    from meeting_minutes.config import ConfigLoader
     from meeting_minutes.copilot import CopilotConfig, CopilotEngine, format_dossier_markdown
 
     config = ConfigLoader.load_default()

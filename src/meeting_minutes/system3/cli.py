@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -84,6 +85,13 @@ def _get_storage_and_search(config=None):
 @app.command("mcp")
 def mcp_cmd():
     """Start the MCP server (stdio transport) for AI agent integration."""
+    # The client starts this in a folder of its own choosing, where another
+    # project's config/config.yaml, or none, would lead to another database
+    # than the app uses.
+    install_dir = Path(__file__).resolve().parents[3]
+    if (install_dir / "config" / "config.yaml").is_file():
+        os.chdir(install_dir)
+
     from meeting_minutes.mcp_server.server import main
 
     main()

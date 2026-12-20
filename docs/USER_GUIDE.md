@@ -1990,12 +1990,12 @@ If `templates/export/docx_template.docx` exists, python-docx inherits paragraph 
 
 ## 26. MCP Server (AI Agent Integration)
 
-The built-in MCP (Model Context Protocol) server lets AI coding assistants — Claude Code, Cursor, Windsurf, and any other MCP-aware client — query your meeting history, manage action items, and post annotations directly from their interface.
+The built-in MCP (Model Context Protocol) server lets AI coding assistants — Claude Code, Cursor, Windsurf, and any other MCP-aware client — query your meeting history, review and manage action items, and leave notes directly from their interface.
 
 ### What it enables
 
 - Ask "What did we decide about the API migration?" and get cited answers from your meeting database
-- Review and update action items without opening the web UI
+- Review, add and update action items without opening the web UI
 - Search across all transcripts and minutes using natural language
 - Attach follow-up notes to meetings from within your editor
 
@@ -2009,20 +2009,17 @@ This starts the MCP server using **stdio transport** (the standard for local MCP
 
 ### Configuring Claude Code
 
-Add this to your project `.claude/settings.json` or global `~/.claude/settings.json`:
+Run this once (adjust the path if you installed elsewhere):
 
-```json
-{
-  "mcpServers": {
-    "meeting-minutes": {
-      "command": "mm",
-      "args": ["mcp"]
-    }
-  }
-}
+```bash
+claude mcp add --scope user meeting-minutes -- ~/MeetingMinutesTaker/.venv/bin/mm mcp
 ```
 
-After adding the config, restart Claude Code. The tools will appear automatically.
+`--scope user` makes the tools available in every project. Start a new Claude Code session and check with `/mcp`. Claude Code does not read MCP servers from `settings.json`.
+
+Use the full path to `mm`. A plain `mm` can be another Python's copy, which fails with "No module named 'mcp'".
+
+The server always uses the `config/config.yaml` of the installation, whichever folder the client is opened in, so it reads the same database as the web app.
 
 ### Available tools
 
@@ -2032,31 +2029,43 @@ After adding the config, restart Claude Code. The tools will appear automaticall
 | `get_meeting` | Full detail: minutes, attendees, actions, decisions | "What happened in meeting m-abc123?" |
 | `search` | Full-text search with inline filters | "Search for discussions about deployment" |
 | `semantic_search` | Find passages by meaning rather than exact words | "When did we talk about scaling problems?" |
-| `list_action_items` | Open/overdue items by owner or status | "What are my open action items?" |
-| `update_action_item` | Change status, owner, or due date | "Mark action ai-xyz as done" |
+| `list_action_items` | Confirmed, unfinished items by default. Filters: owner, status, review state, meeting, overdue | "What are my open action items?" |
+| `review_action_items` | Confirm or reject items that were extracted from a meeting, with corrections in the same step | "Go through the unreviewed actions from today" |
+| `add_action_item` | Add an action to a meeting; it is confirmed right away | "Add an action for Bob: book the room" |
+| `update_action_item` | Change status, wording, owner, or due date | "Mark action ai-xyz as done" |
 | `get_transcript` | Full transcript with speakers and timestamps. Long ones come in parts, which the agent requests one by one | "Show me the transcript from yesterday's sync" |
-| `list_decisions` | Decisions filtered by meeting or person | "What decisions did the team make this month?" |
-| `post_note` | Attach an annotation to a meeting | "Flag the auth discussion as a blocker" |
-| `list_notes` | List annotations on a meeting | "What notes are on the planning meeting?" |
+| `list_decisions` | Decisions, newest first, filtered by meeting, person or date | "What decisions did the team make this month?" |
+| `post_note` | Attach a note to a meeting | "Flag the auth discussion as a blocker" |
+| `list_notes` | List notes on a meeting | "What notes are on the planning meeting?" |
+| `resolve_note` | Mark a note as handled, or open it again | "That question is answered, resolve it" |
 | `list_series` | Recurring meeting series with cadence | "Show my recurring meetings" |
+| `one_on_one_prep` | Prep dossier for a 1:1 (see [§27](#27-11-copilot)) | "Prep me for my 1:1 with Sarah" |
 
-### Resources (auto-loaded context)
+Names can be partial ("Sarah" finds Sarah Chen), and dates are whole days in the form `YYYY-MM-DD`, both ends included.
 
-MCP resources provide lightweight context that clients can read without explicit tool calls:
+### Reviewing action items
+
+Actions extracted from a meeting wait for your review, just as in the web UI. Ask the assistant to go through them: it lists the proposed items, you say what to keep, drop or correct, and it saves your decisions with `review_action_items`. If one item in the batch is wrong, nothing is saved.
+
+Every change also updates the meeting's minutes, the search index and the Obsidian export. When an owner is a clear part of one known person's name, the full name is stored, so the action shows up on that person's page.
+
+### Resources
+
+MCP resources are short texts you can attach to a message yourself. In Claude Code, type `@` and pick one:
 
 - `meetings://recent` — titles and dates of the last 5 meetings
-- `meetings://actions/open` — all confirmed open action items
+- `meetings://actions/open` — all confirmed, unfinished action items
 
-### Annotations
+### Notes
 
-The `post_note` tool creates annotations on meetings with optional labels:
+The `post_note` tool leaves a note on a meeting, with an optional label:
 
 - **question** — something that needs clarification
 - **blocker** — an issue blocking progress
 - **followup** — something to address in a future meeting
 - **observation** — a general note or insight
 
-Annotations appear in the web UI and can be resolved (marked as handled). Use `list_notes` to see unresolved annotations across meetings.
+Notes appear under **Assistant notes** at the top of the meeting's Minutes tab, where you can resolve them (mark them as handled) or open them again. An assistant can do the same with `resolve_note`. Use `list_notes` to see unresolved notes across meetings.
 
 ### Search syntax
 
@@ -2076,13 +2085,13 @@ Any MCP-compatible client can connect. The protocol details:
 - **Command:** `mm mcp`
 - **Capabilities:** tools, resources
 
-For Cursor, add to `.cursor/mcp.json`:
+For Cursor, add this to `.cursor/mcp.json`. For Claude Desktop, add it to `claude_desktop_config.json` (Settings → Developer → Edit Config). Put your own user name in the path:
 
 ```json
 {
   "mcpServers": {
     "meeting-minutes": {
-      "command": "mm",
+      "command": "/Users/you/MeetingMinutesTaker/.venv/bin/mm",
       "args": ["mcp"]
     }
   }
@@ -2245,7 +2254,7 @@ The copilot generates suggestions based on signals:
 | **PDF export returns 501** | WeasyPrint native libs missing. On macOS, run `mm upgrade` (which now auto-installs `pango cairo gdk-pixbuf libffi`) or manually: `brew install pango cairo gdk-pixbuf libffi`. Verify with `mm doctor` — check 11 should show green. |
 | **PDF export fails silently / empty file** | Check the server logs — WeasyPrint may have crashed on specific content. Try `--with-transcript=false` to narrow it down. Markdown and DOCX exports don't have native deps and are good fallbacks. |
 | **No desktop notification after pipeline completes** | On macOS only; confirm `notifications.enabled: true` in config. First-time setup may need to approve notifications in System Settings → Notifications → Terminal/Python. On non-macOS, notifications no-op (a web-UI toast mirror is a documented follow-up). |
-| **`mm mcp` fails with "No module named 'mcp'"** | Install the MCP dependency: `pip install -e .` (it's in the main dependencies). Or install standalone: `pip install "mcp>=1.0.0"`. |
-| **MCP tools don't appear in Claude Code** | Restart Claude Code after adding the config. Check that `mm mcp` runs without error from your terminal. Verify the config is in the correct `settings.json` (project or global). |
+| **`mm mcp` fails with "No module named 'mcp'"** | Another Python's `mm` was started: use the full path, `~/MeetingMinutesTaker/.venv/bin/mm`. Otherwise install the MCP dependency: `pip install -e .` (it's in the main dependencies). Or install standalone: `pip install "mcp>=1.0.0"`. |
+| **MCP tools don't appear in Claude Code** | Run `claude mcp list`: it should show `meeting-minutes` as connected. If it is missing, add it with the command in [§26](#26-mcp-server-ai-agent-integration); servers in `settings.json` are ignored. Then start a new session. |
 | **MCP `post_note` returns "Meeting not found"** | The meeting ID must match exactly. Use `list_meetings` or `search` first to find the correct ID. |
 | **Export dropdown hidden / clipped at bottom of viewport** | Fixed in a recent release — the menu now flips upward automatically when space-below is tight. If you're on an older build, run `mm upgrade`. |

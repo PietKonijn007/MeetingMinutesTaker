@@ -242,35 +242,33 @@ mm actions complete <action_id>                   # Mark done
 
 ## MCP Server (AI Agent Integration)
 
-The built-in MCP server lets AI agents (Claude Code, Cursor, Windsurf, etc.) query your meeting history, search transcripts, manage action items, and post annotations — all through the [Model Context Protocol](https://modelcontextprotocol.io).
+The built-in MCP server lets AI agents (Claude Code, Cursor, Windsurf, etc.) query your meeting history, search transcripts, review and manage action items, and leave notes — all through the [Model Context Protocol](https://modelcontextprotocol.io).
 
-**Setup for Claude Code** — add to your project's `.claude/settings.json` (or `~/.claude/settings.json` for global):
+**Setup for Claude Code** — run this once (adjust the path if you installed elsewhere):
 
-```json
-{
-  "mcpServers": {
-    "meeting-minutes": {
-      "command": "mm",
-      "args": ["mcp"]
-    }
-  }
-}
+```bash
+claude mcp add --scope user meeting-minutes -- ~/MeetingMinutesTaker/.venv/bin/mm mcp
 ```
+
+Use the full path: a plain `mm` can be another Python's copy without the MCP package. The server reads the configuration of the installation, whichever folder the client is opened in. Other clients are covered in the [user guide](docs/USER_GUIDE.md#26-mcp-server-ai-agent-integration).
 
 **Available tools:**
 
 | Tool | Description |
 |------|-------------|
-| `list_meetings` | Browse meetings with type/date filters |
+| `list_meetings` | Browse meetings with type/person/date filters |
 | `get_meeting` | Full detail: minutes, attendees, action items, decisions |
 | `search` | Full-text search with inline filters (`type:standup after:2026-01-01`) |
 | `semantic_search` | Find passages by meaning, with person / type / date / kind filters (local embedding model) |
-| `list_action_items` | Open/overdue items, filterable by owner/status |
-| `update_action_item` | Change status, owner, or due date |
+| `list_action_items` | Confirmed unfinished items by default; filter by owner, status, review state, meeting or overdue |
+| `review_action_items` | Confirm or reject extracted items, with corrections in the same step |
+| `add_action_item` | Add an action to a meeting |
+| `update_action_item` | Change status, wording, owner, or due date |
 | `get_transcript` | Full transcript with speakers and timestamps; long ones come in parts (`part`) |
-| `list_decisions` | Decisions filtered by meeting or person |
-| `post_note` | Attach an annotation (question/blocker/followup/observation) |
-| `list_notes` | List annotations on a meeting |
+| `list_decisions` | Decisions, newest first, filtered by meeting, person or date |
+| `post_note` | Attach a note (question/blocker/followup/observation), shown on the meeting's page |
+| `list_notes` | List notes on a meeting |
+| `resolve_note` | Mark a note as handled, or open it again |
 | `list_series` | Recurring meeting series |
 | `one_on_one_prep` | Generate a 1:1 prep dossier for a person |
 
