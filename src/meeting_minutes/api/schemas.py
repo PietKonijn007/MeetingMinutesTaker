@@ -85,6 +85,7 @@ class DecisionResponse(BaseModel):
     decision_id: str
     description: str
     made_by: str | None = None
+    rationale: str | None = None
     mentioned_at_seconds: float | None = None
     meeting_id: str | None = None
     meeting_title: str | None = None
