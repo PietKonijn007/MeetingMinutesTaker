@@ -69,7 +69,7 @@
       onblur={addTag}
       placeholder="tag name"
       class="px-2 py-1 bg-transparent border border-[var(--border-subtle)] rounded-full text-xs text-[var(--text-primary)]
-             focus:outline-none focus:ring-1 focus:ring-[var(--accent)] w-24"
+             focus:outline-none focus:ring-1 focus:ring-[var(--ring)] w-24"
     />
   {:else}
     <button

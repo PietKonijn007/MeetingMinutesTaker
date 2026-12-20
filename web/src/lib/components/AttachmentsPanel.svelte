@@ -353,7 +353,7 @@
       <button
         onclick={submitLink}
         disabled={linkSubmitting || !linkUrl.trim()}
-        class="px-3 py-1.5 text-xs font-medium rounded bg-[var(--accent)] text-on-accent hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+        class="px-3 py-1.5 text-xs font-medium rounded bg-fill text-on-fill hover:bg-fill-hover disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {linkSubmitting ? 'Adding…' : 'Add link'}
       </button>
@@ -522,42 +522,42 @@
         <!-- Sidebar: kind / source / status / extraction method / counts -->
         <aside class="w-56 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-primary)] overflow-y-auto p-4 space-y-4 text-xs">
           <div>
-            <div class="uppercase tracking-wide text-[var(--text-muted)] mb-1">Kind</div>
+            <div class="text-[var(--text-muted)] mb-1">Kind</div>
             <div class="text-[var(--text-primary)] capitalize">{detail.kind}</div>
           </div>
           {#if detail.mime_type}
             <div>
-              <div class="uppercase tracking-wide text-[var(--text-muted)] mb-1">MIME</div>
+              <div class="text-[var(--text-muted)] mb-1">MIME</div>
               <div class="text-[var(--text-primary)] font-mono break-all">{detail.mime_type}</div>
             </div>
           {/if}
           {#if detail.size_bytes != null}
             <div>
-              <div class="uppercase tracking-wide text-[var(--text-muted)] mb-1">Size</div>
+              <div class="text-[var(--text-muted)] mb-1">Size</div>
               <div class="text-[var(--text-primary)]">{formatBytes(detail.size_bytes)}</div>
             </div>
           {/if}
           {#if detail.summary_status}
             <div>
-              <div class="uppercase tracking-wide text-[var(--text-muted)] mb-1">Summary status</div>
+              <div class="text-[var(--text-muted)] mb-1">Summary status</div>
               <div class="text-[var(--text-primary)] capitalize">{detail.summary_status}</div>
             </div>
           {/if}
           {#if detail.extracted_text}
             <div>
-              <div class="uppercase tracking-wide text-[var(--text-muted)] mb-1">Extracted</div>
+              <div class="text-[var(--text-muted)] mb-1">Extracted</div>
               <div class="text-[var(--text-primary)]">{detail.extracted_text.length.toLocaleString()} chars</div>
             </div>
           {/if}
           {#if detail.caption}
             <div>
-              <div class="uppercase tracking-wide text-[var(--text-muted)] mb-1">Caption</div>
+              <div class="text-[var(--text-muted)] mb-1">Caption</div>
               <div class="text-[var(--text-primary)] italic leading-relaxed">{detail.caption}</div>
             </div>
           {/if}
           {#if detail.created_at}
             <div>
-              <div class="uppercase tracking-wide text-[var(--text-muted)] mb-1">Added</div>
+              <div class="text-[var(--text-muted)] mb-1">Added</div>
               <div class="text-[var(--text-primary)]">
                 {new Date(detail.created_at).toLocaleString()}
               </div>
@@ -565,7 +565,7 @@
           {/if}
           {#if detail.error}
             <div class="border-t border-[var(--border-subtle)] pt-3">
-              <div class="uppercase tracking-wide text-[var(--danger-text)] mb-1">Error</div>
+              <div class="text-[var(--danger-text)] mb-1">Error</div>
               <div class="text-[var(--danger-text)] leading-relaxed">{detail.error}</div>
             </div>
           {/if}

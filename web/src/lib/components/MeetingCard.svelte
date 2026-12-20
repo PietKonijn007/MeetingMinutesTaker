@@ -1,9 +1,11 @@
 <script>
   import MeetingTypeBadge from './MeetingTypeBadge.svelte';
-  import { formatDay, formatDuration } from '$lib/format.js';
-  import { getMeetingTypeDisplay } from '$lib/meetingTypes.js';
+  import { countOf, formatDay, formatDuration } from '$lib/format.js';
+  import { nameList, plainText } from '$lib/meetings.js';
 
   /**
+   * One meeting in the history of a person, with its summary.
+   *
    * @type {{
    *   meeting: {
    *     id: string,
@@ -15,72 +17,32 @@
    *     summary: string,
    *     action_count: number,
    *     decision_count: number
-   *   },
-   *   view?: 'list' | 'grid'
+   *   }
    * }}
    */
-  let { meeting, view = 'list' } = $props();
+  let { meeting } = $props();
 
-  function truncateAttendees(attendees, max = 3) {
-    if (!attendees || attendees.length === 0) return '';
-    const shown = attendees.slice(0, max).join(', ');
-    const remaining = attendees.length - max;
-    return remaining > 0 ? `${shown} +${remaining} more` : shown;
-  }
-
-  const isGrid = $derived(view === 'grid');
+  const details = $derived([
+    formatDuration(meeting.duration),
+    meeting.attendees?.length && nameList(meeting.attendees, 4),
+    meeting.action_count > 0 && countOf(meeting.action_count, 'action'),
+    meeting.decision_count > 0 && countOf(meeting.decision_count, 'decision'),
+  ].filter(Boolean));
 </script>
 
 <a
   href="/meeting/{meeting.id}"
-  class="block bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5
-         hover:shadow-md hover:-translate-y-0.5 transition-all duration-150
-         {isGrid ? 'flex flex-col' : ''}"
+  class="block px-3 -mx-3 py-3.5 border-t border-[var(--border-soft)] hover:bg-[var(--bg-surface-hover)] transition-colors duration-150"
 >
-  {#if isGrid}
-    <div
-      class="h-1 -mx-5 -mt-5 mb-4 rounded-t-lg"
-      style="background-color: {getMeetingTypeDisplay(meeting.type).color};"
-    ></div>
-  {/if}
-
-  <div class="flex items-start justify-between gap-3">
-    <h3 class="text-lg font-semibold text-[var(--text-primary)] truncate">
-      {meeting.title || 'Untitled Meeting'}
-    </h3>
-    <span class="text-sm text-[var(--text-secondary)] whitespace-nowrap shrink-0">
-      {formatDay(meeting.date)}
-    </span>
-  </div>
-
-  <div class="flex items-center gap-2 mt-2 flex-wrap">
+  <span class="flex items-baseline justify-between gap-3">
+    <span class="min-w-0 truncate text-[0.9375rem] font-medium text-[var(--text-primary)]">{meeting.title || 'Untitled Meeting'}</span>
+    <span class="shrink-0 text-[0.8125rem] text-[var(--text-muted)]">{formatDay(meeting.date)}</span>
+  </span>
+  <span class="flex items-center gap-x-2 mt-0.5 flex-wrap text-[0.8125rem] text-[var(--text-muted)]">
     <MeetingTypeBadge type={meeting.type} />
-    {#if formatDuration(meeting.duration)}
-      <span class="text-sm text-[var(--text-secondary)]">{formatDuration(meeting.duration)}</span>
-    {/if}
-    {#if meeting.attendees?.length}
-      <span class="text-sm text-[var(--text-secondary)]">{truncateAttendees(meeting.attendees)}</span>
-    {/if}
-  </div>
-
+    {#each details as detail}<span><span aria-hidden="true" class="mr-2">·</span>{detail}</span>{/each}
+  </span>
   {#if meeting.summary}
-    <p class="mt-3 text-sm text-[var(--text-secondary)] line-clamp-2">
-      {meeting.summary}
-    </p>
+    <span class="mt-1.5 max-w-3xl text-[0.9375rem] leading-normal text-[var(--text-secondary)] line-clamp-2">{plainText(meeting.summary)}</span>
   {/if}
-
-  <div class="flex items-center gap-4 mt-3">
-    {#if meeting.action_count > 0}
-      <span class="text-xs text-[var(--text-muted)] flex items-center gap-1">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-        {meeting.action_count} action{meeting.action_count !== 1 ? 's' : ''}
-      </span>
-    {/if}
-    {#if meeting.decision_count > 0}
-      <span class="text-xs text-[var(--text-muted)] flex items-center gap-1">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-        {meeting.decision_count} decision{meeting.decision_count !== 1 ? 's' : ''}
-      </span>
-    {/if}
-  </div>
 </a>

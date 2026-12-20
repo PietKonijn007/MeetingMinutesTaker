@@ -6,11 +6,15 @@
   import { pageTitle } from '$lib/stores/title.js';
   import { onMount } from 'svelte';
   import { authHeaders } from '$lib/api.js';
+  import { formatElapsed } from '$lib/format.js';
+  import { refreshReviewCount, reviewCount } from '$lib/stores/review.js';
+  import Icon from '$lib/components/Icon.svelte';
+  import Key from '$lib/components/Key.svelte';
   import SearchBar from '$lib/components/SearchBar.svelte';
   import RecordingBar from '$lib/components/RecordingBar.svelte';
   import Toast from '$lib/components/Toast.svelte';
   import { toasts } from '$lib/stores/toasts.js';
-  import { goto } from '$app/navigation';
+  import { afterNavigate, goto } from '$app/navigation';
 
   let { children } = $props();
 
@@ -18,21 +22,22 @@
   let isMobile = $state(false);
 
   const navItems = [
-    { label: 'Meetings', icon: 'clipboard', href: '/' },
+    { label: 'Meetings', icon: 'list', href: '/' },
+    { label: 'Action items', icon: 'check', href: '/actions' },
+    { label: 'Decisions', icon: 'bookmark', href: '/decisions' },
+    { label: 'Brief', icon: 'document', href: '/brief' },
     { label: 'Chat', icon: 'chat', href: '/chat' },
-    { label: 'Brief', icon: 'brief', href: '/brief' },
-    { label: 'Action Items', icon: 'check', href: '/actions' },
-    { label: 'Decisions', icon: 'pin', href: '/decisions' },
-    { label: 'People', icon: 'user', href: '/people' },
-    { label: 'Series', icon: 'series', href: '/series' },
+    { label: 'People', icon: 'people', href: '/people' },
+    { label: 'Series', icon: 'repeat', href: '/series' },
     { label: 'Stats', icon: 'chart', href: '/stats' },
-    { label: 'Templates', icon: 'template', href: '/templates' }
   ];
 
   const bottomItems = [
-    { label: 'Record', icon: 'record', href: '/record' },
-    { label: 'Settings', icon: 'settings', href: '/settings' }
+    { label: 'Templates', icon: 'template', href: '/templates' },
+    { label: 'Settings', icon: 'settings', href: '/settings' },
   ];
+
+  const allItems = [...navItems, ...bottomItems, { label: 'Record', href: '/record' }];
 
   function isActive(href, pathname) {
     if (href === '/') return pathname === '/';
@@ -43,7 +48,7 @@
   const APP = 'Meeting Minutes';
   const tabTitle = $derived.by(() => {
     const path = $page.url.pathname;
-    const name = $pageTitle || (path !== '/' && [...navItems, ...bottomItems].find((i) => i.href !== '/' && isActive(i.href, path))?.label);
+    const name = $pageTitle || (path !== '/' && allItems.find((i) => i.href !== '/' && isActive(i.href, path))?.label);
     return name ? `${name} · ${APP}` : APP;
   });
 
@@ -112,6 +117,11 @@
     }
   }
 
+  // Other pages can accept or add actions, so count again on every page.
+  afterNavigate(({ from, to }) => {
+    if (from?.url?.pathname !== to?.url?.pathname) refreshReviewCount();
+  });
+
   onMount(() => {
     recording.connect();
     maybeRedirectToOnboarding();
@@ -138,173 +148,155 @@
 
 <svelte:window onkeydown={handleShortcut} />
 
-<div class="flex h-screen overflow-hidden">
-  <!-- Sidebar -->
+{#snippet navLink(item)}
+  {@const active = isActive(item.href, $page.url.pathname)}
+  <a
+    href={item.href}
+    onclick={() => { if (isMobile) sidebarOpen = false; }}
+    aria-current={active ? 'page' : undefined}
+    class="flex items-center gap-2.5 h-8 px-2 rounded-lg text-sm transition-colors duration-150
+           {active
+             ? 'bg-[var(--bg-surface-hover)] font-medium text-[var(--text-primary)]'
+             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'}"
+  >
+    <Icon name={item.icon} class="w-[15px] h-[15px]" />
+    <span class="flex-1">{item.label}</span>
+    {#if item.href === '/actions' && $reviewCount}
+      <span
+        class="text-[0.8125rem] text-[var(--accent)]"
+        title={$reviewCount === 1 ? '1 proposed action needs review' : `${$reviewCount} proposed actions need review`}
+      >{$reviewCount > 99 ? '99+' : $reviewCount}</span>
+    {/if}
+  </a>
+{/snippet}
+
+{#snippet search()}
+  <SearchBar bind:value={searchText} placeholder="Search" onSearch={handleSearch} />
+{/snippet}
+
+<!-- The sidebar lies on the background; the page is a framed panel beside it -->
+<div class="flex h-screen overflow-hidden bg-app">
   {#if sidebarOpen}
     <!-- Mobile backdrop -->
     {#if isMobile}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
-        class="fixed inset-0 bg-black/40 z-30 lg:hidden"
+        class="fixed inset-0 bg-black/50 z-30 lg:hidden"
         onclick={() => sidebarOpen = false}
       ></div>
     {/if}
 
     <aside class="
-      {isMobile ? 'fixed inset-y-0 left-0 z-40' : 'relative'}
-      w-60 sidebar
-      flex flex-col shrink-0 overflow-y-auto
+      {isMobile ? 'fixed inset-y-0 left-0 z-40 border-r border-[var(--border-soft)]' : 'relative'}
+      w-[212px] pl-3 pr-2.5 pt-3.5 pb-3 gap-3.5 bg-app flex flex-col shrink-0 overflow-y-auto
     ">
-      <!-- Logo area -->
-      <div class="px-5 py-4 border-b border-[var(--border-subtle)]">
-        <a href="/" class="flex items-center gap-2.5 text-[var(--text-primary)] no-underline">
-          <svg class="w-7 h-7" viewBox="0 0 32 32" fill="none">
-            <rect width="32" height="32" rx="4" fill="#0B8797"/>
-            <path d="M8 10h16M8 16h12M8 22h14" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+      <div class="flex items-center justify-between pl-2">
+        <a href="/" class="flex items-center gap-2.5 text-sm font-semibold text-[var(--text-primary)]">
+          <svg class="w-5 h-5" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <rect width="32" height="32" rx="8" fill="var(--fill)"/>
+            <path d="M8 10h16M8 16h12M8 22h14" stroke="white" stroke-width="2.8" stroke-linecap="round"/>
           </svg>
-          <span class="font-semibold text-sm">Meeting Minutes</span>
+          Meeting Minutes
         </a>
+        <button
+          onclick={() => sidebarOpen = false}
+          class="p-1.5 rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors"
+          aria-label="Hide sidebar"
+          title="Hide sidebar"
+        >
+          <Icon name="sidebar" class="w-[15px] h-[15px]" />
+        </button>
       </div>
 
-      <!-- Main nav -->
-      <nav class="flex-1 px-3 py-4 space-y-1">
-        {#each navItems as item}
-          {@const active = isActive(item.href, $page.url.pathname)}
-          <a
-            href={item.href}
-            onclick={() => { if (isMobile) sidebarOpen = false; }}
-            class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors duration-150
-                   {active
-                     ? 'font-medium border-l-2 border-[var(--accent)] -ml-0.5 pl-[10px] text-[var(--accent)] sidebar-active'
-                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'}"
-          >
-            {#if item.icon === 'clipboard'}
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-            {:else if item.icon === 'chat'}
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
-            {:else if item.icon === 'check'}
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            {:else if item.icon === 'pin'}
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>
-            {:else if item.icon === 'user'}
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
-            {:else if item.icon === 'chart'}
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-            {:else if item.icon === 'series'}
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h8m0 0l-3-3m3 3l-3 3M20 12h-8m0 0l3-3m-3 3l3 3M4 18h8m0 0l-3-3m3 3l-3 3"/></svg>
-            {:else if item.icon === 'template'}
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-            {:else if item.icon === 'brief'}
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
-            {/if}
-            {item.label}
-          </a>
-        {/each}
+      {#if !isMobile}{@render search()}{/if}
 
-        <hr class="my-4 border-[var(--border-subtle)]" />
-
-        {#each bottomItems as item}
-          {@const active = isActive(item.href, $page.url.pathname)}
-          <a
-            href={item.href}
-            onclick={() => { if (isMobile) sidebarOpen = false; }}
-            class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors duration-150
-                   {active
-                     ? 'font-medium border-l-2 border-[var(--accent)] -ml-0.5 pl-[10px] text-[var(--accent)] sidebar-active'
-                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'}"
+      <nav aria-label="Main" class="flex-1 flex flex-col">
+        <div class="space-y-px">
+          {#each navItems as item}{@render navLink(item)}{/each}
+        </div>
+        <div class="mt-auto pt-3 space-y-px">
+          {#each bottomItems as item}{@render navLink(item)}{/each}
+          <button
+            onclick={() => theme.toggle()}
+            class="w-full flex items-center gap-2.5 h-8 px-2 rounded-lg text-sm text-left text-[var(--text-secondary)]
+                   hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors duration-150"
           >
-            {#if item.icon === 'record'}
-              <span class="relative">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg>
-                {#if $recording.state === 'recording'}
-                  <span class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-red-500 recording-pulse"></span>
-                {/if}
-              </span>
-            {:else if item.icon === 'settings'}
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.573-1.066z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-            {/if}
-            {item.label}
-          </a>
-        {/each}
+            <Icon name={$theme === 'dark' ? 'sun' : 'moon'} class="w-[15px] h-[15px]" />
+            {$theme === 'dark' ? 'Light theme' : 'Dark theme'}
+          </button>
+        </div>
       </nav>
+
+      <!-- Record: the button starts at once, the part beside it opens the page with the choices -->
+      <div class="flex h-9 shrink-0 rounded-lg border border-[var(--border-subtle)] bg-raised text-sm font-medium text-[var(--text-primary)]">
+        {#if $recording.meetingId}
+          <a href="/record" class="flex-1 flex items-center gap-2.5 px-2.5 rounded-lg hover:bg-[var(--bg-surface-hover)] transition-colors">
+            <span class="w-[9px] h-[9px] rounded-full bg-[#E5484D] {$recording.connected ? 'recording-pulse' : 'opacity-40'}" aria-hidden="true"></span>
+            <span class="flex-1">Recording</span>
+            <span class="font-mono text-[0.8125rem]">{formatElapsed($recording.elapsedSeconds)}</span>
+          </a>
+        {:else}
+          <button
+            onclick={startRecording}
+            disabled={!$recording.known || $recording.busy || $recording.startRequested}
+            title="Start recording ({recordShortcut})"
+            class="flex-1 flex items-center gap-2.5 px-2.5 rounded-l-lg hover:bg-[var(--bg-surface-hover)] transition-colors disabled:cursor-default"
+          >
+            <span class="w-[9px] h-[9px] rounded-full bg-[#E5484D]" aria-hidden="true"></span>
+            <span class="flex-1 text-left">Record</span>
+            <Key>{recordShortcut}</Key>
+          </button>
+          <a
+            href="/record"
+            title="Recording options"
+            aria-label="Recording options"
+            class="flex items-center px-2 rounded-r-lg border-l border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors"
+          >
+            <Icon name="settings" class="w-[15px] h-[15px]" />
+          </a>
+        {/if}
+      </div>
     </aside>
   {/if}
 
-  <!-- Main area -->
-  <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
-    <!-- Top bar -->
-    <header class="h-14 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] flex items-center gap-4 px-4 shrink-0">
-      <!-- Sidebar toggle -->
-      <button
-        onclick={() => sidebarOpen = !sidebarOpen}
-        class="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors lg:hidden"
-        aria-label="Toggle sidebar"
-      >
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
-        </svg>
-      </button>
-
-      <button
-        onclick={() => sidebarOpen = !sidebarOpen}
-        class="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors hidden lg:block"
-        aria-label="Toggle sidebar"
-      >
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
-        </svg>
-      </button>
-
-      <!-- Search -->
-      <div class="flex-1 max-w-lg">
-        <SearchBar bind:value={searchText} placeholder="Search meetings..." onSearch={handleSearch} />
-      </div>
-
-      <div class="flex items-center gap-2 ml-auto">
+  <!-- The page -->
+  <div
+    class="flex-1 flex flex-col min-w-0 my-2 mr-2 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-primary)] overflow-hidden
+           {sidebarOpen && !isMobile ? '' : 'ml-2'}"
+  >
+    <!-- Only without the sidebar, which has the search and the Record button -->
+    {#if isMobile || !sidebarOpen}
+      <div class="h-12 px-3 flex items-center gap-3 shrink-0 border-b border-[var(--border-soft)]">
+        <button
+          onclick={() => sidebarOpen = true}
+          class="p-2 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors"
+          aria-label="Show sidebar"
+          title="Show sidebar"
+        >
+          <Icon name="sidebar" />
+        </button>
+        <div class="flex-1 max-w-sm">{@render search()}</div>
         {#if $recording.known && !$recording.meetingId}
           <button
             onclick={startRecording}
             disabled={$recording.busy || $recording.startRequested}
             title="Start recording ({recordShortcut})"
-            class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium text-[var(--text-primary)]
-                   border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)] transition-colors disabled:opacity-50"
+            class="ml-auto flex items-center gap-2 h-8 px-3 rounded-lg border border-[var(--border-subtle)] text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors disabled:opacity-50"
           >
-            <span class="w-2.5 h-2.5 rounded-full bg-red-500" aria-hidden="true"></span>
+            <span class="w-[9px] h-[9px] rounded-full bg-[#E5484D]" aria-hidden="true"></span>
             Record
           </button>
         {/if}
-
-        <!-- Dark mode toggle -->
-        <button
-          onclick={() => theme.toggle()}
-          class="p-2 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors"
-          aria-label="Toggle dark mode"
-        >
-          {#if $theme === 'dark'}
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
-          {:else}
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
-          {/if}
-        </button>
-
-        <!-- Settings -->
-        <a
-          href="/settings"
-          class="p-2 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors"
-          aria-label="Settings"
-        >
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.573-1.066z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-        </a>
       </div>
-    </header>
+    {/if}
 
     {#if $recording.meetingId}
       <RecordingBar shortcut={recordShortcut} />
     {/if}
 
     <!-- Content -->
-    <main class="flex-1 overflow-y-auto p-6">
+    <main class="flex-1 overflow-y-auto px-8 py-9">
       {@render children()}
     </main>
   </div>

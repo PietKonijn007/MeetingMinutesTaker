@@ -64,7 +64,7 @@
 
 <div class="max-w-3xl mx-auto p-6">
   <header class="mb-6">
-    <h1 class="text-2xl font-semibold text-[var(--text-primary)]">Welcome — let's check your setup</h1>
+    <h1 class="text-title text-[var(--text-primary)]">Welcome — let's check your setup</h1>
     <p class="mt-2 text-sm text-[var(--text-secondary)]">
       Each check below verifies one part of the stack. Yellow and red items have a copy-paste fix command.
     </p>
@@ -136,7 +136,7 @@
     <div class="mt-6 flex justify-end">
       <a
         href="/"
-        class="px-4 py-2 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-on-accent rounded-lg text-sm"
+        class="px-4 py-2 bg-fill hover:bg-fill-hover text-on-fill rounded-lg text-sm"
       >
         Continue to app
       </a>

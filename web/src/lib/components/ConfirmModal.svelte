@@ -81,7 +81,7 @@
           class="px-4 py-2 text-sm font-medium rounded-lg transition-colors duration-150
                  {danger
                    ? 'bg-red-600 hover:bg-red-700 text-white'
-                   : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-on-accent'}"
+                   : 'bg-fill hover:bg-fill-hover text-on-fill'}"
         >
           {confirmLabel}
         </button>

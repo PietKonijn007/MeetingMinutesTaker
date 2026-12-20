@@ -55,7 +55,7 @@
     {#if warning}
       <button
         onclick={() => recording.keep()}
-        class="px-3 py-1.5 rounded-lg text-sm font-medium bg-[var(--accent)] text-on-accent hover:opacity-90"
+        class="px-3 py-1.5 rounded-lg text-sm font-medium bg-fill text-on-fill hover:bg-fill-hover"
       >
         Keep recording
       </button>

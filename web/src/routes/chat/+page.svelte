@@ -132,14 +132,14 @@
   });
 </script>
 
-<div class="flex h-full">
+<div class="flex h-[calc(100%+4.5rem)] -mx-8 -my-9">
   <!-- Session sidebar -->
-  <div class="w-64 border-r border-[var(--border-subtle)] flex flex-col shrink-0">
-    <div class="p-3 border-b border-[var(--border-subtle)]">
+  <div class="w-64 border-r border-[var(--border-soft)] flex flex-col shrink-0">
+    <div class="h-12 px-2.5 flex items-center border-b border-[var(--border-soft)]">
       <button
         onclick={startNewChat}
-        class="w-full px-3 py-2 bg-[var(--accent)] text-on-accent text-sm font-medium rounded-lg
-               hover:opacity-90 transition-opacity flex items-center justify-center gap-2"
+        class="w-full h-[30px] px-3 bg-fill text-on-fill text-[0.8125rem] font-medium rounded-lg
+               hover:bg-fill-hover transition-opacity flex items-center justify-center gap-2"
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
@@ -165,7 +165,7 @@
               onclick={() => loadMessages(s.session_id)}
               class="flex-1 text-left px-3 py-2 rounded-lg text-sm truncate transition-colors
                      {activeSessionId === s.session_id
-                       ? 'bg-accent/10 text-[var(--accent)]'
+                       ? 'bg-[var(--bg-surface-hover)] font-medium text-[var(--text-primary)]'
                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]'}"
             >
               {s.title || 'Untitled'}
@@ -219,7 +219,7 @@
         {#each messages as msg, i}
           <div class="flex {msg.role === 'user' ? 'justify-end' : 'justify-start'}">
             <div class="max-w-[80%] {msg.role === 'user'
-              ? 'bg-[var(--accent)] text-on-accent rounded-2xl rounded-br-md px-4 py-3'
+              ? 'bg-fill text-on-fill rounded-2xl rounded-br-md px-4 py-3'
               : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl rounded-bl-md px-5 py-4'}">
 
               {#if msg.role === 'assistant'}
@@ -229,7 +229,7 @@
 
                 {#if msg.citations?.length}
                   <div class="mt-3 pt-3 border-t border-[var(--border-subtle)]">
-                    <p class="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Sources</p>
+                    <p class="text-xs font-semibold text-[var(--text-muted)] mb-1.5">Sources</p>
                     <div class="flex flex-wrap gap-1.5">
                       {#each msg.citations as cite}
                         <a
@@ -282,7 +282,7 @@
           disabled={loading}
           class="flex-1 resize-none px-4 py-3 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl
                  text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)]
-                 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent
+                 focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent
                  disabled:opacity-50"
           oninput={(e) => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'; }}
         ></textarea>
@@ -290,8 +290,8 @@
           onclick={sendMessage}
           disabled={loading || !inputText.trim()}
           aria-label="Send"
-          class="shrink-0 p-3 bg-[var(--accent)] text-on-accent rounded-xl
-                 hover:opacity-90 disabled:opacity-50 transition-opacity"
+          class="shrink-0 p-3 bg-fill text-on-fill rounded-xl
+                 hover:bg-fill-hover disabled:opacity-50 transition-opacity"
         >
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19V5m0 0l-6 6m6-6l6 6"/>

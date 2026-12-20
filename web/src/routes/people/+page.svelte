@@ -1,4 +1,5 @@
 <script>
+  import PageHeader from '$lib/components/PageHeader.svelte';
   import { onMount } from 'svelte';
   import { api } from '$lib/api.js';
   import { countOf, formatDay } from '$lib/format.js';
@@ -44,26 +45,23 @@
   onMount(loadPeople);
 </script>
 
-<div class="max-w-5xl mx-auto">
-  <div class="flex items-center justify-between mb-6">
-    <h1 class="text-2xl font-semibold text-[var(--text-primary)]">People</h1>
+<PageHeader title="People">
+  <label class="relative w-56">
+    <span class="sr-only">Search people</span>
+    <svg class="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--text-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+    </svg>
+    <input
+      bind:value={searchQuery}
+      placeholder="Search people"
+      class="w-full h-[30px] pl-8 pr-3 bg-[var(--bg-primary)] border border-[var(--border-subtle)]
+             rounded-lg text-[0.8125rem] text-[var(--text-primary)] placeholder-[var(--text-muted)]
+             focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
+    />
+  </label>
+</PageHeader>
 
-    <div class="relative w-64">
-      <svg
-        class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]"
-        fill="none" stroke="currentColor" viewBox="0 0 24 24"
-      >
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-      </svg>
-      <input
-        bind:value={searchQuery}
-        placeholder="Search people..."
-        class="w-full pl-10 pr-4 py-1.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)]
-               rounded-lg text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)]
-               focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-      />
-    </div>
-  </div>
+<div class="max-w-[1060px] mx-auto">
 
   {#if loading}
     <div class="space-y-4">
@@ -79,25 +77,25 @@
       description="People from your meetings will appear here automatically."
     />
   {:else}
-    <div class="space-y-2">
+    <div>
       {#each filteredPeople as person (person.id)}
         <a
           href="/people/{person.id}"
-          class="flex items-center gap-4 p-4 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg
-                 hover:bg-[var(--bg-surface-hover)] hover:shadow-sm transition-all duration-150"
+          class="flex items-center gap-4 px-3 -mx-3 py-3.5 border-t border-[var(--border-soft)]
+                 hover:bg-[var(--bg-surface-hover)] transition-colors duration-150"
         >
           <PersonAvatar name={person.name || person.email || '?'} size="md" />
 
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-2">
-              <span class="font-medium text-sm text-[var(--text-primary)] truncate">
+              <span class="font-medium text-[0.9375rem] text-[var(--text-primary)] truncate">
                 {person.name || 'Unknown'}
               </span>
               {#if person.email}
-                <span class="text-xs text-[var(--text-muted)] truncate">({person.email})</span>
+                <span class="text-[0.8125rem] text-[var(--text-muted)] truncate">{person.email}</span>
               {/if}
             </div>
-            <div class="flex items-center gap-3 mt-1 text-xs text-[var(--text-secondary)]">
+            <div class="flex items-center gap-3 mt-0.5 text-[0.8125rem] text-[var(--text-secondary)]">
               {#if person.meeting_count != null}
                 <span>{countOf(person.meeting_count, 'meeting')}</span>
               {/if}

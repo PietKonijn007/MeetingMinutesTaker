@@ -1,23 +1,31 @@
 <script>
   import { groupByDue, isClosed } from '$lib/actions.js';
+  import { countOf } from '$lib/format.js';
+  import { refreshReviewCount } from '$lib/stores/review.js';
   import { api } from '$lib/api.js';
+  import { dateKey } from '$lib/meetings.js';
+  import Icon from '$lib/components/Icon.svelte';
+  import Key from '$lib/components/Key.svelte';
+  import PageHeader from '$lib/components/PageHeader.svelte';
+  import ReviewList from '$lib/components/ReviewList.svelte';
+  import { isShortcut } from '$lib/keys.js';
   import ActionItemRow from '$lib/components/ActionItemRow.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import LoadError from '$lib/components/LoadError.svelte';
   import { addToast } from '$lib/stores/toasts.js';
-  import { untrack } from 'svelte';
+  import { onMount } from 'svelte';
+
+  const select = `h-[30px] px-2 rounded-lg text-[0.8125rem] border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-secondary)]`;
 
   let items = $state([]);
   let loading = $state(true);
   let loadError = $state('');
   let ownerFilter = $state('');
   let statusFilter = $state('all');
-  // Review-state filter chip. The default — "confirmed" — keeps the global
-  // tracker clean: extracted-but-unreviewed proposals live on the per-meeting
-  // Actions tab until the user blesses them. Switch to "proposed" to triage
-  // the backlog, or "all" to see everything.
-  let proposalFilter = $state('confirmed');
+
+  // Proposals wait at the top until they are accepted or rejected. Only
+  // confirmed actions are in the list below.
 
   // Admin-only one-time sweep — confirm every still-proposed item from
   // meetings on or before a chosen date. Surfaces the post-migration
@@ -28,12 +36,21 @@
 
   const owners = $derived([...new Set(items.map((i) => i.owner).filter(Boolean))].sort());
 
-  const shown = $derived(ownerFilter ? items.filter((i) => i.owner === ownerFilter) : items);
-  const isDropped = (i) => i.proposal_state === 'rejected' || i.status === 'cancelled';
+  const stateOf = (i) => i.proposal_state || 'confirmed';
+  const isDropped = (i) => stateOf(i) === 'rejected' || i.status === 'cancelled';
+  const owned = $derived(ownerFilter ? items.filter((i) => i.owner === ownerFilter) : items);
+  const toReview = $derived(
+    owned
+      .filter((i) => stateOf(i) === 'proposed' && !isClosed(i))
+      .sort((a, b) => (b.meeting_date ?? '').localeCompare(a.meeting_date ?? ''))
+  );
+  const confirmed = $derived(owned.filter((i) => stateOf(i) === 'confirmed' && !isDropped(i)));
   const groups = $derived([
-    ...groupByDue(shown.filter((i) => !isClosed(i) && !isDropped(i))),
-    { key: 'done', label: 'Completed', items: shown.filter((i) => i.status === 'done' && !isDropped(i)) },
-    { key: 'dropped', label: 'Rejected or cancelled', items: shown.filter(isDropped) },
+    ...(statusFilter === 'done' ? [] : groupByDue(confirmed.filter((i) => !isClosed(i)))),
+    ...(statusFilter === 'open' ? [] : [
+      { key: 'done', label: 'Completed', items: confirmed.filter((i) => i.status === 'done') },
+      { key: 'dropped', label: 'Rejected or cancelled', items: statusFilter === 'done' ? [] : owned.filter(isDropped) },
+    ]),
   ].filter((g) => g.items.length));
 
   // Which groups are folded. Remembered, so a long one can stay out of the way.
@@ -67,13 +84,8 @@
     const seq = ++loadSeq;
     if (!quiet) loading = true;
     try {
-      const params = {};
-      if (statusFilter !== 'all') params.status = statusFilter;
-      // Always send proposal_state explicitly so the server isn't quietly
-      // applying its own default — keeps the chip honest.
-      params.proposal_state = proposalFilter;
-      const loaded = await api.getAllActionItems(params);
-      if (seq !== loadSeq) return; // another filter was chosen meanwhile
+      const loaded = await api.getAllActionItems({ proposal_state: 'all' });
+      if (seq !== loadSeq) return; // loaded again meanwhile
       items = loaded;
       loadError = '';
     } catch (e) {
@@ -99,6 +111,7 @@
       );
       bulkConfirmOpen = false;
       bulkConfirmDate = '';
+      refreshReviewCount();
       await loadItems();
     } catch (e) {
       addToast(`Bulk confirm failed: ${e.message}`, 'error');
@@ -107,96 +120,68 @@
     }
   }
 
-  $effect(() => {
-    // Load at the start and when a filter that the server applies changes
-    statusFilter;
-    proposalFilter;
-    untrack(loadItems);
-  });
+  onMount(() => { loadItems(); });
+
+  // J and K move through the proposals and the actions
+  function handleKeydown(e) {
+    const step = { j: 1, k: -1 }[e.key];
+    if (!step || !isShortcut(e)) return;
+    const all = [...document.querySelectorAll('[data-review-item], [data-action-row]')];
+    let at = all.indexOf(document.activeElement);
+    if (at < 0) at = all.findIndex((el) => el.getAttribute('aria-pressed') === 'true') - step;
+    all[Math.min(Math.max(at + step, 0), all.length - 1)]?.focus();
+    e.preventDefault();
+  }
 </script>
 
-<div class="max-w-5xl mx-auto">
-  <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
-    <h1 class="text-2xl font-semibold text-[var(--text-primary)]">Action Items</h1>
+<svelte:window onkeydown={handleKeydown} />
 
-    <div class="flex items-center gap-3 flex-wrap">
-      <!-- Review-state chip group: Confirmed | Proposed | All -->
-      <div class="inline-flex rounded-lg border border-[var(--border-subtle)] overflow-hidden text-sm">
-        {#each [['confirmed', 'Confirmed'], ['proposed', 'Proposed'], ['all', 'All']] as [val, label]}
-          <button
-            onclick={() => proposalFilter = val}
-            class="px-3 py-1.5 transition-colors
-                   {proposalFilter === val
-                     ? 'bg-[var(--accent)] text-on-accent'
-                     : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]'}"
-          >
-            {label}
-          </button>
-        {/each}
-      </div>
+<div class="-mx-8 -my-9 h-[calc(100%+4.5rem)] flex flex-col">
+<PageHeader title="Action items" bleed={false}>
+  <select aria-label="Owner" bind:value={ownerFilter} class={select}>
+    <option value="">All owners</option>
+    {#each owners as owner}
+      <option value={owner}>{owner}</option>
+    {/each}
+  </select>
+  <select aria-label="Status" bind:value={statusFilter} class={select}>
+    <option value="all">Open and completed</option>
+    <option value="open">Open</option>
+    <option value="done">Completed</option>
+  </select>
+</PageHeader>
 
-      <!-- Owner filter -->
-      <select
-        bind:value={ownerFilter}
-        class="px-3 py-1.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-               focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-      >
-        <option value="">All owners</option>
-        {#each owners as owner}
-          <option value={owner}>{owner}</option>
-        {/each}
-      </select>
-
-      <!-- Status filter -->
-      <select
-        bind:value={statusFilter}
-        class="px-3 py-1.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-               focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-      >
-        <option value="all">All status</option>
-        <option value="open">Open</option>
-        <option value="done">Completed</option>
-      </select>
+<div class="flex-1 overflow-y-auto">
+  {#if toReview.length}
+    <div class="px-5 pt-[18px] pb-5">
+      <ReviewList items={toReview} showMeeting limit={3} onUpdate={() => loadItems({ quiet: true })}>
+        {#snippet actions()}
+          {#if !bulkConfirmOpen}
+            <button
+              onclick={() => { bulkConfirmOpen = true; bulkConfirmDate = dateKey(new Date()); }}
+              class="text-[0.8125rem] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            >
+              Accept all from before a date…
+            </button>
+          {:else}
+            <!-- For a backlog: accepts every proposal from older meetings at once -->
+            <span class="flex items-center gap-2 flex-wrap text-[0.8125rem] font-normal text-[var(--text-secondary)]">
+              <label for="confirm-before">From meetings on or before</label>
+              <input id="confirm-before" type="date" bind:value={bulkConfirmDate} class={select} />
+              <button
+                onclick={runBulkConfirm}
+                disabled={bulkConfirming || !bulkConfirmDate}
+                class="h-[30px] px-2.5 rounded-lg font-medium bg-fill text-on-fill hover:bg-fill-hover disabled:opacity-40"
+              >
+                {bulkConfirming ? 'Accepting…' : 'Accept all'}
+              </button>
+              <button onclick={() => { bulkConfirmOpen = false; bulkConfirmDate = ''; }} disabled={bulkConfirming} class="hover:text-[var(--text-primary)]">Cancel</button>
+            </span>
+          {/if}
+        {/snippet}
+      </ReviewList>
     </div>
-  </div>
-
-  <!-- Backlog-clear admin: confirm every still-proposed action from before a
-       chosen date. Compact one-liner that opens an inline date picker; only
-       useful right after the proposal-state migration brought historical
-       meetings into the review queue. -->
-  <div class="mb-4">
-    {#if !bulkConfirmOpen}
-      <button
-        onclick={() => { bulkConfirmOpen = true; bulkConfirmDate = new Date().toISOString().slice(0, 10); }}
-        class="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] hover:underline"
-      >
-        Confirm all proposals from before a date…
-      </button>
-    {:else}
-      <div class="p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center gap-2 flex-wrap">
-        <span class="text-sm text-[var(--text-secondary)]">Confirm every still-proposed action from meetings on or before</span>
-        <input
-          type="date"
-          bind:value={bulkConfirmDate}
-          class="text-sm px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-primary)]"
-        />
-        <button
-          onclick={runBulkConfirm}
-          disabled={bulkConfirming || !bulkConfirmDate}
-          class="text-xs px-3 py-1.5 rounded bg-[var(--accent)] text-on-accent hover:opacity-90 disabled:opacity-40"
-        >
-          {bulkConfirming ? 'Confirming…' : 'Confirm all'}
-        </button>
-        <button
-          onclick={() => { bulkConfirmOpen = false; bulkConfirmDate = ''; }}
-          disabled={bulkConfirming}
-          class="text-xs px-2 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)]"
-        >
-          Cancel
-        </button>
-      </div>
-    {/if}
-  </div>
+  {/if}
 
   {#if loading}
     <div class="space-y-3">
@@ -206,15 +191,15 @@
     </div>
   {:else if loadError && items.length === 0}
     <LoadError what="the action items" message={loadError} onRetry={() => loadItems()} />
-  {:else if shown.length === 0}
+  {:else if groups.length === 0}
     <EmptyState
-      title={proposalFilter === 'proposed' ? 'No proposals to review' : 'No action items'}
-      description={proposalFilter === 'proposed'
-        ? 'Open a meeting to triage its proposed actions, or switch the filter to Confirmed.'
-        : 'Action items from your meetings will appear here once you confirm them.'}
+      title={items.length ? 'Nothing here' : 'No action items'}
+      description={items.length
+        ? 'Accept a proposal above, or choose another owner or status.'
+        : 'Actions from your meetings appear here once you accept them.'}
     />
   {:else}
-    <div class="space-y-6">
+    <div class="flex-1">
       {#each groups as group (group.key)}
         {@const open = !isFolded(group.key)}
         <section>
@@ -222,21 +207,19 @@
             <button
               onclick={() => toggleGroup(group.key)}
               aria-expanded={open}
-              class="w-full flex items-center gap-2 pb-2 mb-1 border-b border-[var(--border-subtle)] text-sm font-semibold
-                     {group.key === 'overdue' ? 'text-[var(--warning-text)]' : 'text-[var(--text-primary)]'}"
+              class="group w-full flex items-center gap-2 h-[34px] px-5 bg-raised border-b border-[var(--border-soft)] text-[0.8125rem] font-medium
+                     {group.key === 'overdue' ? 'text-[var(--warning-text)]' : 'text-[var(--text-secondary)]'}"
             >
-              <svg
-                class="w-4 h-4 text-[var(--text-muted)] transition-transform duration-150 {open ? 'rotate-90' : ''}"
-                fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"
-              >
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-              </svg>
               {group.label}
-              <span class="text-xs font-normal text-[var(--text-muted)]">{group.items.length}</span>
+              <span class="font-normal text-[var(--text-muted)]">{group.items.length}</span>
+              <Icon
+                name="chevron"
+                class="w-3.5 h-3.5 text-[var(--text-muted)] transition duration-150 {open ? 'rotate-90 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100' : ''}"
+              />
             </button>
           </h2>
           {#if open}
-            <div class="space-y-1">
+            <div>
               {#each group.items as item (item.action_item_id)}
                 <ActionItemRow {item} onUpdate={() => loadItems({ quiet: true })} />
               {/each}
@@ -246,4 +229,14 @@
       {/each}
     </div>
   {/if}
+
+  </div>
+  <div class="shrink-0 flex flex-wrap gap-x-5 gap-y-2 px-5 py-3 bg-[var(--bg-primary)] border-t border-[var(--border-soft)] text-[0.8125rem] text-[var(--text-muted)]">
+    <span class="flex items-center gap-1.5"><Key>J</Key><Key>K</Key>Move</span>
+    <span class="flex items-center gap-1.5"><Key>A</Key>Accept</span>
+    <span class="flex items-center gap-1.5"><Key>E</Key>Edit</span>
+    <span class="flex items-center gap-1.5"><Key>X</Key>Reject</span>
+    <span class="flex items-center gap-1.5"><Key>Space</Key>Done</span>
+    <span class="flex items-center gap-1.5"><Key>↵</Key>Open the meeting</span>
+  </div>
 </div>

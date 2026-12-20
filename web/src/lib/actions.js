@@ -1,3 +1,4 @@
+import { DATE_LOCALE } from './format.js';
 import { dateKey, daysFrom } from './meetings.js';
 
 /**
@@ -18,14 +19,17 @@ export function isOverdue(item, now = new Date()) {
   return !!day && day < dateKey(now) && !isClosed(item);
 }
 
-/** "Jan 5", with the year when it isn't this year. Text is shown as it is. */
+/** "Tue 5 Jan", with the year from 11 months away. Text is shown as it is. */
 export function formatDue(item, now = new Date()) {
   const day = dueDay(item);
   if (!day) return item.due_date || '';
   const [year, month, date] = day.split('-').map(Number);
-  return new Date(year, month - 1, date).toLocaleDateString('en-US', {
-    month: 'short', day: 'numeric', ...(year === now.getFullYear() ? {} : { year: 'numeric' }),
-  });
+  const due = new Date(year, month - 1, date);
+  const far = Math.abs(due - now) > 335 * 24 * 3600 * 1000;
+  // In British English this has a comma after the weekday: "Tue, 5 Jan".
+  return due.toLocaleDateString(DATE_LOCALE, {
+    weekday: 'short', month: 'short', day: 'numeric', ...(far ? { year: 'numeric' } : {}),
+  }).replace(',', '');
 }
 
 /**

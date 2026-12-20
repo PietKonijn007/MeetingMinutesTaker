@@ -105,14 +105,14 @@
   onMount(loadTemplates);
 </script>
 
-<div class="flex h-[calc(100%+3rem)] -m-6">
+<div class="flex h-[calc(100%+4.5rem)] -mx-8 -my-9">
   <!-- Left panel: Template list -->
-  <div class="w-72 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col overflow-hidden">
-    <div class="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between">
+  <div class="w-72 shrink-0 border-r border-[var(--border-soft)] flex flex-col overflow-hidden">
+    <div class="h-12 px-3.5 flex items-center justify-between border-b border-[var(--border-soft)]">
       <h2 class="text-sm font-semibold text-[var(--text-primary)]">Templates</h2>
       <button
         onclick={startNew}
-        class="px-2.5 py-1 text-xs font-medium rounded-md bg-[var(--accent)] text-on-accent hover:bg-[var(--accent-hover)] transition-colors"
+        class="px-2.5 py-1 text-xs font-medium rounded-md bg-fill text-on-fill hover:bg-fill-hover transition-colors"
       >
         + New
       </button>
@@ -133,7 +133,7 @@
               onclick={() => selectTemplate(t)}
               class="w-full text-left px-4 py-3 transition-colors duration-100
                      {isSelected
-                       ? 'border-l-2 border-[var(--accent)] bg-accent/5 pl-[14px]'
+                       ? 'bg-[var(--bg-surface-hover)] shadow-[inset_0_0_0_1px_var(--ring)]'
                        : 'border-l-2 border-transparent hover:bg-[var(--bg-surface-hover)]'}"
             >
               <div class="flex items-center gap-2">
@@ -166,7 +166,7 @@
       <div class="max-w-3xl mx-auto p-6">
         <!-- Header -->
         <div class="flex items-center justify-between mb-6">
-          <h1 class="text-xl font-bold text-[var(--text-primary)]">
+          <h1 class="text-title text-[var(--text-primary)]">
             {#if isNew}
               New Template
             {:else}
@@ -188,7 +188,7 @@
                 bind:value={editType}
                 placeholder="e.g., board_meeting"
                 class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
-                       focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                       focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
               />
               <p class="text-xs text-[var(--text-muted)] mt-1">Lowercase letters, digits, and underscores only. This becomes the filename.</p>
             </div>
@@ -201,7 +201,7 @@
               bind:value={editSystemPrompt}
               placeholder="Instructions that tell the LLM how to analyze this type of meeting..."
               class="w-full min-h-40 px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono leading-relaxed resize-y
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             ></textarea>
             <p class="text-xs text-[var(--text-muted)] mt-1">Instructions that tell the LLM how to analyze this type of meeting</p>
           </div>
@@ -213,7 +213,7 @@
               bind:value={editUserPrompt}
               placeholder="The prompt sent to the LLM with meeting context and transcript..."
               class="w-full min-h-64 px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono leading-relaxed resize-y
-                     focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             ></textarea>
             <p class="text-xs text-[var(--text-muted)] mt-1">The prompt sent to the LLM with meeting context and transcript. Uses Jinja2 syntax.</p>
           </div>
@@ -256,8 +256,8 @@
             <button
               onclick={save}
               disabled={saving}
-              class="px-5 py-2 bg-[var(--accent)] text-on-accent rounded-lg text-sm font-medium
-                     hover:bg-[var(--accent-hover)] disabled:opacity-50 transition-colors duration-150"
+              class="px-5 py-2 bg-fill text-on-fill rounded-lg text-sm font-medium
+                     hover:bg-fill-hover disabled:opacity-50 transition-colors duration-150"
             >
               {saving ? 'Saving...' : 'Save Template'}
             </button>

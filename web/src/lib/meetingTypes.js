@@ -14,39 +14,40 @@ const GROUP_COLORS = {
   'Other': 'var(--type-other)'
 };
 
+// `short` is for the meeting list, where it stands before the names.
 export const MEETING_TYPES = [
   // Team meetings
-  { value: 'standup',                  label: 'Daily standup',             group: 'Team meetings' },
-  { value: 'team_meeting',             label: 'Team meeting',              group: 'Team meetings' },
-  { value: 'retrospective',            label: 'Retrospective',             group: 'Team meetings' },
-  { value: 'planning',                 label: 'Planning session',          group: 'Team meetings' },
-  { value: 'brainstorm',               label: 'Brainstorm',                group: 'Team meetings' },
-  { value: 'decision_meeting',         label: 'Decision meeting',          group: 'Team meetings' },
+  { value: 'standup',                   label: 'Daily standup',                  short: 'Standup',         group: 'Team meetings' },
+  { value: 'team_meeting',              label: 'Team meeting',                   short: 'Team',            group: 'Team meetings' },
+  { value: 'retrospective',             label: 'Retrospective',                  short: 'Retro',           group: 'Team meetings' },
+  { value: 'planning',                  label: 'Planning session',               short: 'Planning',        group: 'Team meetings' },
+  { value: 'brainstorm',                label: 'Brainstorm',                     short: 'Brainstorm',      group: 'Team meetings' },
+  { value: 'decision_meeting',          label: 'Decision meeting',               short: 'Decision',        group: 'Team meetings' },
 
   // 1-on-1s (perspective-aware)
-  { value: 'one_on_one_direct_report', label: '1-on-1 with my report',     group: '1-on-1s' },
-  { value: 'one_on_one_leader',        label: '1-on-1 with my manager',    group: '1-on-1s' },
-  { value: 'one_on_one_peer',          label: '1-on-1 with a peer',        group: '1-on-1s' },
-  { value: 'one_on_one',               label: '1-on-1 (other)',            group: '1-on-1s' },
+  { value: 'one_on_one_direct_report',  label: '1-on-1 with my report',          short: 'My report',       group: '1-on-1s' },
+  { value: 'one_on_one_leader',         label: '1-on-1 with my manager',         short: 'My manager',      group: '1-on-1s' },
+  { value: 'one_on_one_peer',           label: '1-on-1 with a peer',             short: 'Peer',            group: '1-on-1s' },
+  { value: 'one_on_one',                label: '1-on-1 (other)',                 short: '1-on-1',          group: '1-on-1s' },
 
   // Leadership & reviews
-  { value: 'leadership_meeting',       label: 'Leadership / staff meeting', group: 'Leadership & reviews' },
-  { value: 'board_meeting',            label: 'Board meeting',             group: 'Leadership & reviews' },
-  { value: 'business_review',          label: 'Business review (QBR)',     group: 'Leadership & reviews' },
-  { value: 'performance_review',       label: 'Performance review',        group: 'Leadership & reviews' },
-  { value: 'architecture_review',      label: 'Architecture / design review', group: 'Leadership & reviews' },
-  { value: 'incident_review',          label: 'Incident review / post-mortem', group: 'Leadership & reviews' },
+  { value: 'leadership_meeting',        label: 'Leadership / staff meeting',     short: 'Leadership',      group: 'Leadership & reviews' },
+  { value: 'board_meeting',             label: 'Board meeting',                  short: 'Board',           group: 'Leadership & reviews' },
+  { value: 'business_review',           label: 'Business review (QBR)',          short: 'Business review', group: 'Leadership & reviews' },
+  { value: 'performance_review',        label: 'Performance review',             short: 'Performance',     group: 'Leadership & reviews' },
+  { value: 'architecture_review',       label: 'Architecture / design review',   short: 'Architecture',    group: 'Leadership & reviews' },
+  { value: 'incident_review',           label: 'Incident review / post-mortem',  short: 'Incident',        group: 'Leadership & reviews' },
 
   // Customers, vendors & interviews
-  { value: 'customer_meeting',         label: 'Customer meeting',          group: 'Customers, vendors & interviews' },
-  { value: 'account_strategy',         label: 'Account / deal strategy',   group: 'Customers, vendors & interviews' },
-  { value: 'partner_meeting',          label: 'Partner meeting',           group: 'Customers, vendors & interviews' },
-  { value: 'vendor_meeting',           label: 'Vendor meeting',            group: 'Customers, vendors & interviews' },
-  { value: 'interview',                label: 'Interview',                 group: 'Customers, vendors & interviews' },
-  { value: 'interview_debrief',        label: 'Interview debrief',         group: 'Customers, vendors & interviews' },
+  { value: 'customer_meeting',          label: 'Customer meeting',               short: 'Customer',        group: 'Customers, vendors & interviews' },
+  { value: 'account_strategy',          label: 'Account / deal strategy',        short: 'Account',         group: 'Customers, vendors & interviews' },
+  { value: 'partner_meeting',           label: 'Partner meeting',                short: 'Partner',         group: 'Customers, vendors & interviews' },
+  { value: 'vendor_meeting',            label: 'Vendor meeting',                 short: 'Vendor',          group: 'Customers, vendors & interviews' },
+  { value: 'interview',                 label: 'Interview',                      short: 'Interview',       group: 'Customers, vendors & interviews' },
+  { value: 'interview_debrief',         label: 'Interview debrief',              short: 'Debrief',         group: 'Customers, vendors & interviews' },
 
   // Other
-  { value: 'other',                    label: 'Something else',            group: 'Other' }
+  { value: 'other',                     label: 'Something else',                 short: 'Other',           group: 'Other' }
 ].map((t) => ({ ...t, color: GROUP_COLORS[t.group] }));
 
 // Lookup map keyed by value for O(1) access.

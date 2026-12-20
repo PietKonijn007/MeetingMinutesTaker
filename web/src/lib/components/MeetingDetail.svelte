@@ -11,15 +11,20 @@
   import DecisionCard from './DecisionCard.svelte';
   import TagEditor from './TagEditor.svelte';
   import PersonAvatar from './PersonAvatar.svelte';
+  import ReviewList from './ReviewList.svelte';
   import Skeleton from './Skeleton.svelte';
   import ConfirmModal from './ConfirmModal.svelte';
   import ExportMenu from './ExportMenu.svelte';
+  import Icon from './Icon.svelte';
   import AssistantNotes from './AssistantNotes.svelte';
   import AttachmentsPanel from './AttachmentsPanel.svelte';
   import InviteBox from './InviteBox.svelte';
   import { pageTitle } from '$lib/stores/title.js';
   import { addToast } from '$lib/stores/toasts.js';
   import { formatDuration } from '$lib/format.js';
+  import { isShortcut } from '$lib/keys.js';
+  import { dayLabel, nameList, timeOf } from '$lib/meetings.js';
+  import { refreshReviewCount } from '$lib/stores/review.js';
   import { hasMatch, matchParts } from '$lib/textSearch.js';
 
   /** @type {{
@@ -85,9 +90,9 @@
   let showRetranscribeModal = $state(false);
 
   const editorField = `px-3 py-1.5 text-sm text-[var(--text-primary)] bg-[var(--bg-primary)] border border-[var(--border-subtle)]
-    rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--accent)]`;
-  const editorButton = `shrink-0 px-3 py-1.5 text-sm font-medium bg-[var(--accent)] text-on-accent rounded-lg
-    hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed`;
+    rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--ring)]`;
+  const editorButton = `shrink-0 px-3 py-1.5 text-sm font-medium bg-fill text-on-fill rounded-lg
+    hover:bg-fill-hover disabled:opacity-40 disabled:cursor-not-allowed`;
 
   const editorJobButton = `shrink-0 px-3 py-1.5 text-sm font-medium text-[var(--text-primary)] border border-[var(--border-subtle)]
     rounded-lg hover:bg-[var(--bg-surface-hover)] disabled:opacity-40 disabled:cursor-not-allowed`;
@@ -136,6 +141,12 @@
     if (key === 'minutes') url.searchParams.delete('tab');
     else url.searchParams.set('tab', key);
     goto(url, { replaceState: true, keepFocus: true, noScroll: true }).then(tick).then(showTabTop);
+  }
+
+  // 1 to 6 open the tabs
+  function handleKeydown(e) {
+    const tab = /^[1-6]$/.test(e.key) && isShortcut(e) && meeting ? TABS[e.key - 1] : null;
+    if (tab && tab !== activeTab) openTab(tab);
   }
 
   // The tabs stay in view while the page scrolls. After a switch, or a search
@@ -557,23 +568,6 @@
     expandedTopics = new Set();
   }
 
-  function sentimentBadgeClass(sentiment) {
-    switch (sentiment) {
-      case 'positive':
-      case 'constructive':
-        return 'bg-green-500/15 text-[var(--success-text)] border-green-500/30';
-      case 'negative':
-      case 'tense':
-        return 'bg-red-500/15 text-[var(--danger-text)] border-red-500/30';
-      case 'mixed':
-        return 'bg-yellow-500/15 text-[var(--warning-text)] border-yellow-500/30';
-      case 'neutral':
-        return 'bg-blue-500/15 text-[var(--info-text)] border-blue-500/30';
-      default:
-        return 'bg-[var(--bg-surface-hover)] text-[var(--text-muted)] border-[var(--border-subtle)]';
-    }
-  }
-
   // Action-review state. Action items extracted from the transcript land as
   // "proposed" — the user accepts/rejects each before it joins the tracked
   // set. Counts drive the tab label, the list on the Minutes tab, and the review banner.
@@ -583,11 +577,7 @@
   const confirmedActions = $derived(
     (meeting?.actions || []).filter(a => (a.proposal_state || 'confirmed') === 'confirmed')
   );
-  const rejectedActions = $derived(
-    (meeting?.actions || []).filter(a => (a.proposal_state || 'confirmed') === 'rejected')
-  );
-  // The list on the Minutes tab: what was rejected only shows on the Actions tab.
-  const keptActions = $derived((meeting?.actions || []).filter(a => !rejectedActions.includes(a)));
+  const rejectedActions = $derived((meeting?.actions || []).filter(a => a.proposal_state === 'rejected'));
   let bulkReviewing = $state(false);
 
   // Keep a list beside this meeting in step with changes made here.
@@ -608,6 +598,7 @@
     try {
       const result = await api.bulkReviewActionItems(meeting.meeting_id, { confirm, reject });
       meeting.actions = result.items || [];
+      refreshReviewCount();
       addToast(
         confirm.length && reject.length
           ? `Accepted ${confirm.length}, rejected ${reject.length}`
@@ -651,8 +642,8 @@
     { key: 'minutes', label: 'Minutes' },
     { key: 'transcript', label: 'Transcript' },
     {
-      key: 'actions', label: 'Actions', count: confirmedActions.length,
-      flag: proposedActions.length ? `${proposedActions.length} to review` : '',
+      key: 'actions', label: 'Actions', count: confirmedActions.length + proposedActions.length,
+      waiting: proposedActions.length,
     },
     { key: 'decisions', label: 'Decisions', count: meeting?.decisions?.length },
     { key: 'analytics', label: 'Analytics' },
@@ -663,14 +654,10 @@
     },
   ]);
 
-  function formatDate(dateStr) {
-    if (!dateStr) return '';
-    // Handle both "2026-03-30" and "2026-03-30T00:00:00" formats
-    const raw = dateStr.length === 10 ? dateStr + 'T12:00:00' : dateStr;
-    const d = new Date(raw);
-    if (isNaN(d.getTime())) return dateStr;
-    return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-  }
+  // "Friday 18 December, 11:30". Without the time when only the day is known.
+  const when = $derived(
+    meeting?.date ? [dayLabel(meeting.date.slice(0, 10)), timeOf(meeting)].filter(Boolean).join(', ') : ''
+  );
 
   function formatTimestamp(seconds) {
     if (seconds == null) return '';
@@ -849,12 +836,11 @@
     }
   }
 
-  function sentimentColor(sentiment) {
-    switch (sentiment) {
-      case 'positive': return 'bg-green-400';
-      case 'negative': return 'bg-red-400';
-      case 'mixed': return 'bg-yellow-400';
-      default: return 'bg-gray-400';
+  function languageName(code) {
+    try {
+      return new Intl.DisplayNames('en', { type: 'language' }).of(code);
+    } catch {
+      return code;
     }
   }
 
@@ -927,44 +913,32 @@
   });
 </script>
 
-<div class="p-6">
+<svelte:window onkeydown={handleKeydown} />
+
+{#snippet property(label, value)}
+  <div class="flex gap-2.5 text-[0.8125rem] leading-normal">
+    <dt class="w-[4.75rem] shrink-0 py-[5px] text-[var(--text-muted)]">{label}</dt>
+    <dd class="flex-1 min-w-0 py-[5px] text-[var(--text-primary)] break-words">{@render value()}</dd>
+  </div>
+{/snippet}
+
+<!-- The meeting, and its details beside it, or below it when there is no room -->
+<div class="detail">
   {#if loading}
-    <div class="space-y-4">
+    <div class="p-7 space-y-4">
       <Skeleton type="text" lines={2} />
       <Skeleton type="text" lines={6} />
     </div>
   {:else if meeting}
-    <!-- Header: title, one line of details, people -->
-    <div class="flex items-start justify-between gap-3 mb-1.5">
-      <h1 class="min-w-0 text-2xl font-semibold text-[var(--text-primary)] break-words">
-        {meeting.title || 'Untitled Meeting'}
-      </h1>
-      <button
-        onclick={() => (editing ? closeEditor() : openEditor())}
-        aria-expanded={editing}
-        title="Edit the title, type and language"
-        class="shrink-0 px-3 py-1.5 text-sm text-[var(--text-secondary)] border border-[var(--border-subtle)] rounded-lg
-               hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors duration-150"
-      >
-        {editing ? 'Close' : 'Edit'}
-      </button>
-    </div>
-
-    <div class="flex items-center gap-x-3 gap-y-1 flex-wrap mb-2.5 text-sm text-[var(--text-secondary)]">
-      <MeetingTypeBadge type={meeting.type} />
-      <span>{[formatDate(meeting.date), formatDuration(meeting.duration)].filter(Boolean).join(' · ')}</span>
-      {#if meeting.effectiveness_score > 0}
-        <span class="inline-flex gap-px text-xs" title="Effectiveness: {meeting.effectiveness_score}/5">
-          {#each Array(5) as _, i}
-            <span class={i < meeting.effectiveness_score ? 'text-yellow-400' : 'text-[var(--text-muted)] opacity-30'}>★</span>
-          {/each}
-        </span>
-      {/if}
+  <div class="columns">
+  <div class="meeting">
+    <div class="sticky top-0 z-20 flex items-center gap-2 h-12 pl-7 pr-3.5 bg-[var(--bg-primary)] border-b border-[var(--border-soft)]">
+      <div class="flex-1 min-w-0 flex items-center gap-2 text-[0.8125rem] text-[var(--text-muted)] whitespace-nowrap">
       {#if meetingSeries}
-        <a href="/series/{meetingSeries.series_id}" class="text-[var(--accent)] hover:underline" title="Part of a series">
-          {meetingSeries.title} series →
-        </a>
+        <a href="/series/{meetingSeries.series_id}" class="min-w-0 truncate text-[var(--text-secondary)] hover:text-[var(--text-primary)]" title="Part of a series">{meetingSeries.title}</a>
+        <Icon name="chevron" class="w-3 h-3" />
       {/if}
+      <span class="truncate">{when}</span>
       {#if meeting.regen_status === 'processing' || notesBusy}
         <span class="inline-flex items-center gap-1.5 text-[var(--info-text)]">
           <svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
@@ -992,40 +966,28 @@
           </button>
         {/if}
       {/if}
+      </div>
+      <div class="shrink-0 flex gap-1.5">
+        <button
+          onclick={() => (editing ? closeEditor() : openEditor())}
+          aria-expanded={editing}
+          title="Edit the title, type and language"
+          class="h-[30px] px-2.5 text-[0.8125rem] font-medium text-[var(--text-secondary)] border border-[var(--border-subtle)] rounded-lg
+                 hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors duration-100"
+        >
+          {editing ? 'Close' : 'Edit'}
+        </button>
+        <ExportMenu {meetingId} meetingTitle={meeting.title || meetingId} />
+      </div>
     </div>
 
+    <div class="px-7 pt-6 pb-7">
+    <h1 class="text-title text-[var(--text-primary)] break-words text-balance">
+      {meeting.title || 'Untitled Meeting'}
+    </h1>
     {#if meeting.attendees?.length}
-      {#if showAllAttendees}
-        <div class="flex items-center gap-2 flex-wrap mb-4">
-          {#each meeting.attendees as attendee}
-            <div class="flex items-center gap-1.5 px-2 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-full">
-              <PersonAvatar name={attendee} size="sm" />
-              <span class="text-xs text-[var(--text-secondary)]">{attendee}</span>
-              {#if meeting.participant_sentiments?.[attendee]}
-                <span
-                  class="w-2 h-2 rounded-full {sentimentColor(meeting.participant_sentiments[attendee])}"
-                  title="{sentimentLabel(meeting.participant_sentiments[attendee])}"
-                ></span>
-              {/if}
-            </div>
-          {/each}
-          <button onclick={() => showAllAttendees = false} class="text-xs text-[var(--accent)] hover:underline">Show less</button>
-        </div>
-      {:else}
-        <button
-          onclick={() => showAllAttendees = true}
-          title="Show everyone"
-          class="flex items-center gap-2 max-w-full mb-4 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-        >
-          <span class="flex gap-1 shrink-0" aria-hidden="true">
-            {#each meeting.attendees.slice(0, 5) as attendee}
-              <PersonAvatar name={attendee} size="sm" />
-            {/each}
-          </span>
-          <span class="truncate">{meeting.attendees.slice(0, 3).join(', ')}</span>
-          {#if meeting.attendees.length > 3}<span class="shrink-0">+{meeting.attendees.length - 3}</span>{/if}
-        </button>
-      {/if}
+      <!-- Only when the details are below -->
+      <p class="people-line mt-1.5 text-sm text-[var(--text-secondary)]">{nameList(meeting.attendees, 5)}</p>
     {/if}
 
     {#if editing}
@@ -1034,7 +996,7 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         onkeydown={handleEditorKeydown}
-        class="mb-5 p-4 space-y-4 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg"
+        class="mt-5 p-5 space-y-4 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl"
       >
         <form onsubmit={(e) => { e.preventDefault(); saveTitle(); }}>
           <label for="edit-title" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">Title</label>
@@ -1110,37 +1072,37 @@
       </div>
     {/if}
 
-    <!-- Tabs and Export stay at the top while the rest scrolls -->
-    <div bind:this={tabsTop}></div>
-    <div bind:this={stickyBar} class="sticky top-0 z-10 -mx-6 px-6 mb-5 bg-[var(--bg-primary)] border-b border-[var(--border-subtle)]">
-      <div class="flex items-center gap-3">
-        <!-- The tabs scroll sideways when they don't fit -->
-        <div class="flex flex-1 min-w-0 overflow-x-auto" bind:this={tabBar}>
-          {#each tabs as tab}
-            <button
-              onclick={() => openTab(tab.key)}
-              data-tab={tab.key}
-              aria-current={activeTab === tab.key ? 'true' : undefined}
-              class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors duration-150
-                     {activeTab === tab.key
-                       ? 'text-[var(--accent)] border-[var(--accent)]'
-                       : 'text-[var(--text-secondary)] border-transparent hover:text-[var(--text-primary)] hover:border-[var(--border-subtle)]'}"
-            >
-              {tab.label}
-              {#if tab.count}
-                <span class="text-xs font-normal text-[var(--text-muted)]">{tab.count}</span>
-              {/if}
-              {#if tab.flag}
-                <span class="px-1.5 py-0.5 rounded text-xs leading-none
-                             {tab.flag === 'failed' ? 'bg-red-500/15 text-[var(--danger-text)]' : 'bg-accent/10 text-[var(--accent)]'}">{tab.flag}</span>
-              {/if}
-            </button>
-          {/each}
-        </div>
-        <ExportMenu {meetingId} meetingTitle={meeting.title || meetingId} />
+    <!-- The tabs stay at the top while the rest scrolls -->
+    <div bind:this={tabsTop} class="mt-3 scroll-mt-12"></div>
+    <div bind:this={stickyBar} class="sticky top-12 z-10 -mx-7 px-[18px] py-1.5 mb-4 bg-[var(--bg-primary)]">
+      <!-- The tabs scroll sideways when they don't fit -->
+      <div class="tabs flex gap-1 overflow-x-auto" bind:this={tabBar}>
+        {#each tabs as tab, i}
+          <button
+            title="{tab.label} ({i + 1})"
+            onclick={() => openTab(tab.key)}
+            data-tab={tab.key}
+            aria-current={activeTab === tab.key ? 'true' : undefined}
+            class="shrink-0 inline-flex items-center gap-1.5 h-[30px] px-2.5 rounded-lg text-[0.8125rem] whitespace-nowrap transition-colors duration-100
+                   {activeTab === tab.key
+                     ? 'bg-[var(--bg-surface-hover)] font-medium text-[var(--text-primary)]'
+                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}"
+          >
+            {tab.label}
+            {#if tab.count}
+              <span
+                class="font-normal {tab.waiting ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'}"
+                title={tab.waiting ? `${tab.waiting} to review` : undefined}
+              >{tab.count}</span>
+            {/if}
+            {#if tab.flag}
+              <span class="font-medium {tab.flag === 'failed' ? 'text-[var(--danger-text)]' : 'text-[var(--accent)]'}">{tab.flag}</span>
+            {/if}
+          </button>
+        {/each}
       </div>
       {#if activeTab === 'transcript' && transcript?.segments?.length}
-        <div class="flex items-center gap-3 py-2.5">
+        <div class="flex items-center gap-3 pt-2.5 pb-1 px-2.5">
           <div class="relative flex-1 max-w-md">
             <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
@@ -1152,7 +1114,7 @@
               placeholder="Search this transcript..."
               aria-label="Search this transcript"
               class="w-full pl-10 pr-3 py-1.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)]
-                     placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                     placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             />
           </div>
           {#if transcriptQuery.trim()}
@@ -1173,341 +1135,172 @@
           {#snippet viewToggle()}
             <button
               onclick={() => showRawMarkdown = !showRawMarkdown}
-              class="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              class="text-[0.8125rem] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline"
             >
               {showRawMarkdown ? 'Structured view' : 'Raw markdown'}
             </button>
           {/snippet}
 
+          {#snippet heading(text, count = 0)}
+            <h2 class="text-sm font-semibold text-[var(--text-primary)]">
+              {text}{#if count}<span class="ml-2 font-normal text-[var(--text-muted)]">{count}</span>{/if}
+            </h2>
+          {/snippet}
+
+          <!-- One topic per line, with who talked about it. A click shows the text. -->
+          {#snippet topicRow(key, name, text, people = [], tone = '')}
+            {@const isOpen = expandedTopics.has(key)}
+            <div class="border-b border-[var(--border-soft)]">
+              <h3>
+                <button onclick={() => toggleTopic(key)} aria-expanded={isOpen} class="w-full min-h-[38px] py-2 flex items-center gap-3 text-left text-sm font-medium text-[var(--text-primary)]">
+                  <Icon name="chevron" class="w-3.5 h-3.5 text-[var(--text-muted)] transition-transform duration-100 {isOpen ? 'rotate-90' : ''}" />
+                  <span class="flex-1 min-w-0">{name}</span>
+                  {#if people.length}
+                    <span class="flex gap-1" title={nameList(people)}>
+                      {#each people.slice(0, 3) as person}<PersonAvatar name={person} size="xs" />{/each}
+                      {#if people.length > 3}<span class="self-center text-xs font-normal text-[var(--text-muted)]">+{people.length - 3}</span>{/if}
+                    </span>
+                  {/if}
+                </button>
+              </h3>
+              {#if isOpen}
+                <div class="pl-[26px] pb-3 text-[var(--text-secondary)]">
+                  <MarkdownRenderer content={text} />
+                  {#if tone}<p class="mt-1.5 text-[0.8125rem] text-[var(--text-muted)]">Tone: {sentimentLabel(tone).toLowerCase()}</p>{/if}
+                </div>
+              {/if}
+            </div>
+          {/snippet}
+
           {#if showRawMarkdown}
-            <!-- Raw markdown fallback for users who prefer it -->
-            <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-4 py-3.5">
+            <!-- Raw markdown for who prefers it -->
+            <div class="max-w-3xl">
               <div class="flex justify-end mb-2">{@render viewToggle()}</div>
               <MarkdownRenderer content={meeting.minutes_markdown} />
             </div>
           {:else}
-            <div class="space-y-3">
-              {#if !meeting.summary}
-                <div class="flex justify-end">{@render viewToggle()}</div>
-              {/if}
-              <!-- Summary card with accent border -->
-              {#if meeting.summary}
-                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden">
-                  <div class="flex">
-                    <div class="w-1 bg-[var(--accent)]"></div>
-                    <div class="flex-1 px-4 py-3.5">
-                      <div class="flex items-center justify-between mb-2">
-                        <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Summary</h3>
-                        <div class="flex items-center gap-3">
-                          {#if meeting.sentiment}
-                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-xs font-medium {sentimentBadgeClass(meeting.sentiment)}">
-                              <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
-                              {sentimentLabel(meeting.sentiment)}
-                            </span>
-                          {/if}
-                          {@render viewToggle()}
-                        </div>
-                      </div>
-                      <div class="text-[var(--text-primary)]"><MarkdownRenderer content={meeting.summary} /></div>
-                    </div>
-                  </div>
-                </div>
+            {@const renderableSections = meeting.discussion_points?.length ? [] : (meeting.sections || []).filter(s => {
+              // Skip sections that have their own place on this page
+              const h = (s.heading || '').toLowerCase();
+              const t = (s.type || '').toLowerCase();
+              return s.content &&
+                     !['summary', 'action items', 'actions', 'decisions', 'key topics',
+                       'risks & concerns', 'risks and concerns', 'follow-ups', 'follow ups',
+                       'parking lot'].includes(h) &&
+                     !['summary', 'action_items', 'decisions', 'key_topics'].includes(t);
+            })}
+            <div class="space-y-6">
+              {#if proposedActions.length}
+                <ReviewList items={proposedActions} onUpdate={onActionRowUpdate} />
               {/if}
 
-              <!-- Decisions and risks, side by side when there is room for both -->
-              {#if meeting.decisions?.length || meeting.risks_and_concerns?.length}
-                <div class="grid grid-cols-[repeat(auto-fit,minmax(min(18rem,100%),1fr))] gap-3">
-                  {#if meeting.decisions?.length}
-                    <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-4 py-3.5">
-                      <div class="flex items-center justify-between mb-3">
-                        <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                          Decisions ({meeting.decisions.length})
-                        </h3>
-                        <button
-                          onclick={() => openTab('decisions')}
-                          class="text-xs text-[var(--accent)] hover:underline"
-                        >
-                          Details →
-                        </button>
+              {#if meeting.summary}
+                <section>
+                  {@render heading('Summary')}
+                  <div class="summary mt-2 text-[var(--text-secondary)]"><MarkdownRenderer content={meeting.summary} /></div>
+                </section>
+              {/if}
+
+              {#if meeting.decisions?.length}
+                <section>
+                  {@render heading('Decisions', meeting.decisions.length)}
+                  <div class="mt-1.5">
+                    {#each meeting.decisions as d}
+                      <div class="flex gap-3 py-[9px] border-b border-[var(--border-soft)]">
+                        <Icon name="bookmark" class="w-3.5 h-3.5 mt-[3px] text-[var(--accent)]" />
+                        <div class="flex-1 min-w-0">
+                          <div class="decision text-[var(--text-primary)]"><MarkdownRenderer content={d.description} /></div>
+                          {#if d.rationale}<p class="mt-0.5 text-[0.8125rem] leading-normal text-[var(--text-muted)] text-pretty">{d.rationale}</p>{/if}
+                        </div>
+                        {#if d.made_by}<PersonAvatar name={d.made_by} size="xs" />{/if}
                       </div>
-                      <ul class="space-y-2">
-                        {#each meeting.decisions as d}
-                          <li class="flex gap-2 text-sm text-[var(--text-primary)]">
-                            <span class="text-[var(--accent)] mt-0.5">◆</span>
-                            <div class="flex-1 min-w-0"><MarkdownRenderer content={d.description} /></div>
+                    {/each}
+                  </div>
+                </section>
+              {/if}
+
+              {#if confirmedActions.length}
+                <section>
+                  {@render heading('Agreed actions', confirmedActions.length)}
+                  <div class="mt-1.5">
+                    {#each confirmedActions as item (item.action_item_id || item.id)}
+                      <ActionItemRow {item} showMeeting={false} onUpdate={onActionRowUpdate} />
+                    {/each}
+                  </div>
+                </section>
+              {/if}
+
+              {#if meeting.discussion_points?.length}
+                {@const allOpen = expandedTopics.size === meeting.discussion_points.length}
+                <section>
+                  <div class="flex items-baseline justify-between">
+                    {@render heading('Discussion', meeting.discussion_points.length)}
+                    <button
+                      onclick={() => allOpen ? collapseAllTopics() : expandAllTopics()}
+                      class="text-[0.8125rem] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    >{allOpen ? 'Collapse all' : 'Expand all'}</button>
+                  </div>
+                  <div class="mt-1.5">
+                    {#each meeting.discussion_points as topic, idx}
+                      {@render topicRow(idx, topic.topic || 'Untitled topic', topic.summary || '', topic.participants || [], topic.sentiment)}
+                    {/each}
+                  </div>
+                </section>
+              {:else if renderableSections.length}
+                <!-- Older meetings have sections of markdown instead of topics -->
+                <section>
+                  {@render heading('Discussion', renderableSections.length)}
+                  <div class="mt-1.5">
+                    {#each renderableSections as section, idx}
+                      {@render topicRow(1000 + idx, section.heading || 'Section', section.content)}
+                    {/each}
+                  </div>
+                </section>
+              {/if}
+
+                  {#if meeting.detailed_notes}
+                    <details class="group" open>
+                      <summary class="flex items-center gap-1.5 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                        {@render heading('Detailed notes')}
+                        <Icon name="chevron" class="w-3.5 h-3.5 text-[var(--text-muted)] transition-transform group-open:rotate-90" />
+                      </summary>
+                      <div class="mt-2 text-[var(--text-secondary)]">
+                        <MarkdownRenderer content={meeting.detailed_notes} />
+                      </div>
+                    </details>
+                  {/if}
+
+                  {#if meeting.follow_ups?.length}
+                    <section>
+                      {@render heading('Follow-ups')}
+                      <ul class="mt-1.5">
+                        {#each meeting.follow_ups as f}
+                          <li class="py-2.5 border-b border-[var(--border-soft)] text-sm leading-normal">
+                            {f.description}
+                            {#if f.owner || f.timeframe}<span class="text-sm text-[var(--text-muted)]">{[f.owner, f.timeframe].filter(Boolean).join(', ')}</span>{/if}
                           </li>
                         {/each}
                       </ul>
-                    </div>
+                    </section>
                   {/if}
-                  {#if meeting.risks_and_concerns?.length}
-                    <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden">
-                      <div class="flex h-full">
-                        <div class="w-1 bg-yellow-500"></div>
-                        <div class="flex-1 px-4 py-3.5">
-                          <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-3">
-                            Risks & Concerns ({meeting.risks_and_concerns.length})
-                          </h3>
-                          <ul class="space-y-2">
-                            {#each meeting.risks_and_concerns as risk}
-                              <li class="flex gap-2 text-sm text-[var(--text-primary)]">
-                                <span class="text-[var(--warning-text)] mt-0.5">⚠</span>
-                                <div class="flex-1">
-                                  <span>{risk.description}</span>
-                                  {#if risk.raised_by}
-                                    <span class="text-xs text-[var(--text-muted)] ml-1">— {risk.raised_by}</span>
-                                  {/if}
-                                </div>
-                              </li>
-                            {/each}
-                          </ul>
-                        </div>
-                      </div>
-                    </div>
+
+                  {#if meeting.parking_lot?.length}
+                    <section>
+                      {@render heading('Parking lot')}
+                      <ul class="mt-1.5">
+                        {#each meeting.parking_lot as item}
+                          <li class="py-2.5 border-b border-[var(--border-soft)] text-sm leading-normal text-[var(--text-secondary)]">{item}</li>
+                        {/each}
+                      </ul>
+                    </section>
                   {/if}
-                </div>
-              {/if}
 
-              <!-- Detailed narrative notes -->
-              {#if meeting.detailed_notes}
-                <details class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden group" open>
-                  <summary class="cursor-pointer px-4 py-2.5 flex items-center justify-between hover:bg-[var(--bg-surface-hover)]">
-                    <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Detailed Notes</h3>
-                    <svg class="w-4 h-4 text-[var(--text-muted)] transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-                    </svg>
-                  </summary>
-                  <div class="px-4 pb-4 pt-3 border-t border-[var(--border-subtle)]">
-                    <MarkdownRenderer content={meeting.detailed_notes} />
-                  </div>
-                </details>
-              {/if}
+                  <!-- Nothing structured to show -->
+                  {#if !meeting.summary && !meeting.discussion_points?.length && !meeting.sections?.length && meeting.minutes_markdown}
+                    <MarkdownRenderer content={meeting.minutes_markdown} />
+                  {/if}
 
-              <!-- Key topics chips -->
-              {#if meeting.key_topics?.length}
-                <div class="flex flex-wrap gap-1.5">
-                  {#each meeting.key_topics as topic}
-                    <span class="inline-flex items-center px-2.5 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-full text-xs text-[var(--text-secondary)]">
-                      #{topic}
-                    </span>
-                  {/each}
-                </div>
-              {/if}
-
-              <!-- Discussion topics (collapsible cards) -->
-              {#if meeting.discussion_points?.length}
-                <div>
-                  <div class="flex items-center justify-between mb-3">
-                    <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                      Discussion ({meeting.discussion_points.length})
-                    </h3>
-                    <button
-                      onclick={() => expandedTopics.size === meeting.discussion_points.length ? collapseAllTopics() : expandAllTopics()}
-                      class="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                    >
-                      {expandedTopics.size === meeting.discussion_points.length ? 'Collapse all' : 'Expand all'}
-                    </button>
-                  </div>
-                  <div class="space-y-2">
-                    {#each meeting.discussion_points as topic, idx}
-                      {@const isOpen = expandedTopics.has(idx)}
-                      <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden transition-colors hover:border-[var(--text-muted)]">
-                        <button
-                          onclick={() => toggleTopic(idx)}
-                          class="w-full flex items-start gap-3 px-3.5 py-2.5 text-left"
-                        >
-                          <svg
-                            class="w-4 h-4 mt-0.5 text-[var(--text-muted)] shrink-0 transition-transform {isOpen ? 'rotate-90' : ''}"
-                            fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                          >
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-                          </svg>
-                          <div class="flex-1 min-w-0">
-                            <div class="flex items-center justify-between gap-3 flex-wrap">
-                              <h4 class="text-sm font-semibold text-[var(--text-primary)]">{topic.topic || 'Untitled topic'}</h4>
-                              <div class="flex items-center gap-2">
-                                {#if topic.sentiment}
-                                  <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-xs font-medium {sentimentBadgeClass(topic.sentiment)}">
-                                    {sentimentLabel(topic.sentiment)}
-                                  </span>
-                                {/if}
-                                {#if topic.participants?.length}
-                                  <div class="flex -space-x-1">
-                                    {#each topic.participants.slice(0, 3) as p}
-                                      <div title={p} class="ring-2 ring-[var(--bg-surface)] rounded-full">
-                                        <PersonAvatar name={p} size="sm" />
-                                      </div>
-                                    {/each}
-                                    {#if topic.participants.length > 3}
-                                      <span class="ring-2 ring-[var(--bg-surface)] w-6 h-6 rounded-full bg-[var(--bg-surface-hover)] text-xs text-[var(--text-muted)] flex items-center justify-center">
-                                        +{topic.participants.length - 3}
-                                      </span>
-                                    {/if}
-                                  </div>
-                                {/if}
-                              </div>
-                            </div>
-                            {#if !isOpen && topic.summary}
-                              <p class="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">{topic.summary}</p>
-                            {/if}
-                          </div>
-                        </button>
-                        {#if isOpen}
-                          <div class="px-3.5 pb-3.5 pl-[42px]">
-                            {#if topic.summary}
-                              <div class="text-[var(--text-secondary)]"><MarkdownRenderer content={topic.summary} /></div>
-                            {/if}
-                            {#if topic.participants?.length}
-                              <div class="mt-3 flex flex-wrap gap-1.5">
-                                {#each topic.participants as p}
-                                  <span class="inline-flex items-center gap-1 px-2 py-0.5 bg-[var(--bg-surface-hover)] rounded-full text-xs text-[var(--text-secondary)]">
-                                    <PersonAvatar name={p} size="sm" />
-                                    {p}
-                                  </span>
-                                {/each}
-                              </div>
-                            {/if}
-                          </div>
-                        {/if}
-                      </div>
-                    {/each}
-                  </div>
-                </div>
-              {/if}
-
-              <!-- Sections fallback: used by older meetings and text+regex path
-                   where the LLM produced markdown sections instead of structured
-                   discussion_points. Only renders when there are no discussion
-                   points AND there are sections to show. -->
-              {#if !meeting.discussion_points?.length && meeting.sections?.length}
-                {@const renderableSections = meeting.sections.filter(s => {
-                  const h = (s.heading || '').toLowerCase();
-                  const t = (s.type || '').toLowerCase();
-                  // Skip sections that are already rendered as dedicated cards
-                  return !['summary', 'action items', 'actions', 'decisions', 'key topics',
-                          'risks & concerns', 'risks and concerns', 'follow-ups', 'follow ups',
-                          'parking lot'].includes(h) &&
-                         !['summary', 'action_items', 'decisions', 'key_topics'].includes(t);
-                })}
-                {#if renderableSections.length}
-                  <div>
-                    <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-3">
-                      Discussion ({renderableSections.length})
-                    </h3>
-                    <div class="space-y-2">
-                      {#each renderableSections as section, idx}
-                        {@const isOpen = expandedTopics.has(1000 + idx)}
-                        <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden transition-colors hover:border-[var(--text-muted)]">
-                          <button
-                            onclick={() => toggleTopic(1000 + idx)}
-                            class="w-full flex items-start gap-3 px-3.5 py-2.5 text-left"
-                          >
-                            <svg
-                              class="w-4 h-4 mt-0.5 text-[var(--text-muted)] shrink-0 transition-transform {isOpen ? 'rotate-90' : ''}"
-                              fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                            >
-                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-                            </svg>
-                            <div class="flex-1 min-w-0">
-                              <h4 class="text-sm font-semibold text-[var(--text-primary)]">{section.heading || 'Section'}</h4>
-                              {#if !isOpen && section.content}
-                                <p class="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">{section.content.slice(0, 200)}</p>
-                              {/if}
-                            </div>
-                          </button>
-                          {#if isOpen && section.content}
-                            <div class="px-3.5 pb-3.5 pl-[42px]">
-                              <p class="text-read text-[var(--text-secondary)] whitespace-pre-wrap">{section.content}</p>
-                            </div>
-                          {/if}
-                        </div>
-                      {/each}
-                    </div>
-                  </div>
-                {/if}
-              {/if}
-
-              <!-- Fallback: if no structured data, show markdown -->
-              {#if !meeting.summary && !meeting.discussion_points?.length && !meeting.sections?.length && meeting.minutes_markdown}
-                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-6">
-                  <MarkdownRenderer content={meeting.minutes_markdown} />
-                </div>
-              {/if}
-
-              <!-- Parking lot -->
-              {#if meeting.parking_lot?.length}
-                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] border-dashed rounded-lg px-4 py-3.5">
-                  <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-3">
-                    Parking lot ({meeting.parking_lot.length})
-                  </h3>
-                  <ul class="space-y-1.5">
-                    {#each meeting.parking_lot as item}
-                      <li class="text-sm text-[var(--text-secondary)]">• {item}</li>
-                    {/each}
-                  </ul>
-                </div>
-              {/if}
-
-              <!-- Follow-ups -->
-              {#if meeting.follow_ups?.length}
-                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-4 py-3.5">
-                  <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-3">
-                    Follow-ups ({meeting.follow_ups.length})
-                  </h3>
-                  <ul class="space-y-2">
-                    {#each meeting.follow_ups as f}
-                      <li class="flex gap-2 text-sm text-[var(--text-primary)]">
-                        <span class="text-[var(--text-muted)] mt-0.5">→</span>
-                        <div class="flex-1">
-                          <span>{f.description}</span>
-                          {#if f.owner}
-                            <span class="text-xs text-[var(--text-muted)] ml-1">— {f.owner}</span>
-                          {/if}
-                          {#if f.timeframe}
-                            <span class="inline-flex items-center px-1.5 py-0.5 ml-2 bg-[var(--bg-surface-hover)] rounded text-xs text-[var(--text-muted)]">{f.timeframe}</span>
-                          {/if}
-                        </div>
-                      </li>
-                    {/each}
-                  </ul>
-                </div>
-              {/if}
-
-              <!-- Action items, last. Accepting and changing them happens in their tab. -->
-              {#if keptActions.length}
-                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-4 py-3.5">
-                  <div class="flex items-center justify-between mb-3">
-                    <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                      Action items
-                      <span class="ml-1 normal-case font-normal text-[var(--text-muted)]">
-                        {confirmedActions.length} confirmed{#if proposedActions.length} · <span class="text-[var(--accent)] font-medium">{proposedActions.length} to review</span>{/if}
-                      </span>
-                    </h3>
-                    <button
-                      onclick={() => openTab('actions')}
-                      class="text-xs text-[var(--accent)] hover:underline"
-                    >
-                      {proposedActions.length ? 'Review →' : 'Details →'}
-                    </button>
-                  </div>
-                  <ul class="space-y-2">
-                    {#each keptActions as a}
-                      {@const proposed = a.proposal_state === 'proposed'}
-                      <li class="flex gap-2 text-sm">
-                        <span class="mt-0.5 {proposed ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'}">
-                          {proposed ? '?' : '○'}
-                        </span>
-                        <div class="flex-1 min-w-0">
-                          <span class="text-[var(--text-primary)]">{a.description}</span>
-                          {#if a.owner}
-                            <span class="text-xs text-[var(--text-muted)] ml-1">— {a.owner}</span>
-                          {/if}
-                        </div>
-                      </li>
-                    {/each}
-                  </ul>
-                </div>
-              {/if}
+                  {#if meeting.minutes_markdown}<div>{@render viewToggle()}</div>{/if}
             </div>
           {/if}
         {:else}
@@ -1726,7 +1519,7 @@
                         }}
                         placeholder="e.g. Tom"
                         class="flex-1 px-2 py-1 bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] rounded text-sm text-[var(--text-primary)]
-                               focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                               focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                       />
                       {#if tier === 'high' && sugg.suggested_name}
                         <span
@@ -1779,20 +1572,20 @@
                           placeholder="Name"
                           bind:value={newPersonForms[label].name}
                           class="flex-1 px-2 py-1 bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] rounded text-xs text-[var(--text-primary)]
-                                 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                                 focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                         />
                         <input
                           type="email"
                           placeholder="Email (optional)"
                           bind:value={newPersonForms[label].email}
                           class="flex-1 px-2 py-1 bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] rounded text-xs text-[var(--text-primary)]
-                                 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                                 focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                         />
                         <button
                           type="button"
                           disabled={newPersonForms[label].saving}
                           onclick={() => submitNewPerson(label)}
-                          class="px-2 py-1 bg-[var(--accent)] text-on-accent text-xs rounded hover:opacity-90 disabled:opacity-50"
+                          class="px-2 py-1 bg-fill text-on-fill text-xs rounded hover:bg-fill-hover disabled:opacity-50"
                         >
                           {newPersonForms[label].saving ? 'Saving…' : 'Add'}
                         </button>
@@ -1812,8 +1605,8 @@
                 <button
                   onclick={() => saveSpeakerEdits(true)}
                   disabled={savingSpeakers}
-                  class="px-3 py-1.5 bg-[var(--accent)] text-on-accent text-xs font-medium rounded
-                         hover:opacity-90 disabled:opacity-50 transition-opacity"
+                  class="px-3 py-1.5 bg-fill text-on-fill text-xs font-medium rounded
+                         hover:bg-fill-hover disabled:opacity-50 transition-opacity"
                 >
                   {savingSpeakers ? 'Saving...' : 'Save & regenerate minutes'}
                 </button>
@@ -1886,39 +1679,18 @@
 
       {:else if activeTab === 'actions'}
         {#if meeting.actions?.length}
-          {#if proposedActions.length}
-            <!-- Review banner: extracted action items haven't been blessed yet.
-                 They stay out of the global tracker, exports, and prior-action
-                 carryover until the user accepts (or rejects) them here. -->
-            <div class="mb-4 p-4 rounded-lg border border-accent/40 bg-accent/5 flex items-center gap-3 flex-wrap">
-              <div class="flex-1 min-w-[200px]">
-                <p class="text-sm font-medium text-[var(--text-primary)]">
-                  {proposedActions.length} proposed action{proposedActions.length === 1 ? '' : 's'} to review
-                </p>
-                <p class="text-xs text-[var(--text-muted)] mt-0.5">
-                  Accept turns each into a tracked action. Edit before accepting if the wording is off.
-                </p>
-              </div>
-              <div class="flex items-center gap-2">
-                <button
-                  onclick={acceptAllProposed}
-                  disabled={bulkReviewing}
-                  class="text-xs px-3 py-1.5 rounded bg-[var(--accent)] text-on-accent hover:opacity-90 disabled:opacity-40"
-                >
-                  Accept all
-                </button>
-                <button
-                  onclick={rejectAllProposed}
-                  disabled={bulkReviewing}
-                  class="text-xs px-3 py-1.5 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)] disabled:opacity-40"
-                >
-                  Reject all
-                </button>
-              </div>
-            </div>
-          {/if}
-          <div class="space-y-1">
-            {#each meeting.actions as item (item.action_item_id || item.id)}
+          <!-- Proposals stay out of the tracker, exports and the next meeting's
+               list of open actions until they are accepted here. -->
+          <ReviewList items={proposedActions} limit={Infinity} onUpdate={onActionRowUpdate}>
+            {#snippet actions()}
+              <span class="flex gap-3 text-[0.8125rem]">
+                <button onclick={acceptAllProposed} disabled={bulkReviewing} class="text-[var(--accent)] hover:underline disabled:opacity-40">Accept all</button>
+                <button onclick={rejectAllProposed} disabled={bulkReviewing} class="text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline disabled:opacity-40">Reject all</button>
+              </span>
+            {/snippet}
+          </ReviewList>
+          <div class={proposedActions.length ? 'mt-4' : ''}>
+            {#each [...confirmedActions, ...rejectedActions] as item (item.action_item_id || item.id)}
               <ActionItemRow {item} showMeeting={false} onUpdate={onActionRowUpdate} />
             {/each}
           </div>
@@ -1928,7 +1700,7 @@
 
       {:else if activeTab === 'decisions'}
         {#if meeting.decisions?.length}
-          <div class="space-y-3">
+          <div>
             {#each meeting.decisions as decision}
               <DecisionCard {decision} />
             {/each}
@@ -2031,18 +1803,8 @@
       {/if}
     </div>
 
-    <!-- Tags -->
-    <div class="mb-8">
-      <h3 class="text-xs font-medium text-[var(--text-muted)] uppercase tracking-wider mb-2">Tags</h3>
-      <TagEditor
-        tags={meeting.tags}
-        onAdd={(tag) => handleTagsChange([...meeting.tags, tag])}
-        onRemove={(tag) => handleTagsChange(meeting.tags.filter(t => t !== tag))}
-      />
-    </div>
-
     <!-- Action bar -->
-    <div class="flex items-center gap-3 pt-6 border-t border-[var(--border-subtle)]">
+    <div class="flex items-center gap-3 pt-6 border-t border-[var(--border-soft)]">
       <button
         onclick={handleRegenerate}
         disabled={regenerating}
@@ -2066,6 +1828,82 @@
         </button>
       </div>
     </div>
+    </div>
+  </div>
+
+  <aside aria-label="Details" class="details">
+    <h2 class="flex items-center h-12 px-[18px] text-sm font-semibold text-[var(--text-primary)] border-b border-[var(--border-soft)]">Details</h2>
+    <dl class="px-[18px] py-3 border-b border-[var(--border-soft)]">
+      {#snippet type()}<MeetingTypeBadge type={meeting.type} />{/snippet}
+      {@render property('Type', type)}
+      {#if formatDuration(meeting.duration)}
+        {#snippet length()}{formatDuration(meeting.duration)}{/snippet}
+        {@render property('Length', length)}
+      {/if}
+      {#if meetingSeries}
+        {#snippet series()}<a href="/series/{meetingSeries.series_id}" class="text-[var(--accent)] hover:underline">{meetingSeries.title}</a>{/snippet}
+        {@render property('Series', series)}
+      {/if}
+      {#if meeting.transcript_language || meeting.language}
+        {#snippet language()}{languageName(meeting.transcript_language || meeting.language)}{/snippet}
+        {@render property('Language', language)}
+      {/if}
+      {#if meeting.sentiment}
+        {#snippet tone()}{sentimentLabel(meeting.sentiment)}{/snippet}
+        {@render property('Tone', tone)}
+      {/if}
+      {#if meeting.effectiveness_score > 0}
+        {#snippet rating()}<span title="How effective the meeting was">{meeting.effectiveness_score} of 5</span>{/snippet}
+        {@render property('Rating', rating)}
+      {/if}
+      {#if meeting.key_topics?.length}
+        {#snippet topics()}{meeting.key_topics.join(', ')}{/snippet}
+        {@render property('Topics', topics)}
+      {/if}
+      {#snippet tags()}
+        <TagEditor
+          tags={meeting.tags}
+          onAdd={(tag) => handleTagsChange([...meeting.tags, tag])}
+          onRemove={(tag) => handleTagsChange(meeting.tags.filter(t => t !== tag))}
+        />
+      {/snippet}
+      {@render property('Tags', tags)}
+    </dl>
+
+    {#if meeting.attendees?.length}
+      {@const people = showAllAttendees ? meeting.attendees : meeting.attendees.slice(0, 8)}
+      <section class="px-[18px] py-4 space-y-2.5 border-b border-[var(--border-soft)]">
+        <h3 class="text-sm font-semibold text-[var(--text-primary)]">People<span class="ml-2 font-normal text-[var(--text-muted)]">{meeting.attendees.length}</span></h3>
+        {#each people as attendee}
+          <div class="flex items-center gap-2.5 text-[0.8125rem] text-[var(--text-primary)]">
+            <PersonAvatar name={attendee} size="xs" />
+            <span class="flex-1 min-w-0 truncate" title={attendee}>{attendee}</span>
+            {#if meeting.participant_sentiments?.[attendee]}
+              <span class="text-[var(--text-muted)]">{sentimentLabel(meeting.participant_sentiments[attendee]).toLowerCase()}</span>
+            {/if}
+          </div>
+        {/each}
+        {#if meeting.attendees.length > 8}
+          <button onclick={() => showAllAttendees = !showAllAttendees} class="text-[0.8125rem] text-[var(--accent)] hover:underline">
+            {showAllAttendees ? 'Show fewer' : `Show all ${meeting.attendees.length}`}
+          </button>
+        {/if}
+      </section>
+    {/if}
+
+    {#if meeting.risks_and_concerns?.length}
+      <section class="px-[18px] py-4 space-y-2.5">
+        <h3 class="text-sm font-semibold text-[var(--text-primary)]">Risks<span class="ml-2 font-normal text-[var(--text-muted)]">{meeting.risks_and_concerns.length}</span></h3>
+        {#each meeting.risks_and_concerns as risk}
+          <div class="flex gap-2.5 text-[0.8125rem] leading-normal text-[var(--text-secondary)]">
+            <Icon name="alert" class="w-3.5 h-3.5 mt-[3px] text-[var(--warning-text)]" />
+            <p>{risk.description}{#if risk.raised_by}<span class="block text-[var(--text-muted)]">{risk.raised_by}</span>{/if}</p>
+          </div>
+        {/each}
+      </section>
+    {/if}
+  </aside>
+  </div>
   {:else}
     <div class="flex items-center justify-center h-48">
       <p class="text-sm text-[var(--text-muted)]">Meeting not found</p>
@@ -2101,3 +1939,23 @@
   onConfirm={confirmRetranscribe}
   onCancel={() => { showRetranscribeModal = false; }}
 />
+
+<style>
+  .detail { container-type: inline-size; min-height: 100%; }
+  .summary :global(.markdown-content) { line-height: 1.6; text-wrap: pretty; }
+  .decision :global(.markdown-content) { font-size: 0.875rem; line-height: 1.45; }
+  .details { border-top: 1px solid var(--border-soft); }
+  .tabs { scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+
+  @container (min-width: 46rem) {
+    .columns { display: grid; grid-template-columns: minmax(0, 1fr) 15.5rem; }
+    .meeting { min-height: calc(100vh - 18px); border-right: 1px solid var(--border-soft); }
+    .people-line { display: none; }
+    .details { position: sticky; top: 0; align-self: start; max-height: calc(100vh - 18px); overflow-x: hidden; overflow-y: auto; border: 0; }
+  }
+  @container (min-width: 64rem) {
+    .columns { grid-template-columns: minmax(0, 1fr) 17rem; }
+    .meeting > :global(div:last-child) { max-width: 54rem; }
+  }
+</style>

@@ -6,27 +6,33 @@
 
 :root {
   color-scheme: light;
-  accent-color: var(--accent); /* checkboxes and sliders */
-  --bg-primary: #EEF2F3;
+  accent-color: var(--fill); /* checkboxes and sliders */
+  --bg-app: #F3F4F6; /* around the page: the sidebar */
+  --bg-primary: #FFFFFF;
   --bg-surface: #FFFFFF;
-  --bg-surface-hover: #E6ECEE;
-  --border-subtle: #D3DCDF;
-  --text-primary: #0F2127;
-  --text-secondary: #405158;
-  --text-muted: #54656C;
-  --accent: #0B6673;
-  --accent-hover: #084F5A;
+  --bg-raised: #F6F7F9; /* bands and headings in lists */
+  --bg-surface-hover: #ECEEF2; /* also the selected row and menu item */
+  --border-subtle: #CDD1D9;
+  --border-soft: #E4E6EB; /* lines between rows; border-subtle is for controls and cards */
+  --text-primary: #15171C;
+  --text-secondary: #424855;
+  --text-muted: #5F6674;
+  --accent: #4450B5;
+  --accent-hover: #343E99;
+  --accent-tint: #E6E8F8;
   --on-accent: #FFFFFF; /* text on an accent background */
+  --ring: #5E6AD2; /* around the selected row, and the focus */
+  --fill: #4C58C0; /* the one main action of a view, such as Accept or Save */
+  --fill-hover: #3F4AA8;
+  --on-fill: #FFFFFF;
   --success: #22C55E;
   --warning: #F59E0B;
   --danger: #EF4444;
-  /* Status colors dark enough to read as text; the ones above are for fills */
-  --success-text: #166534;
-  --warning-text: #854D0E;
+  --success-text: #166534; /* the -text colors are dark enough to read; the ones above are for fills */
+  --warning-text: #964708;
   --danger-text: #A61B1B;
   --info-text: #1D4ED8;
-  /* Meeting types, one color per group (see lib/meetingTypes.js) */
-  --type-team: #19966E;
+  --type-team: #19966E; /* meeting types, one color per group (see lib/meetingTypes.js) */
   --type-one-on-one: #1D6FD8;
   --type-leadership: #A3279E;
   --type-external: #C2570C;
@@ -35,45 +41,42 @@
 
 [data-theme="dark"] {
   color-scheme: dark; /* date pickers and other browser controls */
-  --bg-primary: #0C1518;
-  --bg-surface: #132024;
-  --bg-surface-hover: #1B2B30;
-  --border-subtle: #263A40;
-  --text-primary: #E6EFF1;
-  --text-secondary: #A9BBC1;
-  --text-muted: #8CA0A7;
-  --accent: #62C9D6;
-  --accent-hover: #86DAE4;
-  --on-accent: #04252B;
+  --bg-app: #08090B;
+  --bg-primary: #101114;
+  --bg-surface: #17191D;
+  --bg-raised: #17191D;
+  --bg-surface-hover: #1E2025;
+  --border-subtle: #383B44;
+  --border-soft: #24262C;
+  --text-primary: #F3F4F6;
+  --text-secondary: #C2C7D0;
+  --text-muted: #9097A3;
+  --accent: #A3ACFF;
+  --accent-hover: #BFC5FF;
+  --accent-tint: #262A48;
+  --on-accent: #14162E;
+  --ring: #6E7AE6;
+  --fill: #5E6AD2;
+  --fill-hover: #525DC2;
+  --on-fill: #FFFFFF;
   --success: #4ADE80;
   --warning: #FBBF24;
   --danger: #F87171;
-  --success-text: #4ADE80;
-  --warning-text: #FBBF24;
+  --success-text: #58C08A;
+  --warning-text: #F0A35E;
   --danger-text: #F87171;
-  --info-text: #60A5FA;
-  --type-team: #1EA87B;
-  --type-one-on-one: #4F8AFB;
-  --type-leadership: #C04BB9;
-  --type-external: #C96A1A;
+  --info-text: #7FB0FF;
+  --type-team: #3DBE8B;
+  --type-one-on-one: #6AA1FF;
+  --type-leadership: #D573CE;
+  --type-external: #E58A3C;
   --type-other: #8B909C;
 }
 
-/* The sidebar is dark in both themes, so it has its own values */
-.sidebar {
-  --bg-surface-hover: #1B3740;
-  --border-subtle: #23414A;
-  --text-primary: #F2F7F8;
-  --text-secondary: #AEC3C9;
-  --accent: #7FD8E3;
-  color-scheme: dark;
-  background-color: #10282F;
-}
-
 body {
-  background-color: var(--bg-primary);
+  background-color: var(--bg-app);
   color: var(--text-primary);
-  font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
 
 /* Minutes, notes and chat answers written in markdown */
@@ -127,7 +130,7 @@ body {
 
 /* Focus ring */
 *:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -151,11 +154,6 @@ body {
   background: linear-gradient(90deg, var(--bg-surface) 25%, var(--bg-surface-hover) 50%, var(--bg-surface) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.5s ease-in-out infinite;
-}
-
-/* Active sidebar item — light tinted background */
-.sidebar-active {
-  background-color: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 /* Pulsing recording dot */
