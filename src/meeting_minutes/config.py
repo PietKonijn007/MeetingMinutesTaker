@@ -252,6 +252,13 @@ class SecurityConfig(BaseModel):
         return self
 
 
+class McpConfig(BaseModel):
+    """What AI assistants connected through ``mm mcp`` may do."""
+
+    # True: they can read and search, but not add or change anything.
+    read_only: bool = False
+
+
 class APIConfig(BaseModel):
     host: str = "127.0.0.1"
     port: int = 8080
@@ -477,6 +484,7 @@ class AppConfig(BaseModel):
     api: APIConfig = APIConfig()
     retention: RetentionConfig = RetentionConfig()
     security: SecurityConfig = SecurityConfig()
+    mcp: McpConfig = McpConfig()
     performance: PerformanceConfig = PerformanceConfig()
     disk: DiskConfig = DiskConfig()
     notifications: NotificationsConfig = NotificationsConfig()

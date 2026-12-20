@@ -230,7 +230,7 @@ mm actions complete <action_id>                   # Mark done
 | `mm backup restore-all` | Restore the database and all data files from the cloud copy (supports `--from`, `--snapshot`, `--overwrite`, `--with-settings`) |
 | `mm generate-key` | Generate a new encryption key for at-rest encryption |
 | `mm copilot <person>` | Generate a 1:1 prep dossier — commitments, sentiment, talk patterns, talking points (supports `--focus`, `--json`) |
-| `mm mcp` | Start the MCP server (stdio transport) for AI agent integration (Claude Code, Cursor, etc.) |
+| `mm mcp` | Start the MCP server (stdio transport) for AI agent integration (Claude Code, Cursor, etc.); `--read-only` blocks every change |
 | `mm serve` | Start the web UI + API server (supports `--host`, `--port`; refuses to drift if the port is busy) |
 | `mm upgrade` | Pull latest code from main and rebuild (supports `--branch` override) |
 | `mm service install` | Install macOS Launch Agent for auto-start on login |
@@ -250,7 +250,11 @@ The built-in MCP server lets AI agents (Claude Code, Cursor, Windsurf, etc.) que
 claude mcp add --scope user meeting-minutes -- ~/MeetingMinutesTaker/.venv/bin/mm mcp
 ```
 
-Use the full path: a plain `mm` can be another Python's copy without the MCP package. The server reads the configuration of the installation, whichever folder the client is opened in. Other clients are covered in the [user guide](docs/USER_GUIDE.md#26-mcp-server-ai-agent-integration).
+Use the full path: a plain `mm` can be another Python's copy without the MCP package. The server reads the configuration of the installation, whichever folder the client is opened in.
+
+**Read-only:** tick *Read-only for AI assistants* under Settings → Security, and assistants can read and search but not change anything. For a single client, add `--read-only` after `mm mcp`.
+
+Other clients are covered in the [user guide](docs/USER_GUIDE.md#26-mcp-server-ai-agent-integration).
 
 **Available tools:**
 

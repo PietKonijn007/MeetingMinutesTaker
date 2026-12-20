@@ -105,6 +105,7 @@
   let cleaning_up = $state(false);
 
   // Security settings
+  let security_mcp_read_only = $state(false);
   let security_encryption_enabled = $state(false);
   let security_encryption_key = $state('');
   let security_api_key_input = $state('');
@@ -374,6 +375,7 @@
         const sec = c.security || {};
         security_encryption_enabled = sec.encryption_enabled === true;
         security_encryption_key = sec.encryption_key || '';
+        security_mcp_read_only = c.mcp?.read_only === true;
 
         const ob = c.obsidian || {};
         obsidian_enabled = ob.enabled === true;
@@ -605,6 +607,9 @@
       security: {
         encryption_enabled: security_encryption_enabled,
         encryption_key: security_encryption_key
+      },
+      mcp: {
+        read_only: security_mcp_read_only
       },
       retention: {
         audio_days: retention_audio_days,
@@ -2240,9 +2245,25 @@
       <!-- Security -->
       <section hidden={section !== 'security'}>
         <h2 class="text-lg font-semibold text-[var(--text-primary)] mb-1">Security</h2>
-        <p class="text-sm text-[var(--text-muted)] mb-4">Protect your data with API authentication and at-rest encryption.</p>
+        <p class="text-sm text-[var(--text-muted)] mb-4">Decide what AI assistants may do, and protect your data with an API key and encryption.</p>
 
         <div class="space-y-4">
+          <label class="flex items-center gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              bind:checked={security_mcp_read_only}
+              class="shrink-0 w-4 h-4 rounded border-[var(--border-subtle)] text-[var(--accent)]
+                     focus:ring-[var(--accent)] focus:ring-2"
+            />
+            <div>
+              <span class="text-sm font-medium text-[var(--text-primary)]">Read-only for AI assistants</span>
+              <p class="text-xs text-[var(--text-muted)]">
+                Assistants connected through MCP can read and search your meetings, but not change actions or notes.
+                Applies as soon as you save. After turning it off, start a new session in the assistant.
+              </p>
+            </div>
+          </label>
+
           <label class="flex items-center gap-3 cursor-pointer">
             <input
               type="checkbox"

@@ -2021,7 +2021,33 @@ Use the full path to `mm`. A plain `mm` can be another Python's copy, which fail
 
 The server always uses the `config/config.yaml` of the installation, whichever folder the client is opened in, so it reads the same database as the web app.
 
+### Read-only mode
+
+By default, an assistant can also change things: review, add and update actions, and leave or resolve notes. To allow only reading and searching:
+
+- **For every assistant:** tick **Read-only for AI assistants** under Settings → Security and save. This also applies to sessions that are already open. It is the same as this in `config/config.yaml`:
+
+  ```yaml
+  mcp:
+    read_only: true
+  ```
+
+- **For one client:** add `--read-only` after `mm mcp` where you connected it, for example:
+
+  ```bash
+  claude mcp remove meeting-minutes -s user
+  claude mcp add --scope user meeting-minutes -- ~/MeetingMinutesTaker/.venv/bin/mm mcp --read-only
+  ```
+
+  The setting wins: with it on, every client is read-only.
+
+In read-only mode the tools that change something are not offered, and a call to one is refused. They are marked † below. After turning the mode off, start a new session in the assistant, because it may still have the shorter list of tools.
+
+Read-only mode limits what an assistant can do through this server. It does not hide anything: transcripts stay readable. And an assistant that may run commands or edit files on your Mac, such as Claude Code, could still change the data or this setting that way, if you let it.
+
 ### Available tools
+
+† Not available in [read-only mode](#read-only-mode).
 
 | Tool | Description | Example use |
 |------|-------------|-------------|
@@ -2030,14 +2056,14 @@ The server always uses the `config/config.yaml` of the installation, whichever f
 | `search` | Full-text search with inline filters | "Search for discussions about deployment" |
 | `semantic_search` | Find passages by meaning rather than exact words | "When did we talk about scaling problems?" |
 | `list_action_items` | Confirmed, unfinished items by default. Filters: owner, status, review state, meeting, overdue | "What are my open action items?" |
-| `review_action_items` | Confirm or reject items that were extracted from a meeting, with corrections in the same step | "Go through the unreviewed actions from today" |
-| `add_action_item` | Add an action to a meeting; it is confirmed right away | "Add an action for Bob: book the room" |
-| `update_action_item` | Change status, wording, owner, or due date | "Mark action ai-xyz as done" |
+| `review_action_items` † | Confirm or reject items that were extracted from a meeting, with corrections in the same step | "Go through the unreviewed actions from today" |
+| `add_action_item` † | Add an action to a meeting; it is confirmed right away | "Add an action for Bob: book the room" |
+| `update_action_item` † | Change status, wording, owner, or due date | "Mark action ai-xyz as done" |
 | `get_transcript` | Full transcript with speakers and timestamps. Long ones come in parts, which the agent requests one by one | "Show me the transcript from yesterday's sync" |
 | `list_decisions` | Decisions, newest first, filtered by meeting, person or date | "What decisions did the team make this month?" |
-| `post_note` | Attach a note to a meeting | "Flag the auth discussion as a blocker" |
+| `post_note` † | Attach a note to a meeting | "Flag the auth discussion as a blocker" |
 | `list_notes` | List notes on a meeting | "What notes are on the planning meeting?" |
-| `resolve_note` | Mark a note as handled, or open it again | "That question is answered, resolve it" |
+| `resolve_note` † | Mark a note as handled, or open it again | "That question is answered, resolve it" |
 | `list_series` | Recurring meeting series with cadence | "Show my recurring meetings" |
 | `one_on_one_prep` | Prep dossier for a 1:1 (see [§27](#27-11-copilot)) | "Prep me for my 1:1 with Sarah" |
 
