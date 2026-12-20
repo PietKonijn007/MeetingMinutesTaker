@@ -1,13 +1,15 @@
 <script>
-  import { onMount } from 'svelte';
+  import { groupByDue, isClosed } from '$lib/actions.js';
   import { api } from '$lib/api.js';
   import ActionItemRow from '$lib/components/ActionItemRow.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import { addToast } from '$lib/stores/toasts.js';
+  import { untrack } from 'svelte';
 
   let items = $state([]);
   let loading = $state(true);
+  let loadError = $state('');
   let ownerFilter = $state('');
   let statusFilter = $state('all');
   // Review-state filter chip. The default — "confirmed" — keeps the global
@@ -15,7 +17,6 @@
   // Actions tab until the user blesses them. Switch to "proposed" to triage
   // the backlog, or "all" to see everything.
   let proposalFilter = $state('confirmed');
-  let showCompleted = $state(false);
 
   // Admin-only one-time sweep — confirm every still-proposed item from
   // meetings on or before a chosen date. Surfaces the post-migration
@@ -24,27 +25,63 @@
   let bulkConfirmDate = $state('');
   let bulkConfirming = $state(false);
 
-  const openItems = $derived(items.filter((i) => i.status !== 'done'));
-  const doneItems = $derived(items.filter((i) => i.status === 'done'));
-
   const owners = $derived([...new Set(items.map((i) => i.owner).filter(Boolean))].sort());
 
-  async function loadItems() {
-    loading = true;
+  const shown = $derived(ownerFilter ? items.filter((i) => i.owner === ownerFilter) : items);
+  const isDropped = (i) => i.proposal_state === 'rejected' || i.status === 'cancelled';
+  const groups = $derived([
+    ...groupByDue(shown.filter((i) => !isClosed(i) && !isDropped(i))),
+    { key: 'done', label: 'Completed', items: shown.filter((i) => i.status === 'done' && !isDropped(i)) },
+    { key: 'dropped', label: 'Rejected or cancelled', items: shown.filter(isDropped) },
+  ].filter((g) => g.items.length));
+
+  // Which groups are folded. Remembered, so a long one can stay out of the way.
+  const FOLDED_KEY = 'mm_actions_folded';
+  let folded = $state({ done: true, dropped: true, ...savedFolded() });
+
+  function savedFolded() {
+    try {
+      return JSON.parse(localStorage.getItem(FOLDED_KEY)) ?? {};
+    } catch {
+      return {};
+    }
+  }
+
+  function isFolded(key) {
+    // Asking for completed items and then hiding them makes no sense.
+    return folded[key] && !(key === 'done' && statusFilter === 'done');
+  }
+
+  function toggleGroup(key) {
+    folded[key] = !folded[key];
+    try {
+      localStorage.setItem(FOLDED_KEY, JSON.stringify(folded));
+    } catch {}
+  }
+
+  let loadSeq = 0;
+
+  /** `quiet` keeps the list on screen, so it doesn't jump after a change. */
+  async function loadItems({ quiet = false } = {}) {
+    const seq = ++loadSeq;
+    if (!quiet) loading = true;
     try {
       const params = {};
-      if (ownerFilter) params.owner = ownerFilter;
       if (statusFilter !== 'all') params.status = statusFilter;
       // Always send proposal_state explicitly so the server isn't quietly
       // applying its own default — keeps the chip honest.
       params.proposal_state = proposalFilter;
-      const data = await api.getActionItems(params);
-      items = data.items || [];
+      const loaded = await api.getAllActionItems(params);
+      if (seq !== loadSeq) return; // another filter was chosen meanwhile
+      items = loaded;
+      loadError = '';
     } catch (e) {
+      if (seq !== loadSeq) return;
       console.error('Failed to load action items:', e);
-      items = [];
+      if (!quiet) items = [];
+      loadError = e.message || 'Unknown error';
     } finally {
-      loading = false;
+      if (seq === loadSeq) loading = false;
     }
   }
 
@@ -69,14 +106,11 @@
     }
   }
 
-  onMount(loadItems);
-
   $effect(() => {
-    // Re-load when filters change
-    ownerFilter;
+    // Load at the start and when a filter that the server applies changes
     statusFilter;
     proposalFilter;
-    loadItems();
+    untrack(loadItems);
   });
 </script>
 
@@ -169,7 +203,9 @@
         <Skeleton type="text" lines={2} />
       {/each}
     </div>
-  {:else if items.length === 0}
+  {:else if loadError && items.length === 0}
+    <p class="text-sm text-[var(--danger-text)]" role="alert">Couldn't load the action items: {loadError}</p>
+  {:else if shown.length === 0}
     <EmptyState
       icon="&#9989;"
       title={proposalFilter === 'proposed' ? 'No proposals to review' : 'No action items'}
@@ -178,39 +214,36 @@
         : 'Action items from your meetings will appear here once you confirm them.'}
     />
   {:else}
-    <!-- Open items -->
-    {#if openItems.length > 0}
-      <div class="space-y-1 mb-6">
-        {#each openItems as item (item.action_item_id)}
-          <ActionItemRow {item} onUpdate={loadItems} />
-        {/each}
-      </div>
-    {/if}
-
-    <!-- Completed items -->
-    {#if doneItems.length > 0}
-      <div class="border-t border-[var(--border-subtle)] pt-4">
-        <button
-          onclick={() => showCompleted = !showCompleted}
-          class="flex items-center gap-2 text-sm text-[var(--text-muted)] hover:text-[var(--text-secondary)] mb-3 transition-colors"
-        >
-          <svg
-            class="w-4 h-4 transition-transform duration-150 {showCompleted ? 'rotate-90' : ''}"
-            fill="none" stroke="currentColor" viewBox="0 0 24 24"
-          >
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-          </svg>
-          Completed ({doneItems.length})
-        </button>
-
-        {#if showCompleted}
-          <div class="space-y-1">
-            {#each doneItems as item (item.action_item_id)}
-              <ActionItemRow {item} onUpdate={loadItems} />
-            {/each}
-          </div>
-        {/if}
-      </div>
-    {/if}
+    <div class="space-y-6">
+      {#each groups as group (group.key)}
+        {@const open = !isFolded(group.key)}
+        <section>
+          <h2>
+            <button
+              onclick={() => toggleGroup(group.key)}
+              aria-expanded={open}
+              class="w-full flex items-center gap-2 pb-2 mb-1 border-b border-[var(--border-subtle)] text-sm font-semibold
+                     {group.key === 'overdue' ? 'text-[var(--warning-text)]' : 'text-[var(--text-primary)]'}"
+            >
+              <svg
+                class="w-4 h-4 text-[var(--text-muted)] transition-transform duration-150 {open ? 'rotate-90' : ''}"
+                fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+              </svg>
+              {group.label}
+              <span class="text-xs font-normal text-[var(--text-muted)]">{group.items.length}</span>
+            </button>
+          </h2>
+          {#if open}
+            <div class="space-y-1">
+              {#each group.items as item (item.action_item_id)}
+                <ActionItemRow {item} onUpdate={() => loadItems({ quiet: true })} />
+              {/each}
+            </div>
+          {/if}
+        </section>
+      {/each}
+    </div>
   {/if}
 </div>

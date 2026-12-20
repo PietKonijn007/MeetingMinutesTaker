@@ -101,6 +101,16 @@ export const api = {
     const qs = new URLSearchParams(params).toString();
     return request(`/action-items?${qs}`);
   },
+  // Every matching item. The server sends at most 200 at a time.
+  getAllActionItems: async (params = {}) => {
+    const items = new Map();
+    for (let offset = 0, total = 1; offset < total; offset += 200) {
+      const page = await api.getActionItems({ ...params, limit: 200, offset });
+      total = page.total;
+      for (const item of page.items) items.set(item.action_item_id, item);
+    }
+    return [...items.values()];
+  },
   updateActionItem: (id, data) => request(`/action-items/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   // Bulk Accept/Reject of proposed action items on one meeting. Body shape:
   // { confirm: [id, …], reject: [id, …] }. Returns the meeting's full action

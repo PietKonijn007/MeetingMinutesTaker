@@ -1,4 +1,5 @@
 <script>
+  import { formatDue, isOverdue } from '$lib/actions.js';
   import { api } from '$lib/api.js';
 
   /**
@@ -29,15 +30,7 @@
   const isProposed = $derived(proposalState === 'proposed');
   const isRejected = $derived(proposalState === 'rejected');
   const isDone = $derived(item.status === 'done');
-  const isOverdue = $derived(
-    item.due_date && !isDone && new Date(item.due_date) < new Date()
-  );
-
-  function formatDate(dateStr) {
-    if (!dateStr) return null;
-    const d = new Date(dateStr);
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  }
+  const overdue = $derived(isOverdue(item) && !isProposed && !isRejected);
 
   async function patch(payload, optimistic) {
     if (!itemId) {
@@ -98,12 +91,12 @@
 </script>
 
 <div
-  class="flex items-start gap-3 p-3 rounded-lg transition-colors duration-150
+  class="group flex items-start gap-3 p-3 rounded-lg transition-colors duration-150
          {isProposed
            ? 'bg-[var(--bg-surface)] border border-dashed border-accent/40'
            : 'hover:bg-[var(--bg-surface-hover)]'}
          {isRejected ? 'opacity-50' : ''}
-         {isOverdue && !isProposed ? 'border-l-2 border-[var(--warning)]' : ''}"
+         {overdue ? 'border-l-2 border-[var(--warning)]' : ''}"
 >
   {#if isProposed}
     <span
@@ -191,8 +184,8 @@
           <span class="text-xs text-[var(--text-secondary)]">{item.owner}</span>
         {/if}
         {#if item.due_date}
-          <span class="text-xs {isOverdue && !isProposed ? 'text-[var(--warning-text)] font-medium' : 'text-[var(--text-muted)]'}">
-            {isOverdue && !isProposed ? 'Overdue: ' : 'Due '}{formatDate(item.due_date)}
+          <span class="text-xs {overdue ? 'text-[var(--warning-text)] font-medium' : 'text-[var(--text-muted)]'}">
+            {overdue ? 'Overdue: ' : 'Due '}{formatDue(item)}
           </span>
         {/if}
         {#if showMeeting && item.meeting_title}
@@ -245,6 +238,17 @@
       title="Restore — confirm this action"
     >
       Restore
+    </button>
+  {:else if !isDone && !editing}
+    <button
+      onclick={startEdit}
+      disabled={loading}
+      class="text-xs px-2 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] disabled:opacity-40 shrink-0
+             opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-150"
+      aria-label="Edit action"
+      title="Change the text, owner or due date"
+    >
+      Edit
     </button>
   {/if}
 </div>

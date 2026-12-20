@@ -369,27 +369,30 @@ A filterable list of all action items across meetings. The page is scoped to **c
 │                                          [Status ▾]         │
 │  Confirm all proposals from before a date…                  │
 │                                                             │
+│  ⌄ Overdue 1                                                │
 │  ☐  Review API spec                                        │
-│     Bob · Due Mar 29 · from Daily Standup (Mar 28)         │
+│     Bob · Overdue: Mar 29 · from Daily Standup             │
 │                                                             │
-│  ☐  Update sprint board                                    │
-│     Alice · No due date · from Daily Standup (Mar 28)      │
-│                                                             │
+│  ⌄ Next 7 days 1                                            │
 │  ☐  Send revised pricing proposal to Acme                  │
-│     Dave · Due Apr 1 · from Q2 Pricing Decision (Mar 27)   │
+│     Dave · Due Apr 1 · from Q2 Pricing Decision            │
 │                                                             │
-│  ──── Completed ────────────────────────────────            │
+│  ⌄ No date 1                                                │
+│  ☐  Update sprint board                          [Edit]    │
+│     Alice · from Daily Standup                             │
 │                                                             │
-│  ☑  Fix CI pipeline                                        │
-│     Bob · Completed Mar 28 · from Sprint Planning (Mar 25) │
+│  › Completed 4                                              │
 │                                                             │
 └─────────────────────────────────────────────────────────────┘
 ```
 
 - Checkbox toggles status between open/done (instant, optimistic update)
 - Each item links to its source meeting
-- Overdue items have a warning badge
-- Grouped: Open items first, completed collapsed at bottom
+- Overdue items have a warning color. An item is overdue from the day after its due date
+- Grouped by due date, soonest first (`groupByDue` in `web/src/lib/actions.js`): **Overdue**, **Next 7 days** (today up to and including 7 days from now), **Later**, **No date**. Then **Completed** and **Rejected or cancelled**, folded at first. Empty groups are left out. Which groups are folded is kept in the browser
+- A due date can be text, because the minutes may say "next week". It is shown as it is, in **No date**
+- Confirmed open items have an **Edit** button on hover and focus, for the text, owner and due date
+- All items are loaded, 200 per request. After a change the list is refreshed in place and keeps its scroll position
 
 #### 3.3.2 Filters
 
@@ -399,7 +402,7 @@ A filterable list of all action items across meetings. The page is scoped to **c
   - **All** — confirmed + proposed + rejected, useful for audit.
 - **Owner**: Dropdown of all people with assigned actions
 - **Status**: Open / In Progress / Done / All
-- **Due date**: Overdue / Due This Week / Due This Month / All
+- **Due date**: no filter; the list is grouped by it
 - **Meeting**: Filter to a specific meeting's actions
 
 #### 3.3.3 Backlog clear (admin)
