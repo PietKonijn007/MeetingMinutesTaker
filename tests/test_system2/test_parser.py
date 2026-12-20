@@ -133,3 +133,35 @@ def test_parser_sections_extracted():
 
     headings = [s.heading for s in result.sections]
     assert "Summary" in headings or any("Summary" in h for h in headings)
+
+
+NESTED_DECISIONS = """## Decisions
+
+- **Decision:** Bull will cost the Supermicro hardware internally.
+  - **Rationale:** the offer is incomplete without hardware pricing.
+  - **Options considered:**
+    - Leave the software-only offer as is.
+    - NetApp resells the Supermicro hardware.
+  - **Approved by:** Cédric.
+  - **Scope or constraints:** depends on Outscale.
+- **Decision:** NOVUS waits for technical validation.
+  - **Rationale:** Bull answers tenders in three days.
+
+## Key Topics
+- Hardware
+"""
+
+
+def test_parser_keeps_nested_decision_details_together():
+    """Sub-bullets belong to their decision: they are not decisions of their own."""
+    decisions = MinutesParser()._extract_decisions(NESTED_DECISIONS)
+
+    assert len(decisions) == 2
+    first = decisions[0]
+    assert first.description.startswith("Bull will cost the Supermicro hardware internally.")
+    assert first.rationale == "the offer is incomplete without hardware pricing."
+    assert first.made_by == "Cédric"
+    assert "- **Options considered:**\n  - Leave the software-only offer as is." in first.description
+    assert "**Scope or constraints:** depends on Outscale." in first.description
+    assert "Rationale" not in first.description
+    assert decisions[1].rationale == "Bull answers tenders in three days."

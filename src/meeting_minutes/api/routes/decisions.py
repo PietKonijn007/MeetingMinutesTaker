@@ -54,6 +54,7 @@ def list_decisions(
                 decision_id=d.decision_id,
                 description=d.description,
                 made_by=d.made_by,
+                rationale=d.rationale,
                 mentioned_at_seconds=d.mentioned_at_seconds,
                 meeting_id=d.meeting_id,
                 meeting_title=meeting.title if meeting else None,

@@ -1232,7 +1232,7 @@
                         {#each meeting.decisions as d}
                           <li class="flex gap-2 text-sm text-[var(--text-primary)]">
                             <span class="text-[var(--accent)] mt-0.5">◆</span>
-                            <span class="flex-1">{d.description}</span>
+                            <div class="flex-1 min-w-0"><MarkdownRenderer content={d.description} /></div>
                           </li>
                         {/each}
                       </ul>

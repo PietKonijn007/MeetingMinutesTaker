@@ -225,6 +225,7 @@ def _meeting_to_detail(m: MeetingORM) -> MeetingDetail:
             decision_id=d.decision_id,
             description=d.description,
             made_by=d.made_by,
+            rationale=d.rationale,
             mentioned_at_seconds=d.mentioned_at_seconds,
             meeting_id=m.meeting_id,
             meeting_title=m.title,

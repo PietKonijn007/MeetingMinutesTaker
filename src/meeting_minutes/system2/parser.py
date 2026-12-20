@@ -241,29 +241,27 @@ class MinutesParser:
 
         section_text = decision_section.group(1)
 
-        for line in section_text.split("\n"):
-            line = line.strip()
-            if not line:
+        # One decision per top-level bullet. Indented lines under it (its
+        # rationale, options, approver, scope) belong to that decision:
+        # they are not decisions of their own.
+        blocks: list[list[str]] = []
+        base_indent: int | None = None
+        for raw in section_text.split("\n"):
+            if not raw.strip():
                 continue
-            # Remove bullet markers
-            line = re.sub(r"^[-*•]\s*", "", line).strip()
-            if line:
-                # Extract "made by" if present
-                made_by = None
-                made_by_match = re.search(
-                    r"(?:by|from|—)\s+([A-Za-z][A-Za-z\s]+?)(?:[,.]|$)",
-                    line,
-                    re.IGNORECASE,
-                )
-                if made_by_match:
-                    made_by = made_by_match.group(1).strip()
+            indent = len(raw) - len(raw.lstrip())
+            is_bullet = bool(_BULLET_RE.match(raw.lstrip()))
+            if base_indent is None:
+                base_indent = indent
+            if not blocks or (indent <= base_indent and is_bullet):
+                blocks.append([raw])
+            else:
+                blocks[-1].append(raw)
 
-                decisions.append(
-                    Decision(
-                        description=line,
-                        made_by=made_by,
-                    )
-                )
+        for block in blocks:
+            decision = _decision_from_block(block)
+            if decision is not None:
+                decisions.append(decision)
 
         return decisions
 
@@ -361,3 +359,69 @@ class StructuredMinutesAdapter:
             email_draft=getattr(structured, "email_draft", None),
             meeting_effectiveness=structured.meeting_effectiveness,
         )
+
+
+_BULLET_RE = re.compile(r"^(?:[-*•]|\d+[.)])\s+")
+_DECISION_LABELS = {"decision", "decided"}
+_RATIONALE_LABELS = {"rationale", "why", "reason", "reasoning"}
+_MADE_BY_LABELS = {"approved by", "decided by", "made by", "owner", "decision maker"}
+
+
+def _strip_bullet(line: str) -> str:
+    return _BULLET_RE.sub("", line.strip(), count=1).strip()
+
+
+def _split_label(text: str) -> tuple[str | None, str]:
+    """``**Rationale:** because`` -> ("rationale", "because"); no label -> (None, text)."""
+    m = re.match(r"^\*\*([^*]+?):?\*\*:?\s*(.*)$", text) or re.match(r"^([A-Za-z][A-Za-z /]{0,30}):\s+(.*)$", text)
+    if not m:
+        return None, text
+    return m.group(1).strip().lower(), m.group(2).strip()
+
+
+def _decision_from_block(block: list[str]) -> Decision | None:
+    """Build one Decision from a top-level bullet and the lines nested under it."""
+    head = _strip_bullet(block[0])
+    label, rest = _split_label(head)
+    if label in _DECISION_LABELS:
+        head = rest
+    if not head:
+        return None
+
+    made_by = None
+    made_by_match = re.search(
+        r"(?:by|from|—)\s+([A-Za-z][A-Za-z\s]+?)(?:[,.]|$)", head, re.IGNORECASE
+    )
+    if made_by_match:
+        made_by = made_by_match.group(1).strip()
+
+    rationale = None
+    extra: list[str] = []
+    if len(block) > 1:
+        child_indent = min(len(l) - len(l.lstrip()) for l in block[1:])
+        i = 1
+        while i < len(block):
+            line = block[i]
+            indent = len(line) - len(line.lstrip())
+            label, value = _split_label(_strip_bullet(line))
+            # A labelled child at the first nesting level with no list of its
+            # own under it maps onto a field.
+            has_children = i + 1 < len(block) and (
+                len(block[i + 1]) - len(block[i + 1].lstrip()) > indent
+            )
+            if indent == child_indent and not has_children and value:
+                if label in _RATIONALE_LABELS and rationale is None:
+                    rationale = value
+                    i += 1
+                    continue
+                if label in _MADE_BY_LABELS:
+                    made_by = value.rstrip(".")
+                    i += 1
+                    continue
+            extra.append(line[child_indent:] if indent >= child_indent else line.lstrip())
+            i += 1
+
+    description = head
+    if extra:
+        description = head + "\n\n" + "\n".join(extra)
+    return Decision(description=description, made_by=made_by, rationale=rationale)
