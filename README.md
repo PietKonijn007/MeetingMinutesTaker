@@ -464,7 +464,7 @@ open http://localhost:8080
 
 ### Meeting titles
 
-Pick a title up-front during recording, or leave it blank and the LLM will generate one from the transcript. Either way, the title is editable post-hoc on the meeting detail page (click the **Edit** button next to the heading). A rename:
+Pick a title up-front during recording, or leave it blank and the LLM will generate one from the transcript. Either way, the title is editable post-hoc on the meeting detail page (**Edit** at the top right, together with the type and language). A rename:
 
 - updates the title in the database and the full-text-search index,
 - rewrites the `# Title` heading inside `data/minutes/{id}.md` and the `metadata.title` field inside `data/minutes/{id}.json`,
@@ -475,17 +475,17 @@ Internal data files under `recordings/`, `transcripts/`, `minutes/`, and `notes/
 
 ### External notes (post-hoc)
 
-Each meeting detail page has an **External notes** tab between **Minutes** and **Transcript**. Paste the notes exported from a meeting app (Teams, Zoom, Google Meet/Gemini, Otter, etc.) and hit *Save & update minutes*. The server:
+On a meeting, open **Add context → Notes from a meeting app**. Paste the notes exported from a meeting app (Teams, Zoom, Google Meet/Gemini, Otter, etc.) and hit *Save & update minutes*. The server:
 
 1. Archives the verbatim paste to `data/external_notes/{meeting_id}.md` (one file per meeting, overwritten on resubmit).
 2. Kicks off a background job that (a) asks the LLM to map `SPEAKER_xx` labels to real names using the external notes as ground truth, and (b) re-runs the full minutes-generation pipeline with the notes injected as additional context.
 3. Appends a verbatim `## External notes` section to the meeting's markdown (and Obsidian file) so your raw paste is preserved through any future regeneration.
 
-The tab shows a status pill (`processing` / `ready` / `error`) and polls every few seconds — no manual refresh needed. Submission is async: the endpoint returns 202 immediately; the background reprocess typically takes 15–60 s depending on the model and transcript length.
+The header shows **Regenerating minutes…** while it runs, and the tab shows **failed** if it didn't work. The page polls every few seconds — no manual refresh needed. Submission is async: the endpoint returns 202 immediately; the background reprocess typically takes 15–60 s depending on the model and transcript length.
 
 ### Attachments — files, links, and pasted images
 
-Each meeting has an **Attachments** tab on the detail page; the same panel also appears on the Record page once a recording starts so you can attach context mid-meeting (drop in a slide deck, paste a chart screenshot, drop a link to the spec being discussed).
+On a meeting, open **Add context → Files and links**; the same panel also appears on the Record page once a recording starts so you can attach context mid-meeting (drop in a slide deck, paste a chart screenshot, drop a link to the spec being discussed).
 
 Supported inputs:
 

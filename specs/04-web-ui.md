@@ -204,11 +204,9 @@ The richest page. Shows everything about a single meeting.
 ┌─────────────────────────────────────────────────────────────┐
 │  ← Back to Meetings                                        │
 │                                                             │
-│  Daily Standup                                              │
-│  ┌──────┐ ┌────────┐ ┌──────────┐ ┌──────────┐            │
-│  │standup│ │15 min  │ │Mar 28    │ │3 people  │            │
-│  └──────┘ └────────┘ └──────────┘ └──────────┘            │
-│  Organizer: Alice · Attendees: Alice, Bob, Carol            │
+│  Daily Standup                                      [Edit]  │
+│  (standup)  Mar 28 · 15 min  ★★★★☆  Daily standup series →  │
+│  (A)(B)(C) Alice, Bob, Carol                                │
 │                                                             │
 │  ┌─────────┬──────────┬────────────┬────────────┐          │
 │  │ Minutes │Transcript│ Actions (2)│ Decisions(1)│          │
@@ -247,14 +245,19 @@ The richest page. Shows everything about a single meeting.
 |-----|---------|
 | **Minutes** (default) | Rendered markdown of the generated minutes. Clean typography. |
 | **Transcript** | Full transcript with speaker labels and timestamps. Optionally with audio player synced to timestamps. |
-| **Actions** | Action items extracted from this meeting. Newly-generated items render as **proposals** with Accept / Edit / Reject controls (see § 3.2.7). Confirmed items render with a status checkbox. Badge format: `Actions (N)` when nothing's pending, `Actions (M to review)` when only proposals exist, `Actions (C · M to review)` when both confirmed and proposed items are present. |
+| **Actions** | Action items extracted from this meeting. Newly-generated items render as **proposals** with Accept / Edit / Reject controls (see § 3.2.7). Confirmed items render with a status checkbox. The tab shows the number of confirmed items and, when there are proposals, an accent-colored `M to review` label. |
 | **Decisions** | Decisions made in this meeting. Each with description and who made it. |
+| **Analytics** | Talk time, questions and monologues per speaker. |
+| **Add context** | Last, because it is for adding and not for reading. Three collapsible sections: notes from a meeting app, invite and participants, files and links (spec/09). Sections with content are open and marked as added. The tab shows the number of things added, and `failed` when the notes could not be processed. |
+
+Tabs stay on one line and scroll sideways when they don't fit. The open tab is kept in view.
 
 #### 3.2.3 Header Section
 
-- **Title**: Large heading. Inline-editable — hover reveals an **Edit** button that swaps the heading for a text input + **Save** / **Cancel** buttons. `Enter` saves, `Esc` cancels. Saving calls `PATCH /api/meetings/:id` with `{title}`; the server rewrites the embedded title in `data/minutes/{id}.md` (`# heading`) and `data/minutes/{id}.json` (`metadata.title`), refreshes the FTS index, mirrors the new title to `data/notes/{id}.json` (so a future regeneration won't overwrite it), and renames the Obsidian export from `{date} {old_safe_title}.md` to `{date} {new_safe_title}.md`. Internal data files under `recordings/`, `transcripts/`, `minutes/`, and `notes/` are keyed by `meeting_id` (UUID) and are not renamed.
-- **Metadata pills**: Meeting type (colored badge), duration, date, attendee count — in a horizontal row
-- **Attendees**: Expandable. Shows first 5 names, `+N more` to expand.
+- **Edit panel**: one **Edit** button opens the title, type and language together. Each has its own button, because the server runs one job per meeting at a time (409 otherwise). **Change type** and **Transcribe again** ask for confirmation and save a changed title first. While minutes are being written, only the title can be changed. `Esc` closes the panel.
+- **Title**: Large heading. `Enter` in the edit panel saves. Saving calls `PATCH /api/meetings/:id` with `{title}`; the server rewrites the embedded title in `data/minutes/{id}.md` (`# heading`) and `data/minutes/{id}.json` (`metadata.title`), refreshes the FTS index, mirrors the new title to `data/notes/{id}.json` (so a future regeneration won't overwrite it), and renames the Obsidian export from `{date} {old_safe_title}.md` to `{date} {new_safe_title}.md`. Internal data files under `recordings/`, `transcripts/`, `minutes/`, and `notes/` are keyed by `meeting_id` (UUID) and are not renamed.
+- **Details line**: Meeting type (colored badge), date, duration, effectiveness and series on one line, plus the state when it matters: `Regenerating minutes…`, `Regeneration failed` or `Language unsure`
+- **Attendees**: One line with up to 5 avatars and 3 names, `+N` for the rest. Click for everyone, with their sentiment.
 - **Tags**: Inline editable. Click `+` to add, click `×` on tag to remove.
 
 #### 3.2.4 Minutes Tab
@@ -265,7 +268,7 @@ Structured card layout (replaces the old flat markdown render):
 - **Confidentiality pill**: badge next to the meeting title showing `public` / `internal` / `confidential` / `restricted` with escalating color (green → blue → amber → red).
 - **Summary card**: accent left-border, sentiment badge in the corner, summary text.
 - **Key topics chips**: hashtag-style chips from `key_topics`.
-- **Discussion section**: collapsible cards for each item in `discussion_points`. Header bar shows topic title, sentiment badge, and participant avatars (up to 3 + overflow). Click to expand for full summary and complete participant list. "Expand all / Collapse all" toggle above the cards.
+- **Discussion section**: collapsible cards for each item in `discussion_points`. Header bar shows topic title, sentiment badge, and participant avatars (up to 3 + overflow). Click to expand for full summary and complete participant list. "Expand all / Collapse all" toggle beside the heading.
 - **Outcomes grid** (2 columns): Decisions (◆) and Action items preview. Each shows the top 3 with "View all →" deep-link to the respective tab. The Actions card subhead reads `{C} confirmed` (when nothing's pending) or `{C} confirmed · {M} to review` (when proposals are queued); the deep-link label flips from "View all →" to "Review →" while there's anything to triage. Each preview row uses `○` for confirmed/done items and `?` for proposed ones; rejected items are line-through.
 - **Risks & Concerns**: yellow left-border card with ⚠ icon per item.
 - **Open Questions**: blue left-border card with ? icon per item; shows `raised_by` and `owner` chips.
@@ -274,7 +277,7 @@ Structured card layout (replaces the old flat markdown render):
 - **Prior Action Item Updates**: card listing each `{action_item_id, new_status, evidence}` with a status pill (done / in_progress / cancelled) — the system auto-closed these during ingestion based on the LLM's acknowledged-closure detection.
 - **Follow-up Email Draft**: card with a "Copy" button; renders `subject`, `to`, `cc`, and `body`. Only shown when `email_draft` is non-null.
 - **Sections fallback**: when `discussion_points` is empty but `sections[]` (from text+regex path) has content, renders sections as collapsible cards identical to Discussion. Deduplicates sections whose headings match already-rendered cards.
-- **Raw markdown toggle**: button in the top-right switches to the original markdown blob for anyone who wants the flat view.
+- **Raw markdown toggle**: button in the top-right of the summary card switches to the original markdown blob for anyone who wants the flat view.
 
 Card data comes from `MinutesResponse`: `tldr`, `confidentiality`, `sentiment`, `discussion_points`, `risks_and_concerns`, `open_questions`, `follow_ups`, `parking_lot`, `prior_action_updates`, `email_draft`, `key_topics`, `meeting_effectiveness`, `sections`. Fields are populated from `minutes.structured_json` in the DB or fall back to reading the on-disk minutes JSON file. Empty fields render no card (no "Not discussed" placeholders).
 

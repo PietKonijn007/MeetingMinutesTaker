@@ -16,7 +16,7 @@ We already have the type-aware template router and the reprocess pipeline. We ju
 
 ## 2. User-facing behavior
 
-In the **Minutes** tab of `MeetingDetail.svelte`, beside the existing meeting-type badge, add an **Edit type** affordance (pencil icon or small "Change" link). Clicking it swaps the badge for a `<select>` populated from the `MeetingType` enum, with two buttons: **Regenerate** and **Cancel**.
+The **Edit** button in the header of `MeetingDetail.svelte` opens a panel with the title, type and language (see `04-web-ui.md` § 3.2.3). For the type it has a `<select>` populated from the `MeetingType` enum, with a **Change type** button.
 
 Confirmation flow:
 1. User picks a new type in the dropdown.

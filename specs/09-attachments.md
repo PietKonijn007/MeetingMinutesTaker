@@ -276,7 +276,7 @@ Implementation lives in `attachments/__init__.py` as `append_attachments_section
 
 ### 5.3 Reprocess on attachment change
 
-When an attachment is added, deleted, or its summary completes after minutes were already generated, the user can hit "Regenerate minutes with attachments" on the Attachments tab. This calls the existing `POST /meetings/{id}/regenerate` endpoint — no new pipeline plumbing. The next regen automatically picks up the current set of sidecars.
+When an attachment is added, deleted, or its summary completes after minutes were already generated, the user can hit **Regenerate** at the bottom of the meeting page. This calls the existing `POST /meetings/{id}/regenerate` endpoint — no new pipeline plumbing. The next regen automatically picks up the current set of sidecars.
 
 We deliberately do **not** auto-trigger regeneration on attachment add. The user might add five attachments back-to-back and we don't want to thrash the LLM. They click the button when they're done.
 
@@ -341,7 +341,7 @@ web/src/lib/components/
 
 - **`/record`** — `AttachmentUploader` and `AttachmentsList` in a new collapsible "Attachments" section beneath the recording controls. Visible before, during, and after recording. The `meeting_id` is reserved at the moment recording starts (or earlier if the user attaches first — we provision a meeting row in `pending` state).
 - **`/brief`** — same uploader + list on the pre-meeting briefing page, scoped to whichever meeting the user is preparing for.
-- **`/meeting/{id}`** — new "Attachments" tab in the existing tabset. Default to the Minutes tab; only switch the tab badge when an attachment is in error state.
+- **`/meeting/{id}`** — the "Files and links" section of the **Add context** tab. Default to the Minutes tab; the tab shows how many things have been added.
 
 ### 7.3 Paste handler
 

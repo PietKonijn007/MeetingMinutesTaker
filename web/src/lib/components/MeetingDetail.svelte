@@ -61,44 +61,81 @@
   let submittingExternalNotes = $state(false);
   let externalNotesPoller = null;
 
-  // Meeting-type-change state. The dropdown sits beside the type badge in the
-  // Minutes tab; on change we POST to the server (202) and start polling
-  // /meetings/{id} so regen_status flips from "processing" to "ready".
-  let editingType = $state(false);
+  // The edit panel: title, type and language in one place. Changing the type
+  // or transcribing again starts a job on the server (202); we then poll
+  // /meetings/{id} until regen_status flips from "processing" to "ready".
+  let editing = $state(false);
+  let pendingTitle = $state('');
+  let savingTitle = $state(false);
   let pendingType = $state(null);            // value selected in the dropdown
   let submittingTypeChange = $state(false);
   let showTypeChangeModal = $state(false);
-
-  // Re-transcribe state. Lets the user redo the transcript in the right
-  // language when the recording was made with the wrong one (or auto-detect
-  // guessed badly). Runs in the background and reuses the regen poller.
-  let showRetranscribe = $state(false);
   let retranscribeLang = $state('fr');
   let languageOptions = $state([]);
   let submittingRetranscribe = $state(false);
+  let showRetranscribeModal = $state(false);
 
-  // Invite tab: invite / participant data pasted after the meeting.
+  const editorField = `px-3 py-1.5 text-sm text-[var(--text-primary)] bg-[var(--bg-primary)] border border-[var(--border-subtle)]
+    rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--accent)]`;
+  const editorButton = `shrink-0 px-3 py-1.5 text-sm font-medium bg-[var(--accent)] text-white rounded-lg
+    hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed`;
+
+  const editorJobButton = `shrink-0 px-3 py-1.5 text-sm font-medium text-[var(--text-primary)] border border-[var(--border-subtle)]
+    rounded-lg hover:bg-[var(--bg-surface-hover)] disabled:opacity-40 disabled:cursor-not-allowed`;
+
+  // "Add context" tab: external notes, invite / participants, attachments.
   let storedInvite = $state(null);        // { invite, participants }
   let inviteUseTitle = $state(false);
   let applyingInvite = $state(false);
+  let attachmentCount = $state(0);
+  let openContext = $state({ notes: false, invite: false, files: false });
 
-  async function loadInvite() {
+  async function loadInvite(id) {
     try {
-      storedInvite = await api.getMeetingInvite(meetingId);
+      const loaded = await api.getMeetingInvite(id);
+      if (id === meetingId) storedInvite = loaded;
     } catch {
-      storedInvite = null;
+      if (id === meetingId) storedInvite = null;
     }
   }
 
+  async function loadAttachmentCount(id) {
+    try {
+      const list = await api.listAttachments(id);
+      if (id === meetingId) attachmentCount = list.length;
+    } catch {
+      if (id === meetingId) attachmentCount = 0;
+    }
+  }
+
+  const hasNotes = $derived(!!meeting?.external_notes);
+  const hasInvite = $derived(!!(storedInvite?.invite || storedInvite?.participants?.length));
+  const notesBusy = $derived(meeting?.external_notes_status === 'processing');
+  const notesFailed = $derived(meeting?.external_notes_status === 'error');
+
+  function openTab(key) {
+    // Show what was added before; the rest opens with a click.
+    if (key === 'context' && activeTab !== key) {
+      openContext = {
+        notes: hasNotes || notesBusy || notesFailed,
+        invite: hasInvite,
+        files: attachmentCount > 0,
+      };
+    }
+    activeTab = key;
+  }
+
+  // In a narrow window the tabs scroll sideways: keep the open one in view.
+  let tabBar = $state(null);
   $effect(() => {
-    if (activeTab === 'invite' && meetingId) loadInvite();
+    tabBar?.querySelector(`[data-tab="${activeTab}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
 
   async function applyInviteHere(inv) {
     applyingInvite = true;
     try {
       const res = await api.applyInvite(meetingId, inv, { useTitle: inviteUseTitle, regenerate: true });
-      await loadInvite();
+      await loadInvite(meetingId);
       if (res.regen_status === 'processing') {
         addToast('Regenerating minutes with the invite…', 'info');
         await loadMeeting(meetingId);
@@ -116,11 +153,6 @@
     }
   }
 
-  // Title-edit state. Inline-editable header; on save we PATCH the meeting
-  // and the server rewrites the on-disk minutes JSON/MD + Obsidian export.
-  let editingTitle = $state(false);
-  let pendingTitle = $state('');
-  let savingTitle = $state(false);
   // Single poller for any in-flight regeneration (type change, speaker
   // rename, etc.). The server uses one regen_status field across all
   // triggers — only one regen runs at a time per meeting.
@@ -385,9 +417,11 @@
     }, 4000);
   }
 
-  async function openRetranscribe() {
+  async function openEditor() {
+    pendingTitle = meeting?.title || '';
+    pendingType = meeting?.type || null;
     retranscribeLang = meeting?.language || meeting?.transcript_language || 'fr';
-    showRetranscribe = true;
+    editing = true;
     if (languageOptions.length === 0) {
       try {
         languageOptions = await api.getLanguages();
@@ -397,12 +431,33 @@
     }
   }
 
+  function closeEditor() {
+    editing = false;
+  }
+
+  function handleEditorKeydown(event) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeEditor();
+    }
+  }
+
+  /** Saves the title if it was changed. The server keeps it when minutes are rebuilt. */
+  async function saveTitleIfChanged() {
+    const next = (pendingTitle || '').trim();
+    if (!next || next === (meeting?.title || '')) return false;
+    await api.updateMeeting(meetingId, { title: next });
+    return true;
+  }
+
   async function confirmRetranscribe() {
+    showRetranscribeModal = false;
     if (!retranscribeLang) return;
     submittingRetranscribe = true;
     try {
+      await saveTitleIfChanged();
       await api.retranscribeMeeting(meetingId, retranscribeLang);
-      showRetranscribe = false;
+      editing = false;
       addToast('Transcribing again — this can take several minutes…', 'info');
       await loadMeeting(meetingId);
       startRegenPolling({
@@ -416,16 +471,6 @@
     }
   }
 
-  function openTypeEditor() {
-    pendingType = meeting?.type || null;
-    editingType = true;
-  }
-
-  function cancelTypeEdit() {
-    editingType = false;
-    pendingType = null;
-  }
-
   function requestTypeChange() {
     if (!pendingType || pendingType === meeting?.type) return;
     showTypeChangeModal = true;
@@ -436,10 +481,10 @@
     if (!pendingType || pendingType === meeting?.type) return;
     submittingTypeChange = true;
     try {
+      await saveTitleIfChanged();
       await api.changeMeetingType(meetingId, pendingType);
       addToast('Regenerating minutes with new meeting type…', 'info');
-      editingType = false;
-      pendingType = null;
+      editing = false;
       // Refresh so the status pill shows "processing", then poll until done.
       await loadMeeting(meetingId);
       startRegenPolling({
@@ -576,28 +621,22 @@
     }
   }
 
+  // `count` is what there is, `flag` what needs attention.
   const tabs = $derived([
     { key: 'minutes', label: 'Minutes' },
-    // Post-hoc paste box for notes exported from a meeting app — sits
-    // between Minutes and Transcript so it's easy to land on after reading
-    // the generated summary.
-    { key: 'external', label: 'External notes' },
-    { key: 'invite', label: 'Invite' },
-    { key: 'attachments', label: 'Attachments' },
     { key: 'transcript', label: 'Transcript' },
-    { key: 'actions', label: actionsTabLabel(meeting) },
-    { key: 'decisions', label: `Decisions${meeting?.decisions?.length ? ` (${meeting.decisions.length})` : ''}` },
-    { key: 'analytics', label: 'Analytics' }
+    {
+      key: 'actions', label: 'Actions', count: confirmedActions.length,
+      flag: proposedActions.length ? `${proposedActions.length} to review` : '',
+    },
+    { key: 'decisions', label: 'Decisions', count: meeting?.decisions?.length },
+    { key: 'analytics', label: 'Analytics' },
+    {
+      key: 'context', label: 'Add context',
+      count: (hasNotes ? 1 : 0) + (hasInvite ? 1 : 0) + attachmentCount,
+      flag: notesFailed ? 'failed' : '',
+    },
   ]);
-
-  function actionsTabLabel(m) {
-    if (!m?.actions?.length) return 'Actions';
-    const proposed = m.actions.filter(a => (a.proposal_state || 'confirmed') === 'proposed').length;
-    const confirmed = m.actions.filter(a => (a.proposal_state || 'confirmed') === 'confirmed').length;
-    if (proposed > 0 && confirmed > 0) return `Actions (${confirmed} · ${proposed} to review)`;
-    if (proposed > 0) return `Actions (${proposed} to review)`;
-    return `Actions (${confirmed})`;
-  }
 
   function formatDate(dateStr) {
     if (!dateStr) return '';
@@ -758,48 +797,26 @@
     if (id === meetingId && meeting) meeting.tags = [...saved];
   }
 
-  function openTitleEditor() {
-    pendingTitle = meeting?.title || '';
-    editingTitle = true;
-  }
-
-  function cancelTitleEdit() {
-    editingTitle = false;
-    pendingTitle = '';
-  }
-
   async function saveTitle() {
-    const next = (pendingTitle || '').trim();
-    if (!next) {
+    if (!pendingTitle.trim()) {
       addToast('Title cannot be empty', 'warning');
       return;
     }
-    if (next === (meeting?.title || '')) {
-      editingTitle = false;
-      return;
-    }
+    const typeChosen = pendingType !== meeting?.type;
     savingTitle = true;
     try {
-      await api.updateMeeting(meetingId, { title: next });
-      // Reload so the embedded markdown heading + any other derived fields
-      // pick up the new title.
-      await loadMeeting(meetingId);
-      editingTitle = false;
-      addToast('Title updated', 'success');
+      if (await saveTitleIfChanged()) {
+        // Reload so the embedded markdown heading + any other derived fields
+        // pick up the new title.
+        await loadMeeting(meetingId);
+        addToast('Title updated', 'success');
+      }
+      // Another type was picked but not applied yet: keep the panel open.
+      if (!typeChosen) editing = false;
     } catch (e) {
       addToast(`Failed to update title: ${e.message}`, 'error');
     } finally {
       savingTitle = false;
-    }
-  }
-
-  function handleTitleKeydown(event) {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      saveTitle();
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      cancelTitleEdit();
     }
   }
 
@@ -829,14 +846,17 @@
       // re-start polling if the new meeting is still processing.
       stopExternalNotesPolling();
       stopRegenPolling();
-      // Reset the inline editor when switching to a different meeting.
-      editingType = false;
-      pendingType = null;
+      // Reset what belongs to the previous meeting.
+      editing = false;
+      storedInvite = null;
+      attachmentCount = 0;
       loadMeeting(id);
       loadTranscript(id);
       loadAnalytics(id);
       loadSpeakerSuggestions(id);
       loadMeetingSeries(id);
+      loadInvite(id);
+      loadAttachmentCount(id);
     }
     // Cleanup when this component unmounts.
     return () => {
@@ -853,210 +873,70 @@
       <Skeleton type="text" lines={6} />
     </div>
   {:else if meeting}
-    <!-- Header -->
-    {#if editingTitle}
-      <div class="flex items-center gap-2 mb-3">
-        <input
-          type="text"
-          bind:value={pendingTitle}
-          onkeydown={handleTitleKeydown}
-          disabled={savingTitle}
-          maxlength="200"
-          placeholder="Meeting title"
-          autofocus
-          class="flex-1 text-2xl font-bold text-[var(--text-primary)] bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-        />
-        <button
-          onclick={saveTitle}
-          disabled={savingTitle || !pendingTitle.trim()}
-          class="px-3 py-1.5 bg-[var(--accent)] text-white rounded-lg text-sm font-medium hover:opacity-90 disabled:opacity-40"
-        >
-          {savingTitle ? 'Saving…' : 'Save'}
-        </button>
-        <button
-          onclick={cancelTitleEdit}
-          disabled={savingTitle}
-          class="px-3 py-1.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] rounded-lg text-sm hover:text-[var(--text-primary)]"
-        >
-          Cancel
-        </button>
-      </div>
-    {:else}
-      <div class="flex items-center gap-2 mb-3">
-        <h1 class="text-2xl font-bold text-[var(--text-primary)]">
-          {meeting.title || 'Untitled Meeting'}
-        </h1>
-        <button
-          onclick={openTitleEditor}
-          class="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] underline-offset-2 hover:underline"
-          title="Rename this meeting"
-        >
-          Edit
-        </button>
-      </div>
-    {/if}
+    <!-- Header: title, one line of details, people -->
+    <div class="flex items-start justify-between gap-3 mb-1.5">
+      <h1 class="min-w-0 text-2xl font-bold text-[var(--text-primary)] break-words">
+        {meeting.title || 'Untitled Meeting'}
+      </h1>
+      <button
+        onclick={() => (editing ? closeEditor() : openEditor())}
+        aria-expanded={editing}
+        title="Edit the title, type and language"
+        class="shrink-0 px-3 py-1.5 text-sm text-[var(--text-secondary)] border border-[var(--border-subtle)] rounded-lg
+               hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors duration-150"
+      >
+        {editing ? 'Close' : 'Edit'}
+      </button>
+    </div>
 
-    <!-- Metadata pills -->
-    <div class="flex items-center gap-3 mb-4 flex-wrap">
-      <!--
-        Meeting type: editable inline. Three render states:
-          - default        → badge + small "Change" button.
-          - editingType    → <select> grouped by category + Cancel + Regenerate.
-          - status pill    → "Regenerating…" while ANY background regen runs
-                             (type change, speaker rename, …). Polled via
-                             meeting.regen_status.
-      -->
-      {#if meeting.regen_status === 'processing'}
-        <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
-          <svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+    <div class="flex items-center gap-x-3 gap-y-1 flex-wrap mb-2.5 text-sm text-[var(--text-secondary)]">
+      <MeetingTypeBadge type={meeting.type} />
+      <span>{[formatDate(meeting.date), formatDuration(meeting.duration)].filter(Boolean).join(' · ')}</span>
+      {#if meeting.effectiveness_score > 0}
+        <span class="inline-flex gap-px text-xs" title="Effectiveness: {meeting.effectiveness_score}/5">
+          {#each Array(5) as _, i}
+            <span class={i < meeting.effectiveness_score ? 'text-yellow-400' : 'text-[var(--text-muted)] opacity-30'}>★</span>
+          {/each}
+        </span>
+      {/if}
+      {#if meetingSeries}
+        <a href="/series/{meetingSeries.series_id}" class="text-[var(--accent)] hover:underline" title="Part of a series">
+          {meetingSeries.title} series →
+        </a>
+      {/if}
+      {#if meeting.regen_status === 'processing' || notesBusy}
+        <span class="inline-flex items-center gap-1.5 text-[var(--info-text)]">
+          <svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
           </svg>
           Regenerating minutes…
         </span>
-      {:else if editingType}
-        <div class="inline-flex items-center gap-2 flex-wrap">
-          <select
-            bind:value={pendingType}
-            disabled={submittingTypeChange}
-            class="px-2.5 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-full text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-          >
-            {#each MEETING_TYPE_GROUPS as g}
-              <optgroup label={g.group}>
-                {#each g.items as t}
-                  <option value={t.value}>{t.label}</option>
-                {/each}
-              </optgroup>
-            {/each}
-          </select>
-          <button
-            onclick={requestTypeChange}
-            disabled={submittingTypeChange || !pendingType || pendingType === meeting.type}
-            class="px-2.5 py-1 bg-[var(--accent)] text-white rounded-full text-xs font-medium hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            Regenerate
-          </button>
-          <button
-            onclick={cancelTypeEdit}
-            disabled={submittingTypeChange}
-            class="px-2.5 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] rounded-full text-xs hover:text-[var(--text-primary)]"
-          >
-            Cancel
-          </button>
-        </div>
       {:else}
-        <div class="inline-flex items-center gap-1.5">
-          <MeetingTypeBadge type={meeting.type} />
-          {#if meeting.transcript_text || meeting.minutes_markdown}
-            <button
-              onclick={openTypeEditor}
-              class="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] underline-offset-2 hover:underline"
-              title="Change meeting type and regenerate the summary"
-            >
-              Change
-            </button>
-          {/if}
-        </div>
-      {/if}
-      {#if meeting.transcript_text && meeting.regen_status !== 'processing'}
-        {#if showRetranscribe}
-          <div class="inline-flex items-center gap-2 flex-wrap">
-            <select
-              bind:value={retranscribeLang}
-              disabled={submittingRetranscribe}
-              class="px-2.5 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-full text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-            >
-              {#each languageOptions as l}
-                <option value={l.code}>{l.name}</option>
-              {/each}
-            </select>
-            <button
-              onclick={confirmRetranscribe}
-              disabled={submittingRetranscribe}
-              class="px-2.5 py-1 bg-[var(--accent)] text-white rounded-full text-xs font-medium hover:opacity-90 disabled:opacity-40"
-              title="Replaces the transcript and regenerates the minutes. The old transcript is kept as a backup."
-            >
-              Re-transcribe
-            </button>
-            <button
-              onclick={() => (showRetranscribe = false)}
-              disabled={submittingRetranscribe}
-              class="px-2.5 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] rounded-full text-xs hover:text-[var(--text-primary)]"
-            >
-              Cancel
-            </button>
-          </div>
-        {:else}
-          <span class="inline-flex items-center gap-1.5">
-            <span
-              class="px-2.5 py-1 rounded-full text-xs border {meeting.language_low_confidence
-                ? 'bg-amber-500/15 text-[var(--warning-text)] border-amber-500/30'
-                : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)]'}"
-              title={meeting.language_low_confidence
-                ? 'Language auto-detection was unsure. If the transcript looks wrong, re-transcribe in the right language.'
-                : 'Language of the transcript'}
-            >
-              {(meeting.transcript_language || 'auto').toUpperCase()}{meeting.language_low_confidence ? ' ?' : ''}
-            </span>
-            <button
-              onclick={openRetranscribe}
-              class="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] underline-offset-2 hover:underline"
-              title="Transcribe the audio again in another language"
-            >
-              Re-transcribe
-            </button>
+        {#if meeting.regen_status === 'error'}
+          <span
+            class="px-2 py-0.5 rounded-full text-xs bg-red-500/15 text-[var(--danger-text)] border border-red-500/30"
+            title={meeting.regen_error || 'Regeneration failed'}
+          >
+            Regeneration failed
           </span>
         {/if}
-      {/if}
-      {#if meeting.regen_status === 'error'}
-        <span
-          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs bg-red-500/15 text-[var(--danger-text)] border border-red-500/30"
-          title={meeting.regen_error || 'Regeneration failed'}
-        >
-          Regeneration failed
-        </span>
-      {/if}
-      {#if formatDuration(meeting.duration)}
-        <span class="inline-flex items-center gap-1 px-2.5 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-full text-xs text-[var(--text-secondary)]">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-          {formatDuration(meeting.duration)}
-        </span>
-      {/if}
-      {#if meeting.date}
-        <span class="inline-flex items-center gap-1 px-2.5 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-full text-xs text-[var(--text-secondary)]">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-          {formatDate(meeting.date)}
-        </span>
-      {/if}
-      {#if meeting.attendees?.length}
-        <span class="inline-flex items-center gap-1 px-2.5 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-full text-xs text-[var(--text-secondary)]">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
-          {meeting.attendees.length} people
-        </span>
-      {/if}
-      {#if meeting.effectiveness_score > 0}
-        <span class="inline-flex items-center gap-0.5 px-2.5 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-full text-xs" title="Effectiveness score: {meeting.effectiveness_score}/5">
-          {#each Array(5) as _, i}
-            <span class="{i < meeting.effectiveness_score ? 'text-yellow-400' : 'text-[var(--text-muted)] opacity-30'}">★</span>
-          {/each}
-        </span>
-      {/if}
-      {#if meetingSeries}
-        <a
-          href="/series/{meetingSeries.series_id}"
-          class="inline-flex items-center gap-1 px-2.5 py-1 bg-accent/10 border border-accent/30 rounded-full text-xs text-[var(--accent)] hover:opacity-90"
-          title="Part of series: {meetingSeries.title}"
-        >
-          Part of series: {meetingSeries.title} →
-        </a>
+        {#if meeting.transcript_text && meeting.language_low_confidence && !editing}
+          <button
+            onclick={openEditor}
+            class="px-2 py-0.5 rounded-full text-xs bg-amber-500/15 text-[var(--warning-text)] border border-amber-500/30 hover:underline"
+            title="Language auto-detection was unsure. If the transcript looks wrong, transcribe it again in the right language."
+          >
+            Language unsure: {(meeting.transcript_language || 'auto').toUpperCase()}
+          </button>
+        {/if}
       {/if}
     </div>
 
-    <!-- Attendees -->
     {#if meeting.attendees?.length}
-      <div class="mb-6">
-        <div class="flex items-center gap-2 flex-wrap">
-          {#each (showAllAttendees ? meeting.attendees : meeting.attendees.slice(0, 5)) as attendee}
+      {#if showAllAttendees}
+        <div class="flex items-center gap-2 flex-wrap mb-4">
+          {#each meeting.attendees as attendee}
             <div class="flex items-center gap-1.5 px-2 py-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-full">
               <PersonAvatar name={attendee} size="sm" />
               <span class="text-xs text-[var(--text-secondary)]">{attendee}</span>
@@ -1068,30 +948,128 @@
               {/if}
             </div>
           {/each}
-          {#if !showAllAttendees && meeting.attendees.length > 5}
-            <button
-              onclick={() => showAllAttendees = true}
-              class="text-xs text-[var(--accent)] hover:underline"
-            >
-              +{meeting.attendees.length - 5} more
-            </button>
-          {/if}
+          <button onclick={() => showAllAttendees = false} class="text-xs text-[var(--accent)] hover:underline">Show less</button>
         </div>
+      {:else}
+        <button
+          onclick={() => showAllAttendees = true}
+          title="Show everyone"
+          class="flex items-center gap-2 max-w-full mb-4 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+        >
+          <span class="flex gap-1 shrink-0" aria-hidden="true">
+            {#each meeting.attendees.slice(0, 5) as attendee}
+              <PersonAvatar name={attendee} size="sm" />
+            {/each}
+          </span>
+          <span class="truncate">{meeting.attendees.slice(0, 3).join(', ')}</span>
+          {#if meeting.attendees.length > 3}<span class="shrink-0">+{meeting.attendees.length - 3}</span>{/if}
+        </button>
+      {/if}
+    {/if}
+
+    {#if editing}
+      <!-- Title, type and language. Each button does one thing, because the
+           server runs one job per meeting at a time. -->
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        onkeydown={handleEditorKeydown}
+        class="mb-5 p-4 space-y-4 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg"
+      >
+        <form onsubmit={(e) => { e.preventDefault(); saveTitle(); }}>
+          <label for="edit-title" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">Title</label>
+          <div class="flex gap-2">
+            <!-- svelte-ignore a11y_autofocus -->
+            <input
+              id="edit-title"
+              type="text"
+              bind:value={pendingTitle}
+              disabled={savingTitle}
+              maxlength="200"
+              autofocus
+              class="flex-1 min-w-0 {editorField}"
+            />
+            <button type="submit" disabled={savingTitle || !pendingTitle.trim()} class={editorButton}>
+              {savingTitle ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </form>
+
+        {#if meeting.regen_status === 'processing' || notesBusy}
+          <p class="text-xs text-[var(--text-muted)]">The type and language can be changed when the minutes are ready.</p>
+        {:else}
+          {#if meeting.transcript_text || meeting.minutes_markdown}
+            <div>
+              <label for="edit-type" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">Type</label>
+              <div class="flex gap-2">
+                <select id="edit-type" bind:value={pendingType} disabled={submittingTypeChange} class="flex-1 min-w-0 {editorField}">
+                  {#each MEETING_TYPE_GROUPS as g}
+                    <optgroup label={g.group}>
+                      {#each g.items as t}
+                        <option value={t.value}>{t.label}</option>
+                      {/each}
+                    </optgroup>
+                  {/each}
+                </select>
+                <button
+                  onclick={requestTypeChange}
+                  disabled={submittingTypeChange || !pendingType || pendingType === meeting.type}
+                  class={editorJobButton}
+                >
+                  Change type
+                </button>
+              </div>
+              <p class="mt-1 text-xs text-[var(--text-muted)]">Writes new minutes that fit the type.</p>
+            </div>
+          {/if}
+          {#if meeting.transcript_text}
+            <div>
+              <label for="edit-language" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+                Language of the recording
+              </label>
+              <div class="flex gap-2">
+                <select id="edit-language" bind:value={retranscribeLang} disabled={submittingRetranscribe} class="flex-1 min-w-0 {editorField}">
+                  {#each languageOptions as l}
+                    <option value={l.code}>{l.name}</option>
+                  {/each}
+                </select>
+                <button
+                  onclick={() => showRetranscribeModal = true}
+                  disabled={submittingRetranscribe || !languageOptions.length}
+                  class={editorJobButton}
+                >
+                  Transcribe again
+                </button>
+              </div>
+              <p class="mt-1 text-xs text-[var(--text-muted)]">
+                Makes a new transcript and new minutes, which can take several minutes. The old transcript is kept as a backup.
+              </p>
+            </div>
+          {/if}
+        {/if}
       </div>
     {/if}
 
-    <!-- Tabs -->
-    <div class="border-b border-[var(--border-subtle)] mb-6">
-      <div class="flex gap-0">
+    <!-- Tabs: scroll sideways when they don't fit -->
+    <div class="border-b border-[var(--border-subtle)] mb-5 overflow-x-auto" bind:this={tabBar}>
+      <div class="flex">
         {#each tabs as tab}
           <button
-            onclick={() => activeTab = tab.key}
-            class="px-4 py-2.5 text-sm font-medium border-b-2 transition-colors duration-150
+            onclick={() => openTab(tab.key)}
+            data-tab={tab.key}
+            aria-current={activeTab === tab.key ? 'true' : undefined}
+            class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors duration-150
                    {activeTab === tab.key
                      ? 'text-[var(--accent)] border-[var(--accent)]'
                      : 'text-[var(--text-secondary)] border-transparent hover:text-[var(--text-primary)] hover:border-[var(--border-subtle)]'}"
           >
             {tab.label}
+            {#if tab.count}
+              <span class="text-xs font-normal text-[var(--text-muted)]">{tab.count}</span>
+            {/if}
+            {#if tab.flag}
+              <span class="px-1.5 py-0.5 rounded text-[11px] leading-none
+                           {tab.flag === 'failed' ? 'bg-red-500/15 text-[var(--danger-text)]' : 'bg-accent/10 text-[var(--accent)]'}">{tab.flag}</span>
+            {/if}
           </button>
         {/each}
       </div>
@@ -1101,32 +1079,26 @@
     <div class="mb-8">
       {#if activeTab === 'minutes'}
         {#if meeting.minutes_markdown || meeting.summary || meeting.detailed_notes || meeting.discussion_points?.length || meeting.sections?.length}
-          <!-- Toggle: structured view vs raw markdown -->
-          <div class="flex items-center justify-end gap-2 mb-4">
-            {#if meeting.discussion_points?.length}
-              <button
-                onclick={() => expandedTopics.size === meeting.discussion_points.length ? collapseAllTopics() : expandAllTopics()}
-                class="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2 py-1"
-              >
-                {expandedTopics.size === meeting.discussion_points.length ? 'Collapse all' : 'Expand all'}
-              </button>
-              <span class="text-[var(--border-subtle)]">·</span>
-            {/if}
+          {#snippet viewToggle()}
             <button
               onclick={() => showRawMarkdown = !showRawMarkdown}
-              class="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2 py-1"
+              class="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
               {showRawMarkdown ? 'Structured view' : 'Raw markdown'}
             </button>
-          </div>
+          {/snippet}
 
           {#if showRawMarkdown}
             <!-- Raw markdown fallback for users who prefer it -->
-            <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-6">
+            <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5">
+              <div class="flex justify-end mb-2">{@render viewToggle()}</div>
               <MarkdownRenderer content={meeting.minutes_markdown} />
             </div>
           {:else}
             <div class="space-y-5">
+              {#if !meeting.summary}
+                <div class="flex justify-end">{@render viewToggle()}</div>
+              {/if}
               <!-- Summary card with accent border -->
               {#if meeting.summary}
                 <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden">
@@ -1135,12 +1107,15 @@
                     <div class="flex-1 p-5">
                       <div class="flex items-center justify-between mb-2">
                         <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Summary</h3>
-                        {#if meeting.sentiment}
-                          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-xs font-medium {sentimentBadgeClass(meeting.sentiment)}">
-                            <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
-                            {sentimentLabel(meeting.sentiment)}
-                          </span>
-                        {/if}
+                        <div class="flex items-center gap-3">
+                          {#if meeting.sentiment}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-xs font-medium {sentimentBadgeClass(meeting.sentiment)}">
+                              <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
+                              {sentimentLabel(meeting.sentiment)}
+                            </span>
+                          {/if}
+                          {@render viewToggle()}
+                        </div>
                       </div>
                       <p class="text-sm text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap">{meeting.summary}</p>
                     </div>
@@ -1177,9 +1152,17 @@
               <!-- Discussion topics (collapsible cards) -->
               {#if meeting.discussion_points?.length}
                 <div>
-                  <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-3">
-                    Discussion ({meeting.discussion_points.length})
-                  </h3>
+                  <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      Discussion ({meeting.discussion_points.length})
+                    </h3>
+                    <button
+                      onclick={() => expandedTopics.size === meeting.discussion_points.length ? collapseAllTopics() : expandAllTopics()}
+                      class="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    >
+                      {expandedTopics.size === meeting.discussion_points.length ? 'Collapse all' : 'Expand all'}
+                    </button>
+                  </div>
                   <div class="space-y-2">
                     {#each meeting.discussion_points as topic, idx}
                       {@const isOpen = expandedTopics.has(idx)}
@@ -1309,7 +1292,7 @@
                           Decisions ({meeting.decisions.length})
                         </h3>
                         <button
-                          onclick={() => activeTab = 'decisions'}
+                          onclick={() => openTab('decisions')}
                           class="text-[11px] text-[var(--accent)] hover:underline"
                         >
                           View all →
@@ -1335,7 +1318,7 @@
                           </span>
                         </h3>
                         <button
-                          onclick={() => activeTab = 'actions'}
+                          onclick={() => openTab('actions')}
                           class="text-[11px] text-[var(--accent)] hover:underline"
                         >
                           {proposedActions.length ? 'Review →' : 'View all →'}
@@ -1440,86 +1423,80 @@
           <p class="text-sm text-[var(--text-muted)] italic">No minutes generated yet.</p>
         {/if}
 
-      {:else if activeTab === 'external'}
+      {:else if activeTab === 'context'}
         <!--
-          External notes tab. Post-hoc only: the user pastes notes from a
-          meeting app (Teams/Zoom/Meet/Gemini/Otter/…) and on submit the
-          server:
-            1. archives the paste at data/external_notes/{id}.md,
-            2. kicks off a background job that re-runs speaker naming and
-               minutes generation using the paste as extra context,
-            3. appends a verbatim "## External notes" section to the
-               meeting's markdown (and the Obsidian file).
-          We poll /meetings/{id} until the status flips from "processing"
-          to "ready" (or "error").
+          Things the user adds to improve the minutes:
+          - Notes from a meeting app. On submit the server archives the paste at
+            data/external_notes/{id}.md, names the speakers and writes the
+            minutes again with it, and appends a verbatim "## External notes"
+            section. We poll /meetings/{id} until it is done.
+          - The invite or participant list, for names, type and agenda.
+          - Files, links and images (spec/09). Their summaries go into the next
+            minutes, with a "## Attachments" section.
         -->
-        <div class="space-y-4 max-w-3xl">
-          <div>
-            <h3 class="text-sm font-semibold text-[var(--text-primary)] mb-1">
-              External notes
-            </h3>
-            <p class="text-xs text-[var(--text-muted)] leading-relaxed">
-              Paste notes from Teams, Zoom, Google Meet / Gemini, Otter, etc.
-              The raw paste is saved under a <code class="text-[11px] bg-[var(--bg-surface)] px-1 rounded">## External notes</code>
-              section in your meeting's markdown (and Obsidian), and we use
-              the content to re-run speaker naming and re-generate the
-              summary in the background.
-            </p>
-          </div>
+        {#snippet section(key, title, hint, added, body)}
+          <details
+            bind:open={openContext[key]}
+            class="group bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg"
+          >
+            <summary class="flex items-center gap-3 px-4 py-3 cursor-pointer list-none rounded-lg hover:bg-[var(--bg-surface-hover)]">
+              <svg class="w-4 h-4 shrink-0 text-[var(--text-muted)] transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+              </svg>
+              <span class="flex-1 min-w-0">
+                <span class="block text-sm font-semibold text-[var(--text-primary)]">{title}</span>
+                <span class="block text-xs text-[var(--text-muted)]">{hint}</span>
+              </span>
+              {#if added}
+                <span class="shrink-0 px-2 py-0.5 rounded-full text-xs bg-green-500/15 text-[var(--success-text)]">{added}</span>
+              {/if}
+            </summary>
+            <div class="px-4 pb-4 pt-3 space-y-3 border-t border-[var(--border-subtle)]">
+              {@render body()}
+            </div>
+          </details>
+        {/snippet}
 
-          {#if meeting.external_notes_status === 'processing'}
+        {#snippet notesBody()}
+          {#if notesBusy}
             <div class="flex items-center gap-2 px-3 py-2 rounded-md bg-blue-500/10 border border-blue-500/30 text-xs text-[var(--info-text)]">
-              <svg class="w-4 h-4 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class="w-4 h-4 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
               </svg>
-              Regenerating minutes in the background — this usually takes 15–60 seconds.
+              Writing new minutes. This usually takes 15–60 seconds.
             </div>
-          {:else if meeting.external_notes_status === 'error'}
+          {:else if notesFailed}
             <div class="px-3 py-2 rounded-md bg-red-500/10 border border-red-500/30 text-xs text-[var(--danger-text)]">
               <div class="font-medium">Last update failed</div>
               <div class="mt-0.5 text-[var(--text-muted)]">{meeting.external_notes_error || 'Unknown error'}</div>
             </div>
-          {:else if meeting.external_notes_status === 'ready' && meeting.external_notes}
-            <div class="px-3 py-2 rounded-md bg-green-500/10 border border-green-500/30 text-xs text-[var(--success-text)]">
-              Minutes were updated using these notes. Edit and re-submit to run again.
-            </div>
+          {:else if hasNotes && meeting.external_notes_status === 'ready'}
+            <p class="text-xs text-[var(--text-muted)]">The minutes use these notes. Edit them and save to run again.</p>
           {/if}
-
           <textarea
             bind:value={externalNotesDraft}
-            rows="16"
-            placeholder="Paste the meeting-app notes here..."
-            disabled={submittingExternalNotes || meeting.external_notes_status === 'processing'}
-            class="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md text-sm text-[var(--text-primary)] font-mono leading-relaxed focus:outline-none focus:border-[var(--accent)] disabled:opacity-60"
+            rows="12"
+            aria-label="Notes from the meeting app"
+            placeholder="Paste the notes here..."
+            disabled={submittingExternalNotes || notesBusy}
+            class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-md text-sm text-[var(--text-primary)] font-mono leading-relaxed focus:outline-none focus:border-[var(--accent)] disabled:opacity-60"
           ></textarea>
-
           <div class="flex items-center justify-between gap-3">
-            <div class="text-xs text-[var(--text-muted)]">
-              {externalNotesDraft.length.toLocaleString()} characters
-            </div>
+            <p class="text-xs text-[var(--text-muted)]">
+              Also saved word for word under "External notes" in the minutes.
+            </p>
             <button
               onclick={submitExternalNotes}
-              disabled={submittingExternalNotes || meeting.external_notes_status === 'processing' || !externalNotesDraft.trim()}
-              class="px-4 py-2 text-sm font-medium rounded-md bg-[var(--accent)] text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={submittingExternalNotes || notesBusy || !externalNotesDraft.trim()}
+              class={editorButton}
             >
               {submittingExternalNotes ? 'Saving…' : 'Save & update minutes'}
             </button>
           </div>
-        </div>
+        {/snippet}
 
-      {:else if activeTab === 'invite'}
-        <div class="space-y-4 max-w-3xl">
-          <div>
-            <h3 class="text-sm font-semibold text-[var(--text-primary)] mb-1">Meeting invite &amp; participants</h3>
-            <p class="text-xs text-[var(--text-muted)] leading-relaxed">
-              Paste a screenshot or text of the Outlook invite, or a screenshot of the Teams/Zoom
-              participant list. The names are used to label speakers, the title helps pick the
-              meeting type, and the invite's agenda gives the minutes context. Applying regenerates
-              the minutes.
-            </p>
-          </div>
-
-          {#if storedInvite?.invite || storedInvite?.participants?.length}
+        {#snippet inviteBody()}
+          {#if hasInvite}
             <div class="text-xs text-[var(--text-secondary)] border border-[var(--border-subtle)] rounded-lg p-3 space-y-1">
               {#if storedInvite.invite}
                 <p><span class="text-[var(--text-muted)]">Invite:</span> {storedInvite.invite.title || 'untitled'}
@@ -1530,7 +1507,6 @@
               {/if}
             </div>
           {/if}
-
           <label class="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
             <input type="checkbox" bind:checked={inviteUseTitle} />
             Use the invite's title as the meeting title (unless you set one yourself)
@@ -1540,31 +1516,28 @@
             busy={applyingInvite || meeting.regen_status === 'processing'}
             onapply={applyInviteHere}
           />
-        </div>
+        {/snippet}
 
-      {:else if activeTab === 'attachments'}
-        <!--
-          Attachments tab (spec/09). Files / links / pasted images
-          attached to this meeting. Each attachment is extracted +
-          summarized in the background; the summary is injected into
-          minutes generation, and a verbatim ## Attachments section is
-          appended to the rendered minutes so readers can crosscheck.
-        -->
-        <div class="space-y-4 max-w-3xl">
-          <div>
-            <h3 class="text-sm font-semibold text-[var(--text-primary)] mb-1">
-              Attachments
-            </h3>
-            <p class="text-xs text-[var(--text-muted)] leading-relaxed">
-              Drop slide decks, PDFs, screenshots, or paste a link.
-              Each attachment is summarized by the LLM and the summary
-              is injected into the meeting minutes so the reader can
-              crosscheck against the source. Click any item to view its
-              extracted text and summary. Re-generate the minutes after
-              changes via the Minutes tab to apply.
+        {#snippet filesBody()}
+          <!-- Only while open: the panel takes screenshots pasted anywhere on the page. -->
+          {#if openContext.files}
+            <AttachmentsPanel {meetingId} onChanged={() => loadAttachmentCount(meetingId)} />
+            <p class="text-xs text-[var(--text-muted)]">
+              To use a new file in the minutes, choose Regenerate at the bottom of the page when the file is ready.
             </p>
-          </div>
-          <AttachmentsPanel meetingId={meetingId} />
+          {/if}
+        {/snippet}
+
+        <div class="space-y-3 max-w-3xl">
+          {@render section('notes', 'Notes from a meeting app',
+            'From Teams, Zoom, Google Meet, Otter and others. Names the speakers and updates the minutes.',
+            hasNotes ? 'Added' : '', notesBody)}
+          {@render section('invite', 'Invite and participants',
+            'A screenshot or the text of the invite, or the list of who joined. Gives names and the agenda.',
+            hasInvite ? 'Added' : '', inviteBody)}
+          {@render section('files', 'Files and links',
+            'Slides, PDFs, screenshots or web pages. Each one is summarized for the minutes.',
+            attachmentCount ? `${attachmentCount} added` : '', filesBody)}
         </div>
 
       {:else if activeTab === 'transcript'}
@@ -2014,4 +1987,13 @@
   confirmLabel="Regenerate"
   onConfirm={confirmTypeChange}
   onCancel={() => { showTypeChangeModal = false; }}
+/>
+
+<ConfirmModal
+  bind:open={showRetranscribeModal}
+  title="Transcribe again in {languageOptions.find(l => l.code === retranscribeLang)?.name || retranscribeLang}?"
+  message="This replaces the transcript and the minutes, and can take several minutes. The old transcript is kept as a backup."
+  confirmLabel="Transcribe again"
+  onConfirm={confirmRetranscribe}
+  onCancel={() => { showRetranscribeModal = false; }}
 />
