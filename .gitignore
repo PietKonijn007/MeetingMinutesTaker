@@ -26,6 +26,7 @@ env/
 
 # Data (user-generated, not committed)
 data/
+datadb/
 db/
 logs/
 models/
