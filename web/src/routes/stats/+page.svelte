@@ -1,8 +1,10 @@
 <script>
   import { onMount } from 'svelte';
   import { api } from '$lib/api.js';
-  import { getMeetingTypeDisplay, MEETING_TYPE_GROUPS, MEETING_TYPE_MAP } from '$lib/meetingTypes.js';
+  import { countOf, formatDay } from '$lib/format.js';
+  import { getMeetingTypeDisplay, MEETING_TYPE_GROUPS, meetingTypeLabel } from '$lib/meetingTypes.js';
   import { theme } from '$lib/stores/theme.js';
+  import LoadError from '$lib/components/LoadError.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
 
   // Tab state.
@@ -41,25 +43,22 @@
   let sentimentCanvas = $state(null);
   let effectiveness = $state(null);
   let effectivenessLoading = $state(false);
-  let effectivenessChart = $state(null);
-  let effectivenessCanvas = $state(null);
+
+  // Why a tab has nothing to show: { meetings: 'Failed to fetch', … }
+  let errors = $state({});
 
   async function loadStats() {
     loading = true;
     try {
-      const [statsData, meetingsData, typeData, velocityData] = await Promise.allSettled([
+      [stats, meetingsOverTime, byType, actionVelocity] = await Promise.all([
         api.getStats(),
         api.getMeetingsOverTime(),
         api.getByType(),
         api.getActionVelocity()
       ]);
-
-      if (statsData.status === 'fulfilled') stats = statsData.value;
-      if (meetingsData.status === 'fulfilled') meetingsOverTime = meetingsData.value;
-      if (typeData.status === 'fulfilled') byType = typeData.value;
-      if (velocityData.status === 'fulfilled') actionVelocity = velocityData.value;
+      errors.meetings = '';
     } catch (e) {
-      console.error('Failed to load stats:', e);
+      errors.meetings = e.message || 'Unknown error';
     } finally {
       loading = false;
     }
@@ -70,6 +69,9 @@
     commitmentsLoading = true;
     try {
       commitments = await api.getStatsCommitments({ days: 90 });
+      errors.commitments = '';
+    } catch (e) {
+      errors.commitments = e.message || 'Unknown error';
     } finally {
       commitmentsLoading = false;
     }
@@ -80,6 +82,9 @@
     topicsLoading = true;
     try {
       topics = await api.getStatsUnresolvedTopics({ min_count: 3 });
+      errors.topics = '';
+    } catch (e) {
+      errors.topics = e.message || 'Unknown error';
     } finally {
       topicsLoading = false;
     }
@@ -90,6 +95,9 @@
     sentimentLoading = true;
     try {
       sentiment = await api.getStatsSentiment({ days: 90 });
+      errors.sentiment = '';
+    } catch (e) {
+      errors.sentiment = e.message || 'Unknown error';
     } finally {
       sentimentLoading = false;
       setTimeout(initSentimentChart, 50);
@@ -101,10 +109,42 @@
     effectivenessLoading = true;
     try {
       effectiveness = await api.getStatsEffectiveness({});
+      errors.effectiveness = '';
+    } catch (e) {
+      errors.effectiveness = e.message || 'Unknown error';
     } finally {
       effectivenessLoading = false;
-      setTimeout(initEffectivenessChart, 50);
     }
+  }
+
+  async function loadMeetingsTab() {
+    await loadStats();
+    setTimeout(initCharts, 100);
+  }
+
+  const loaders = {
+    meetings: loadMeetingsTab, commitments: loadCommitments, topics: loadTopics,
+    sentiment: loadSentiment, effectiveness: loadEffectiveness,
+  };
+
+  // Share of the meetings of a type, per question. "Good" is high, except for
+  // what stayed open.
+  const EFFECTIVENESS = [
+    { key: 'had_clear_agenda_pct', label: 'Clear agenda' },
+    { key: 'decisions_made_pct', label: 'Decisions made' },
+    { key: 'action_items_assigned_pct', label: 'Actions assigned' },
+    { key: 'unresolved_items_pct', label: 'Left something open', color: 'var(--warning)' },
+  ];
+
+  const SENTIMENT = { 1: 'Positive', 0.7: 'Constructive', 0.5: 'Neutral', 0.3: 'Tense', 0: 'Negative' };
+  const shortDay = (value) => formatDay(value?.slice(0, 10), { month: 'short', day: 'numeric' });
+
+  async function loadChartLibrary() {
+    const { Chart, registerables } = await import('chart.js');
+    Chart.register(...registerables);
+    Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+    Chart.defaults.font.size = 12;
+    return Chart;
   }
 
   function getChartColors() {
@@ -134,8 +174,7 @@
       .map((d) => ({
         count: d.count,
         ...getMeetingTypeDisplay(d.meeting_type),
-        // Types from own templates have no label here; show their name.
-        ...(MEETING_TYPE_MAP[d.meeting_type] ? {} : { label: d.meeting_type }),
+        label: meetingTypeLabel(d.meeting_type),
       }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
   );
@@ -146,9 +185,7 @@
   );
 
   async function initCharts() {
-    const { Chart, registerables } = await import('chart.js');
-    Chart.register(...registerables);
-
+    const Chart = await loadChartLibrary();
     const colors = getChartColors();
 
     meetingsChart?.destroy();
@@ -160,14 +197,13 @@
       meetingsChart = new Chart(meetingsCanvas, {
         type: 'line',
         data: {
-          labels: data.map((d) => d.week),
+          labels: data.map((d) => shortDay(d.week)),
           datasets: [{
             label: 'Meetings',
             data: data.map((d) => d.count),
             borderColor: colors.accent,
             backgroundColor: colors.accentBg,
             fill: true,
-            tension: 0.4,
             pointRadius: 3,
             pointHoverRadius: 5
           }]
@@ -177,8 +213,8 @@
           maintainAspectRatio: false,
           plugins: { legend: { display: false } },
           scales: {
-            x: { grid: { color: colors.grid }, ticks: { color: colors.textMuted, font: { size: 11 } } },
-            y: { grid: { color: colors.grid }, ticks: { color: colors.textMuted, font: { size: 11 }, stepSize: 1 }, beginAtZero: true }
+            x: { grid: { display: false }, ticks: { color: colors.textMuted, maxRotation: 0, autoSkipPadding: 16 } },
+            y: { grid: { color: colors.grid }, ticks: { color: colors.textMuted, precision: 0 }, beginAtZero: true }
           }
         }
       });
@@ -203,8 +239,8 @@
           maintainAspectRatio: false,
           plugins: { legend: { display: false } },
           scales: {
-            x: { grid: { color: colors.grid }, ticks: { color: colors.textMuted, font: { size: 11 }, precision: 0 }, beginAtZero: true },
-            y: { grid: { display: false }, ticks: { color: colors.text, font: { size: 11 }, autoSkip: false } }
+            x: { grid: { color: colors.grid }, ticks: { color: colors.textMuted, precision: 0 }, beginAtZero: true },
+            y: { grid: { display: false }, ticks: { color: colors.text, autoSkip: false } }
           }
         }
       });
@@ -215,14 +251,13 @@
       velocityChart = new Chart(velocityCanvas, {
         type: 'line',
         data: {
-          labels: data.map((d) => d.week),
+          labels: data.map((d) => shortDay(d.week)),
           datasets: [
             {
               label: 'Created',
               data: data.map((d) => d.created),
               borderColor: colors.accent,
               backgroundColor: 'transparent',
-              tension: 0.4,
               pointRadius: 3
             },
             {
@@ -230,7 +265,6 @@
               data: data.map((d) => d.completed),
               borderColor: colors.success,
               backgroundColor: 'transparent',
-              tension: 0.4,
               pointRadius: 3
             }
           ]
@@ -238,10 +272,10 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: colors.text, font: { size: 11 } } } },
+          plugins: { legend: { labels: { color: colors.text } } },
           scales: {
-            x: { grid: { color: colors.grid }, ticks: { color: colors.textMuted, font: { size: 11 } } },
-            y: { grid: { color: colors.grid }, ticks: { color: colors.textMuted, font: { size: 11 }, stepSize: 1 }, beginAtZero: true }
+            x: { grid: { display: false }, ticks: { color: colors.textMuted, maxRotation: 0, autoSkipPadding: 16 } },
+            y: { grid: { color: colors.grid }, ticks: { color: colors.textMuted, precision: 0 }, beginAtZero: true }
           }
         }
       });
@@ -250,21 +284,19 @@
 
   async function initSentimentChart() {
     if (!sentimentCanvas || !sentiment) return;
-    const { Chart, registerables } = await import('chart.js');
-    Chart.register(...registerables);
+    const Chart = await loadChartLibrary();
     const colors = getChartColors();
     sentimentChart?.destroy();
     const data = sentiment.series || [];
     sentimentChart = new Chart(sentimentCanvas, {
       type: 'line',
       data: {
-        labels: data.map(p => p.date?.slice(0, 10) || ''),
+        labels: data.map(p => shortDay(p.date)),
         datasets: [{
           label: 'Sentiment',
           data: data.map(p => p.sentiment_score),
           borderColor: colors.accent,
           backgroundColor: colors.accentBg,
-          tension: 0.3,
           fill: true,
           pointRadius: 4,
         }]
@@ -272,47 +304,17 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: (item) => SENTIMENT[item.parsed.y] ?? item.formattedValue } },
+        },
         scales: {
-          x: { grid: { color: colors.grid }, ticks: { color: colors.textMuted, font: { size: 11 } } },
+          x: { grid: { display: false }, ticks: { color: colors.textMuted, maxRotation: 0, autoSkipPadding: 16 } },
           y: {
             grid: { color: colors.grid },
-            ticks: { color: colors.textMuted, font: { size: 11 } },
+            ticks: { color: colors.textMuted, callback: (value) => SENTIMENT[value] },
+            afterBuildTicks: (axis) => { axis.ticks = Object.keys(SENTIMENT).map(Number).sort().map((value) => ({ value })); },
             min: 0, max: 1,
-          }
-        }
-      }
-    });
-  }
-
-  async function initEffectivenessChart() {
-    if (!effectivenessCanvas || !effectiveness) return;
-    const { Chart, registerables } = await import('chart.js');
-    Chart.register(...registerables);
-    const colors = getChartColors();
-    effectivenessChart?.destroy();
-    const rows = effectiveness.types || [];
-    effectivenessChart = new Chart(effectivenessCanvas, {
-      type: 'bar',
-      data: {
-        labels: rows.map(r => r.type),
-        datasets: [
-          { label: 'Clear agenda', data: rows.map(r => (r.had_clear_agenda_pct || 0) * 100), backgroundColor: colors.accent },
-          { label: 'Decisions made', data: rows.map(r => (r.decisions_made_pct || 0) * 100), backgroundColor: colors.success },
-          { label: 'Actions assigned', data: rows.map(r => (r.action_items_assigned_pct || 0) * 100), backgroundColor: colors.warning },
-          { label: 'Unresolved items', data: rows.map(r => (r.unresolved_items_pct || 0) * 100), backgroundColor: colors.danger },
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: colors.text, font: { size: 11 } } } },
-        scales: {
-          x: { grid: { color: colors.grid }, ticks: { color: colors.textMuted, font: { size: 11 } } },
-          y: {
-            grid: { color: colors.grid },
-            ticks: { color: colors.textMuted, font: { size: 11 }, callback: v => `${v}%` },
-            min: 0, max: 100,
           }
         }
       }
@@ -321,16 +323,11 @@
 
   function setTab(key) {
     activeTab = key;
-    if (key === 'commitments') loadCommitments();
-    if (key === 'topics') loadTopics();
-    if (key === 'sentiment') loadSentiment();
-    if (key === 'effectiveness') loadEffectiveness();
+    if (key === 'meetings') setTimeout(initCharts, 50);
+    else loaders[key]();
   }
 
-  onMount(async () => {
-    await loadStats();
-    setTimeout(initCharts, 100);
-  });
+  onMount(loadMeetingsTab);
 
   // Re-init main charts when theme changes.
   $effect(() => {
@@ -339,7 +336,6 @@
       setTimeout(initCharts, 50);
     }
     if (activeTab === 'sentiment') setTimeout(initSentimentChart, 50);
-    if (activeTab === 'effectiveness') setTimeout(initEffectivenessChart, 50);
   });
 
   function sparkline(values) {
@@ -371,7 +367,9 @@
     {/each}
   </div>
 
-  {#if activeTab === 'meetings'}
+  {#if errors[activeTab]}
+    <LoadError what="the stats" message={errors[activeTab]} onRetry={loaders[activeTab]} />
+  {:else if activeTab === 'meetings'}
     {#if loading}
       <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
         {#each Array(4) as _}
@@ -393,8 +391,8 @@
           <div class="text-xs text-[var(--text-muted)] mt-1">Open Actions</div>
         </div>
         <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 text-center">
-          <div class="text-3xl font-semibold text-[var(--text-primary)]">{stats?.avg_duration_minutes ?? 0} min</div>
-          <div class="text-xs text-[var(--text-muted)] mt-1">Avg Duration</div>
+          <div class="text-3xl font-semibold text-[var(--text-primary)]">{Math.round(stats?.avg_duration_minutes ?? 0)} min</div>
+          <div class="text-xs text-[var(--text-muted)] mt-1">Average Duration</div>
         </div>
       </div>
 
@@ -416,7 +414,7 @@
           <div style="height: {Math.max(220, typeRows.length * 20 + 32)}px"><canvas bind:this={typeCanvas}></canvas></div>
         </div>
         <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 lg:col-span-2">
-          <h3 class="text-sm font-semibold text-[var(--text-primary)] mb-4">Action Item Velocity</h3>
+          <h3 class="text-sm font-semibold text-[var(--text-primary)] mb-4">Action Items per Week</h3>
           <div class="h-64"><canvas bind:this={velocityCanvas}></canvas></div>
         </div>
       </div>
@@ -436,7 +434,7 @@
               <th class="text-right py-2">Completed</th>
               <th class="text-right py-2">Overdue</th>
               <th class="text-right py-2">Rate</th>
-              <th class="text-right py-2">12-wk completed</th>
+              <th class="text-right py-2">Completed, last 12 weeks</th>
             </tr>
           </thead>
           <tbody>
@@ -466,7 +464,7 @@
         <Skeleton type="text" lines={4} />
       {:else if topics?.disabled_reason}
         <div class="text-sm text-[var(--text-muted)]">
-          {topics.disabled_reason} — Panel 2 disabled. Other panels still work.
+          {topics.disabled_reason} The other tabs still work.
         </div>
       {:else if topics?.clusters?.length}
         <ul class="space-y-3">
@@ -474,12 +472,12 @@
             <li class="border border-[var(--border-subtle)] rounded-lg p-3 bg-[var(--bg-surface-hover)]">
               <div class="text-[var(--text-primary)] font-medium">{c.topic_summary}</div>
               <div class="text-xs text-[var(--text-muted)] mt-1">
-                {c.meeting_count} meetings — first {c.first_mentioned?.slice(0, 10)}, last {c.last_mentioned?.slice(0, 10)}
+                {countOf(c.meeting_count, 'meeting')}, first on {formatDay(c.first_mentioned)}, last on {formatDay(c.last_mentioned)}
               </div>
               <div class="flex gap-2 mt-2 flex-wrap">
-                {#each c.meeting_ids as mid}
+                {#each c.meeting_ids as mid, i}
                   <a href="/meeting/{mid}" class="text-xs text-[var(--accent)] hover:underline">
-                    {mid.slice(0, 8)}…
+                    Meeting {i + 1}
                   </a>
                 {/each}
               </div>
@@ -488,7 +486,7 @@
         </ul>
       {:else}
         <div class="text-sm text-[var(--text-muted)]">
-          No unresolved topics found with ≥ 3 mentions yet.
+          Nothing here yet. A topic appears when it stayed open in three or more meetings.
         </div>
       {/if}
     </div>
@@ -500,9 +498,6 @@
         <Skeleton type="text" lines={4} />
       {:else if sentiment?.series?.length}
         <div class="h-64"><canvas bind:this={sentimentCanvas}></canvas></div>
-        <div class="text-xs text-[var(--text-muted)] mt-2">
-          Positive = 1.0, constructive = 0.7, neutral = 0.5, tense = 0.3, negative = 0.
-        </div>
       {:else}
         <div class="text-sm text-[var(--text-muted)]">No sentiment data in this window yet.</div>
       {/if}
@@ -514,7 +509,43 @@
       {#if effectivenessLoading}
         <Skeleton type="text" lines={4} />
       {:else if effectiveness?.types?.length}
-        <div class="h-72"><canvas bind:this={effectivenessCanvas}></canvas></div>
+        <table class="w-full text-sm">
+          <thead class="text-xs text-[var(--text-muted)]">
+            <tr>
+              <th class="text-left font-medium py-2 pr-4">Meeting type</th>
+              <th class="text-right font-medium py-2 pr-6">Meetings</th>
+              {#each EFFECTIVENESS as column}
+                <th class="text-left font-medium py-2 pr-4 w-[17%]">{column.label}</th>
+              {/each}
+            </tr>
+          </thead>
+          <tbody>
+            {#each effectiveness.types as row (row.type)}
+              <tr class="border-t border-[var(--border-subtle)]">
+                <td class="py-2 pr-4 text-[var(--text-primary)]">
+                  <span class="inline-block w-2 h-2 mr-1.5 rounded-full" style="background-color: {getMeetingTypeDisplay(row.type).color}"></span>
+                  {meetingTypeLabel(row.type)}
+                </td>
+                <td class="py-2 pr-6 text-right tabular-nums text-[var(--text-secondary)]">{row.meeting_count}</td>
+                {#if row.meetings_with_data === 0}
+                  <td colspan={EFFECTIVENESS.length} class="py-2 text-[var(--text-muted)]">No minutes with this information yet</td>
+                {:else}
+                  {#each EFFECTIVENESS as column}
+                    {@const percent = Math.round((row[column.key] || 0) * 100)}
+                    <td class="py-2 pr-4">
+                      <div class="flex items-center gap-2">
+                        <div class="flex-1 h-1.5 rounded-full bg-[var(--bg-surface-hover)]" aria-hidden="true">
+                          <div class="h-full rounded-full" style="width: {percent}%; background-color: {column.color ?? 'var(--accent)'}"></div>
+                        </div>
+                        <span class="w-10 text-right text-xs tabular-nums text-[var(--text-secondary)]">{percent}%</span>
+                      </div>
+                    </td>
+                  {/each}
+                {/if}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
       {:else}
         <div class="text-sm text-[var(--text-muted)]">No effectiveness data yet.</div>
       {/if}

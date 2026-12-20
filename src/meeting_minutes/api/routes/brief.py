@@ -372,11 +372,12 @@ def _build_open_commitments(
         .all()
     )
 
-    now = datetime.now(timezone.utc)
+    today = datetime.now().date()
     out: list[BriefOpenCommitment] = []
     for ai in rows:
         due = _parse_due(ai.due_date)
-        overdue = bool(due is not None and due < now)
+        # Something due today is not late yet.
+        overdue = bool(due is not None and due.date() < today)
         md = meeting_date_by_id.get(ai.meeting_id)
         out.append(
             BriefOpenCommitment(

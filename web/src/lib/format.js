@@ -26,3 +26,16 @@ export function formatElapsed(seconds) {
   const s = String(total % 60).padStart(2, '0');
   return h ? `${h}:${m}:${s}` : `${m}:${s}`;
 }
+
+/** "Dec 18, 2026" for what the API sends: a day, or a day and time. */
+export function formatDay(value, options = { month: 'short', day: 'numeric', year: 'numeric' }) {
+  if (!value) return '';
+  // A day alone would be read as midnight in London, which can be the day before.
+  const date = new Date(value.length === 10 ? `${value}T12:00:00` : value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-US', options);
+}
+
+/** "1 meeting", "3 meetings". */
+export function countOf(number, noun) {
+  return `${number} ${noun}${number === 1 ? '' : 's'}`;
+}

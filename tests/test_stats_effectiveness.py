@@ -98,6 +98,7 @@ def test_percentage_math(session):
     assert len(out["types"]) == 1
     row = out["types"][0]
     assert row["meeting_count"] == 4
+    assert row["meetings_with_data"] == 4
     assert row["had_clear_agenda_pct"] == pytest.approx(0.75, abs=1e-3)
     assert row["decisions_made_pct"] == pytest.approx(0.5, abs=1e-3)
     assert row["action_items_assigned_pct"] == pytest.approx(1.0, abs=1e-3)

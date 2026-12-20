@@ -133,6 +133,7 @@ def commitments_per_person(
     )
 
     now = datetime.now(timezone.utc)
+    today = datetime.now().date()
 
     # Build the 12-week buckets anchored at this week's Monday.
     week_keys: list[str] = []
@@ -179,10 +180,10 @@ def commitments_per_person(
                 if key in bucket["completed_per_week"]:
                     bucket["completed_per_week"][key] += 1
 
-        # Overdue = past due date AND not done.
+        # Overdue = past due date AND not done. Due today is not late yet.
         if (ai.status or "open") != "done":
             due = _parse_due(ai.due_date)
-            if due is not None and due < now:
+            if due is not None and due.date() < today:
                 bucket["overdue"] += 1
 
     persons_out = []
@@ -351,6 +352,8 @@ def effectiveness_by_type(
             {
                 "type": b["type"],
                 "meeting_count": b["meeting_count"],
+                # The percentages are of these; meetings without minutes don't count.
+                "meetings_with_data": b["total_with_data"],
                 "had_clear_agenda_pct": round(b["clear_agenda"] / denom, 3) if b["total_with_data"] else 0.0,
                 "decisions_made_pct": round(b["decisions"] / denom, 3) if b["total_with_data"] else 0.0,
                 "action_items_assigned_pct": round(b["actions"] / denom, 3) if b["total_with_data"] else 0.0,

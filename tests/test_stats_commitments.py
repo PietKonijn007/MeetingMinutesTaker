@@ -97,6 +97,11 @@ def test_overdue_counts_only_open_past_due(session):
     _mk_action(session, meeting_id=m.meeting_id, owner="Alice", status="open", due_date=past)
     _mk_action(session, meeting_id=m.meeting_id, owner="Alice", status="open", due_date=future)
     _mk_action(session, meeting_id=m.meeting_id, owner="Alice", status="done", due_date=past)
+    # Due today is not late yet
+    _mk_action(
+        session, meeting_id=m.meeting_id, owner="Alice", status="open",
+        due_date=datetime.now().strftime("%Y-%m-%d"),
+    )
 
     out = commitments_per_person(session, days=90)
     row = out["persons"][0]

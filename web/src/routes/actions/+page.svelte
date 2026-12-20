@@ -4,6 +4,7 @@
   import ActionItemRow from '$lib/components/ActionItemRow.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
+  import LoadError from '$lib/components/LoadError.svelte';
   import { addToast } from '$lib/stores/toasts.js';
   import { untrack } from 'svelte';
 
@@ -114,7 +115,7 @@
   });
 </script>
 
-<div class="max-w-3xl mx-auto">
+<div class="max-w-5xl mx-auto">
   <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
     <h1 class="text-2xl font-semibold text-[var(--text-primary)]">Action Items</h1>
 
@@ -204,10 +205,9 @@
       {/each}
     </div>
   {:else if loadError && items.length === 0}
-    <p class="text-sm text-[var(--danger-text)]" role="alert">Couldn't load the action items: {loadError}</p>
+    <LoadError what="the action items" message={loadError} onRetry={() => loadItems()} />
   {:else if shown.length === 0}
     <EmptyState
-      icon="&#9989;"
       title={proposalFilter === 'proposed' ? 'No proposals to review' : 'No action items'}
       description={proposalFilter === 'proposed'
         ? 'Open a meeting to triage its proposed actions, or switch the filter to Confirmed.'

@@ -1,6 +1,6 @@
 <script>
   /** All meetings, newest first, under Today, Yesterday, This week and months. */
-  import { groupByPeriod } from '$lib/meetings.js';
+  import { groupByPeriod, timeOf } from '$lib/meetings.js';
   import MeetingRow from './MeetingRow.svelte';
 
   /** @type {{
@@ -19,19 +19,16 @@
 
   const groups = $derived(groupByPeriod(meetings));
 
-  /** The day, unless the heading says it already, and the time if there is one. */
+  /** What the heading doesn't say yet: the time, the weekday, or the day of the month. */
   function when(meeting, label) {
-    if (!meeting.date) return '';
-    const [day, clock = ''] = meeting.date.split('T');
-    const time = clock.slice(0, 5);
-    const parts = [];
-    if (label !== 'Today' && label !== 'Yesterday') {
-      parts.push(new Date(`${day}T12:00:00`).toLocaleDateString('en-US', {
-        weekday: 'short', month: 'short', day: 'numeric',
-      }));
-    }
-    if (time && time !== '00:00') parts.push(time); // midnight means no time is known
-    return parts.join(', ');
+    const time = timeOf(meeting);
+    if (!meeting.date || label === 'Today' || label === 'Yesterday') return time;
+    const day = new Date(`${meeting.date.slice(0, 10)}T12:00:00`);
+    const weekday = day.toLocaleDateString('en-US', { weekday: 'short' });
+    const shown = label === 'Upcoming'
+      ? day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      : label === 'This week' ? weekday : `${weekday} ${day.getDate()}`;
+    return time ? `${shown}, ${time}` : shown;
   }
 
   // Load the next page when the button comes near, so scrolling is enough.
@@ -51,7 +48,7 @@
       <h3 class="sticky top-0 z-10 py-2 bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">
         {group.label}
       </h3>
-      <div class="space-y-1 mb-3">
+      <div class="space-y-0.5 mb-3">
         {#each group.meetings as meeting (meeting.id)}
           <MeetingRow
             {meeting}

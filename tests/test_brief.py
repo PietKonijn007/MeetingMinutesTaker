@@ -352,7 +352,12 @@ def test_overdue_detection_flags_past_due(session):
     _mk_action(
         session, m,
         description="Overdue task", owner="Jon",
-        due_date=(now - timedelta(days=1)).strftime("%Y-%m-%d"),
+        due_date=(now - timedelta(days=2)).strftime("%Y-%m-%d"),
+    )
+    _mk_action(
+        session, m,
+        description="Due today", owner="Jon",
+        due_date=datetime.now().strftime("%Y-%m-%d"),
     )
     _mk_action(
         session, m,
@@ -364,7 +369,7 @@ def test_overdue_detection_flags_past_due(session):
     meetings = _meetings_with_any_attendee(session, [jon.person_id])
     opens = _build_open_commitments(session, [jon], meetings)
 
-    assert len(opens) == 3
+    assert len(opens) == 4
     overdue = [c for c in opens if c.overdue]
     assert len(overdue) == 1
     assert overdue[0].description == "Overdue task"

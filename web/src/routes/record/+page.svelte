@@ -14,7 +14,7 @@
   import PipelineJobs from '$lib/components/PipelineJobs.svelte';
 
   // localStorage keys for preferences; what is typed lives in recordForm.js
-  const VIEW_KEY = 'record-notes-preview-v1';  // boolean — show rendered preview pane
+  const VIEW_KEY = 'record-notes-preview-v2';  // boolean — show rendered preview pane
   const SIZE_KEY = 'record-notes-size-v1';   // { width, height } in px
 
   let audioDevices = $state([]);
@@ -67,7 +67,7 @@
 
   // When true, the editor sits side-by-side with a live rendered markdown
   // preview. When false, the textarea takes the full row (raw markdown only).
-  let notesPreview = $state(true);
+  let notesPreview = $state(false);
 
   // Don't write to (session|local)Storage until after onMount has had a chance
   // to restore from it. Without this gate the first $effect run — which
@@ -715,7 +715,7 @@
       <!-- Meeting invite / participants, pasted (the app can't read Outlook) -->
       <details class="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl mt-6" open>
         <summary class="cursor-pointer px-4 py-3 text-sm font-medium text-[var(--text-primary)]">
-          📅 Meeting invite &amp; participants
+          Meeting invite &amp; participants
           <span class="text-xs text-[var(--text-muted)] font-normal ml-2">
             — paste a screenshot or text; helps with names, title and meeting type
           </span>
@@ -732,247 +732,236 @@
   <!-- Timer, sound level and Stop are in the bar at the top (RecordingBar) -->
   {:else}
     <div class="flex flex-col items-center">
-      <!-- Live note-taking area -->
-      <div class="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-4 mb-6">
-        <!-- Spoken language: can be corrected until the recording is stopped -->
-        <div class="mb-3">
-          <label for="rec-language" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-            Spoken language
-          </label>
-          <select
-            id="rec-language"
-            bind:value={selectedLanguage}
-            onchange={() => (languageChangedWhileRecording = true)}
-            class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
-                   text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
-                   focus:border-transparent"
-          >
-            {#each languages as lang}
-              <option value={lang.code}>{lang.name}</option>
-            {/each}
-          </select>
-          <p class="text-xs text-[var(--text-muted)] mt-1">
-            Transcription happens after you stop, so you can still change this now if you picked the wrong language.
-          </p>
-        </div>
+      <!-- Notes first and large; what the minutes need to know is beside them -->
+      <div class="w-full flex flex-col lg:flex-row items-start gap-6 mb-6">
+        <div class="w-full flex-1 min-w-0 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-4">
+          <!-- Meeting notes -->
+          <div>
+            <div class="flex items-center justify-between mb-1 gap-3">
+              <label for="meeting-notes" class="text-xs font-medium text-[var(--text-secondary)]">
+                Your notes
+              </label>
+              <!--
+                Single PREVIEW toggle. On → side-by-side editor + live rendered
+                markdown preview. Off → textarea takes the full row.
+              -->
+              <button
+                type="button"
+                role="switch"
+                aria-checked={notesPreview}
+                onclick={() => notesPreview = !notesPreview}
+                title={notesPreview ? 'Hide rendered preview' : 'Show rendered preview'}
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors
+                       {notesPreview
+                         ? 'bg-[var(--accent)] border-[var(--accent)] text-on-accent'
+                         : 'bg-[var(--bg-primary)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                </svg>
+                Preview
+              </button>
+            </div>
 
-        <!-- Meeting title -->
-        <div class="mb-3">
-          <label for="meeting-title" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-            Title <span class="text-[var(--text-muted)] font-normal">(optional)</span>
-          </label>
-          <input
-            id="meeting-title"
-            bind:value={meetingTitle}
-            placeholder="e.g., Q2 planning with marketing"
-            class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
-                   text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
-                   focus:border-transparent placeholder-[var(--text-muted)]"
-          />
-          <p class="text-xs text-[var(--text-muted)] mt-1">
-            Set a title yourself, or leave blank and we'll generate one from the transcript.
-          </p>
-        </div>
+            <div class="grid {notesPreview ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'} gap-3">
+              <!--
+                Editor textarea. resize: both lets the user drag the corner to
+                change both width and height; the ResizeObserver writes the
+                new size to localStorage so it sticks.
+              -->
+              <textarea
+                id="meeting-notes"
+                bind:value={meetingNotes}
+                bind:this={notesEditorEl}
+                onpointerdown={notesEditorPointerDown}
+                onpointerup={notesEditorPointerUp}
+                placeholder={"Jot things down as the meeting happens...\n\n# Heading\n- Key point discussed\n- Action for **Bob**\n- Decision: go with option A"}
+                cols="40"
+                style:width={notesSize.width ? `${notesSize.width}px` : null}
+                style:height={notesSize.height ? `${notesSize.height}px` : '58vh'}
+                style:max-width="100%"
+                style:resize="both"
+                class="w-full min-h-[16rem] px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
+                       text-[var(--text-primary)] text-sm font-mono leading-relaxed
+                       focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
+                       focus:border-transparent placeholder-[var(--text-muted)]"
+              ></textarea>
 
-        <!-- Meeting type picker -->
-        <div class="mb-3">
-          <label for="meeting-type" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-            What kind of meeting is this?
-          </label>
-          <select
-            id="meeting-type"
-            bind:value={selectedMeetingType}
-            class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
-                   text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
-                   focus:border-transparent"
-          >
-            <option value="">Figure it out for me</option>
-            {#each MEETING_TYPE_GROUPS as group}
-              <optgroup label={group.group}>
-                {#each group.items as t}
-                  <option value={t.value}>{t.label}</option>
-                {/each}
-              </optgroup>
-            {/each}
-          </select>
-          <p class="text-xs text-[var(--text-muted)] mt-1">
-            Picking the right kind gives you tailored minutes (different structure for a 1-on-1 vs. a board meeting). Not sure? Leave it on "Figure it out for me".
-          </p>
-        </div>
-
-        <!-- Speaker names -->
-        <div class="mb-3">
-          <label for="speaker-names" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-            Who's in the meeting?
-          </label>
-          <input
-            id="speaker-names"
-            bind:value={speakerNames}
-            oninput={() => {
-              // Default-uncheck for large meetings: when you've typed 6+
-              // names you usually can't be sure you've got everyone (someone
-              // joins late, an exec hops in for 5 minutes, etc.). Toggle
-              // back on if the user explicitly re-checks.
-              speakersComplete = probablyComplete(splitNames(speakerNames));
-            }}
-            placeholder="Alice, Bob, Carol"
-            class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
-                   text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
-                   focus:border-transparent placeholder-[var(--text-muted)]"
-          />
-          <p class="text-xs text-[var(--text-muted)] mt-1">
-            Names separated by commas — helps us label who said what.
-          </p>
-          <!--
-            Speaker-count hint for diarization. When checked: pass
-            num_speakers=N to pyannote (exact match). Unchecked: pass
-            min_speakers=N (lower bound; pyannote infers the ceiling).
-            Disabled when no names are typed — there's nothing to anchor.
-          -->
-          {#if speakerNames.trim()}
-            <label class="flex items-start gap-2 mt-2 cursor-pointer">
-              <input
-                type="checkbox"
-                bind:checked={speakersComplete}
-                class="mt-0.5 accent-[var(--accent)]"
-              />
-              <span class="text-xs text-[var(--text-secondary)]">
-                I've named everyone who'll speak
-                <span class="block text-[var(--text-muted)] mt-0.5">
-                  {#if speakersComplete}
-                    Diarization will look for exactly {speakerNames.split(',').filter(s => s.trim()).length} speaker(s).
+              {#if notesPreview}
+                <!--
+                  Live rendered preview. Mirrors the editor height (min-h matches)
+                  so the two panes feel paired. We render via marked + DOMPurify
+                  inline rather than reaching for MarkdownRenderer because we
+                  need this derived value to stay reactive to meetingNotes.
+                -->
+                <div
+                  aria-label="Rendered preview"
+                  class="notes-preview w-full min-h-[16rem] px-4 py-3 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
+                         text-[var(--text-primary)] text-sm leading-relaxed overflow-auto
+                         prose prose-sm max-w-none
+                         prose-headings:text-[var(--text-primary)] prose-headings:font-semibold
+                         prose-p:text-[var(--text-primary)]
+                         prose-strong:text-[var(--text-primary)]
+                         prose-a:text-[var(--accent)]
+                         prose-code:text-[var(--accent)] prose-code:bg-[var(--bg-surface-hover)] prose-code:px-1 prose-code:py-0.5 prose-code:rounded prose-code:text-xs
+                         prose-li:text-[var(--text-primary)]
+                         prose-ul:text-[var(--text-primary)]
+                         prose-ol:text-[var(--text-primary)]
+                         prose-blockquote:border-[var(--accent)] prose-blockquote:text-[var(--text-secondary)]"
+                >
+                  {#if meetingNotes.trim()}
+                    {@html notesRenderedHtml}
                   {:else}
-                    Diarization will look for at least {speakerNames.split(',').filter(s => s.trim()).length} and detect more if needed — pick this when extra people might join unannounced.
+                    <p class="text-[var(--text-muted)] italic">Rendered preview appears here as you type…</p>
                   {/if}
-                </span>
-              </span>
-            </label>
-          {/if}
-        </div>
+                </div>
+              {/if}
+            </div>
 
-        <!-- Meeting notes -->
-        <div>
-          <div class="flex items-center justify-between mb-1 gap-3">
-            <label for="meeting-notes" class="text-xs font-medium text-[var(--text-secondary)]">
-              Your notes
-            </label>
-            <!--
-              Single PREVIEW toggle. On → side-by-side editor + live rendered
-              markdown preview. Off → textarea takes the full row.
-            -->
-            <button
-              type="button"
-              role="switch"
-              aria-checked={notesPreview}
-              onclick={() => notesPreview = !notesPreview}
-              title={notesPreview ? 'Hide rendered preview' : 'Show rendered preview'}
-              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors
-                     {notesPreview
-                       ? 'bg-[var(--accent)] border-[var(--accent)] text-on-accent'
-                       : 'bg-[var(--bg-primary)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}"
-            >
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
-              </svg>
-              PREVIEW
-            </button>
+            <p class="text-xs text-[var(--text-muted)] mt-1">
+              We'll blend your notes into the final minutes. Markdown supported — drag the textarea corner to resize.
+            </p>
           </div>
 
-          <div class="grid {notesPreview ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'} gap-3">
-            <!--
-              Editor textarea. resize: both lets the user drag the corner to
-              change both width and height; the ResizeObserver writes the
-              new size to localStorage so it sticks.
-            -->
+          <!-- Custom LLM instructions -->
+          <div class="mt-3 pt-3 border-t border-[var(--border-subtle)]">
+            <label for="custom-instructions" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+              Anything specific to focus on? <span class="text-[var(--text-muted)] font-normal">(optional)</span>
+            </label>
             <textarea
-              id="meeting-notes"
-              bind:value={meetingNotes}
-              bind:this={notesEditorEl}
-              onpointerdown={notesEditorPointerDown}
-              onpointerup={notesEditorPointerUp}
-              placeholder="Jot things down as the meeting happens...&#10;&#10;# Heading&#10;- Key point discussed&#10;- Action for **Bob**&#10;- Decision: go with option A"
-              rows="16"
-              cols="40"
-              style:width={notesSize.width ? `${notesSize.width}px` : null}
-              style:height={notesSize.height ? `${notesSize.height}px` : null}
-              style:max-width="100%"
-              style:resize="both"
-              class="w-full min-h-[16rem] px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
+              id="custom-instructions"
+              bind:value={customInstructions}
+              placeholder={"e.g. Focus on action items for the Q2 migration\nThis is a training session — capture key concepts taught"}
+              rows="3"
+              class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
                      text-[var(--text-primary)] text-sm font-mono leading-relaxed
                      focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
-                     focus:border-transparent placeholder-[var(--text-muted)]"
+                     focus:border-transparent placeholder-[var(--text-muted)] resize-y"
             ></textarea>
+            <p class="text-xs text-[var(--text-muted)] mt-1">
+              Tell us what matters most — we'll lean the minutes that way.
+            </p>
+          </div>
+        </div>
 
-            {#if notesPreview}
-              <!--
-                Live rendered preview. Mirrors the editor height (min-h matches)
-                so the two panes feel paired. We render via marked + DOMPurify
-                inline rather than reaching for MarkdownRenderer because we
-                need this derived value to stay reactive to meetingNotes.
-              -->
-              <div
-                aria-label="Rendered preview"
-                class="notes-preview w-full min-h-[16rem] px-4 py-3 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
-                       text-[var(--text-primary)] text-sm leading-relaxed overflow-auto
-                       prose prose-sm max-w-none
-                       prose-headings:text-[var(--text-primary)] prose-headings:font-semibold
-                       prose-p:text-[var(--text-primary)]
-                       prose-strong:text-[var(--text-primary)]
-                       prose-a:text-[var(--accent)]
-                       prose-code:text-[var(--accent)] prose-code:bg-[var(--bg-surface-hover)] prose-code:px-1 prose-code:py-0.5 prose-code:rounded prose-code:text-xs
-                       prose-li:text-[var(--text-primary)]
-                       prose-ul:text-[var(--text-primary)]
-                       prose-ol:text-[var(--text-primary)]
-                       prose-blockquote:border-[var(--accent)] prose-blockquote:text-[var(--text-secondary)]"
-              >
-                {#if meetingNotes.trim()}
-                  {@html notesRenderedHtml}
-                {:else}
-                  <p class="text-[var(--text-muted)] italic">Rendered preview appears here as you type…</p>
-                {/if}
-              </div>
+        <div class="w-full lg:w-72 xl:w-80 shrink-0 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-4">
+          <!-- Meeting title -->
+          <div class="mb-3">
+            <label for="meeting-title" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+              Title
+            </label>
+            <input
+              id="meeting-title"
+              bind:value={meetingTitle}
+              placeholder="Leave empty to have one made"
+              class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
+                     text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
+                     focus:border-transparent placeholder-[var(--text-muted)]"
+            />
+          </div>
+
+          <!-- Speaker names -->
+          <div class="mb-3">
+            <label for="speaker-names" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+              Who's in the meeting?
+            </label>
+            <input
+              id="speaker-names"
+              bind:value={speakerNames}
+              oninput={() => {
+                // Default-uncheck for large meetings: when you've typed 6+
+                // names you usually can't be sure you've got everyone (someone
+                // joins late, an exec hops in for 5 minutes, etc.). Toggle
+                // back on if the user explicitly re-checks.
+                speakersComplete = probablyComplete(splitNames(speakerNames));
+              }}
+              placeholder="Alice, Bob, Carol"
+              class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
+                     text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
+                     focus:border-transparent placeholder-[var(--text-muted)]"
+            />
+            <p class="text-xs text-[var(--text-muted)] mt-1">
+              Names separated by commas, to label who said what.
+            </p>
+            <!--
+              Speaker-count hint for diarization. When checked: pass
+              num_speakers=N to pyannote (exact match). Unchecked: pass
+              min_speakers=N (lower bound; pyannote infers the ceiling).
+              Disabled when no names are typed — there's nothing to anchor.
+            -->
+            {#if speakerNames.trim()}
+              <label class="flex items-start gap-2 mt-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  bind:checked={speakersComplete}
+                  class="mt-0.5 accent-[var(--accent)]"
+                />
+                <span class="text-xs text-[var(--text-secondary)]">
+                  I've named everyone who'll speak
+                  <span class="block text-[var(--text-muted)] mt-0.5">
+                    {#if speakersComplete}
+                      Diarization will look for exactly {speakerNames.split(',').filter(s => s.trim()).length} speaker(s).
+                    {:else}
+                      Diarization will look for at least {speakerNames.split(',').filter(s => s.trim()).length} and detect more if needed — pick this when extra people might join unannounced.
+                    {/if}
+                  </span>
+                </span>
+              </label>
             {/if}
           </div>
 
-          <p class="text-xs text-[var(--text-muted)] mt-1">
-            We'll blend your notes into the final minutes. Markdown supported — drag the textarea corner to resize.
-          </p>
-        </div>
+          <!-- Meeting type picker -->
+          <div class="mb-3">
+            <label for="meeting-type" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+              What kind of meeting is this?
+            </label>
+            <select
+              id="meeting-type"
+              bind:value={selectedMeetingType}
+              class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
+                     text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
+                     focus:border-transparent"
+            >
+              <option value="">Figure it out for me</option>
+              {#each MEETING_TYPE_GROUPS as group}
+                <optgroup label={group.group}>
+                  {#each group.items as t}
+                    <option value={t.value}>{t.label}</option>
+                  {/each}
+                </optgroup>
+              {/each}
+            </select>
+          </div>
 
-        <!-- Custom LLM instructions -->
-        <div class="mt-3 pt-3 border-t border-[var(--border-subtle)]">
-          <label for="custom-instructions" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-            Anything specific to focus on? <span class="text-[var(--text-muted)] font-normal">(optional)</span>
-          </label>
-          <textarea
-            id="custom-instructions"
-            bind:value={customInstructions}
-            placeholder="e.g., Focus on action items for the Q2 migration&#10;This is a training session — capture key concepts taught&#10;Pay special attention to customer feedback about the new pricing"
-            rows="3"
-            class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
-                   text-[var(--text-primary)] text-sm font-mono leading-relaxed
-                   focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
-                   focus:border-transparent placeholder-[var(--text-muted)] resize-y"
-          ></textarea>
-          <p class="text-xs text-[var(--text-muted)] mt-1">
-            Tell us what matters most — we'll lean the minutes that way.
-          </p>
+          <!-- Spoken language: can be corrected until the recording is stopped -->
+          <div>
+            <label for="rec-language" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+              Spoken language
+            </label>
+            <select
+              id="rec-language"
+              bind:value={selectedLanguage}
+              onchange={() => (languageChangedWhileRecording = true)}
+              class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
+                     text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]
+                     focus:border-transparent"
+            >
+              {#each languages as lang}
+                <option value={lang.code}>{lang.name}</option>
+              {/each}
+            </select>
+            <p class="text-xs text-[var(--text-muted)] mt-1">
+              You can change this until you stop.
+            </p>
+          </div>
         </div>
       </div>
 
-      <!--
-        Attachments panel (spec/09). Visible only once the recording
-        has actually started — pre-recording reservation of a meeting
-        ID isn't supported yet. The panel kicks off async extraction
-        and LLM summarization for each attachment; by the time
-        recording stops and minutes generation runs, the summaries
-        are typically ready and get injected into the prompt.
-      -->
       <!-- Meeting invite / participants, pasted (the app can't read Outlook) -->
       <details class="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl mb-6" open>
         <summary class="cursor-pointer px-4 py-3 text-sm font-medium text-[var(--text-primary)]">
-          📅 Meeting invite &amp; participants
+          Meeting invite &amp; participants
           <span class="text-xs text-[var(--text-muted)] font-normal ml-2">
             — paste a screenshot or text; helps with names, title and meeting type
           </span>
@@ -985,10 +974,18 @@
         </div>
       </details>
 
+      <!--
+        Attachments panel (spec/09). Visible only once the recording
+        has actually started — pre-recording reservation of a meeting
+        ID isn't supported yet. The panel kicks off async extraction
+        and LLM summarization for each attachment; by the time
+        recording stops and minutes generation runs, the summaries
+        are typically ready and get injected into the prompt.
+      -->
       {#if activeId}
         <details class="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl mb-6" open>
           <summary class="cursor-pointer px-4 py-3 text-sm font-medium text-[var(--text-primary)]">
-            📎 Attach files / links / screenshots
+            Attach files / links / screenshots
             <span class="text-xs text-[var(--text-muted)] font-normal ml-2">
               — summarized in the background, fed into your minutes
             </span>

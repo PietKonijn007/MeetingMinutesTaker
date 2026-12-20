@@ -1,6 +1,7 @@
 <script>
   import { tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
+  import { page } from '$app/stores';
   import { api } from '$lib/api.js';
   import MeetingTypeBadge from './MeetingTypeBadge.svelte';
   import { MEETING_TYPE_GROUPS, MEETING_TYPE_MAP } from '../meetingTypes.js';
@@ -15,6 +16,7 @@
   import ExportMenu from './ExportMenu.svelte';
   import AttachmentsPanel from './AttachmentsPanel.svelte';
   import InviteBox from './InviteBox.svelte';
+  import { pageTitle } from '$lib/stores/title.js';
   import { addToast } from '$lib/stores/toasts.js';
   import { formatDuration } from '$lib/format.js';
   import { hasMatch, matchParts } from '$lib/textSearch.js';
@@ -30,7 +32,12 @@
   let transcript = $state(null);
   let analytics = $state(null);
   let loading = $state(true);
-  let activeTab = $state('minutes');
+  // The open tab is in the address (?tab=), so refresh and links keep it.
+  const TABS = ['minutes', 'transcript', 'actions', 'decisions', 'analytics', 'context'];
+  const activeTab = $derived.by(() => {
+    const asked = $page.url.searchParams.get('tab');
+    return TABS.includes(asked) ? asked : 'minutes';
+  });
   let showDeleteModal = $state(false);
   let regenerating = $state(false);
   let showAllAttendees = $state(false);
@@ -124,8 +131,10 @@
         files: attachmentCount > 0,
       };
     }
-    activeTab = key;
-    tick().then(showTabTop);
+    const url = new URL($page.url);
+    if (key === 'minutes') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', key);
+    goto(url, { replaceState: true, keepFocus: true, noScroll: true }).then(tick).then(showTabTop);
   }
 
   // The tabs stay in view while the page scrolls. After a switch, or a search
@@ -676,10 +685,14 @@
   }
 
   async function loadMeeting(id) {
+    // Loaded again because there are new minutes: show those. Untracked, as an
+    // effect calls this and must not run again for every other tab.
+    untrack(() => {
+      if (meeting?.meeting_id === id && activeTab !== 'minutes') openTab('minutes');
+    });
     loading = true;
     meeting = null;
     transcript = null;
-    activeTab = 'minutes';
     showAllAttendees = false;
     try {
       const raw = await api.getMeeting(id);
@@ -876,6 +889,11 @@
   function seekToTimestamp(seconds) {
     audioPlayerRef?.seekTo(seconds);
   }
+
+  $effect(() => {
+    pageTitle.set(meeting?.title || '');
+    return () => pageTitle.set('');
+  });
 
   // Watch for meetingId changes and reload
   $effect(() => {
@@ -1648,7 +1666,7 @@
                 class="text-xs text-[var(--accent)] hover:underline"
                 title="Rename speakers and regenerate minutes"
               >
-                {hasGenericLabels ? '✎ Name speakers' : '✎ Edit names'}
+                {hasGenericLabels ? 'Name speakers' : 'Edit names'}
               </button>
             </div>
           {/if}

@@ -1005,11 +1005,13 @@ Open [http://localhost:8080](http://localhost:8080) in your browser. The API doc
 
 The home page shows your meetings on the left and the selected one on the right, with its full minutes, transcript and actions. The newest meeting is open when you arrive.
 
-**List** is the default view: all meetings, newest first, under **Today**, **Yesterday**, **This week** and then by month. Each row shows the title, type, duration, people, the first line of the summary and how many actions are waiting for review. Scroll down to load older ones.
+**List** is the default view: all meetings, newest first, under **Today**, **Yesterday**, **This week** and then by month. Each row shows the title, time, type, people and how many actions are waiting for review. Point at a row to read the summary. Scroll down to load older ones.
+
+The open meeting, its tab, the search and the day in the calendar are part of the address. Refresh keeps them, Back returns to the previous meeting, and you can bookmark or copy the address.
 
 **Calendar** shows a month with colored dots on days that have meetings: green for team meetings, blue for 1-on-1s, purple for leadership and reviews, orange for customers, vendors and interviews, and gray for the rest. Point at a day to see the names. Click a day to see its meetings. It opens on the month of the selected meeting. The app remembers which view you used last.
 
-- **Search**: Type in the box above the list to search all meetings. Results appear while you type, with the matching text, and replace the list. The heading shows how many meetings match; **Show more** loads the next 50. Click the X or **Clear** to go back.
+- **Search**: Type in the box at the top of the page to search all meetings. Results appear while you type, with the matching text, and replace the list. The heading shows how many meetings match; **Show more** loads the next 50. Click the X or **Clear** to go back.
 - **Keyboard**: `J` / `K` move down and up in the list, `Enter` opens the meeting. Once you are in the list, the arrow keys work too.
 - **Upload transcript**: Adds a meeting from a transcript file, on the date you choose.
 - **Narrow windows** show the list or the meeting, not both. **All meetings** or `Esc` goes back to the list.
@@ -1113,7 +1115,7 @@ Charts respect dark mode and are interactive (hover for tooltips).
 Start and stop recordings directly from the browser.
 
 - **Idle state**: Large record button, auto-detected audio device (prefers MeetingCapture aggregate devices, skips offline devices like disconnected AirPods) with an "auto-detected" indicator, recent recordings list. You can also select a device manually.
-- **Recording state**: The recording bar at the top shows the elapsed time, audio level and Stop (see §7.3); the page itself is for your notes, with **Cancel Recording** at the bottom. What you type is saved as you go, so you can leave this page, stop from another one, or open it in a second tab. Audio is auto-saved every 5 minutes as a recovery file in case of crashes.
+- **Recording state**: The recording bar at the top shows the elapsed time, audio level and Stop (see §7.3); the page itself is for your notes, with the title, people, type and language beside them and **Cancel Recording** at the bottom. **Preview** shows your notes with their formatting next to the text. What you type is saved as you go, so you can leave this page, stop from another one, or open it in a second tab. Audio is auto-saved every 5 minutes as a recovery file in case of crashes.
 - **Live note-taking**: While recording, you can enter a meeting title, speaker names (comma-separated), free-form notes, and custom instructions for the LLM. The title is optional — set one yourself for a stable, predictable name, or leave it blank and the LLM generates one from the transcript. A user-set title is honored verbatim and the LLM title-generation step is skipped. Speaker names help the diarization engine map speakers. Notes are included as context in the minutes generation prompt. Custom instructions let you tell the LLM to focus on specific topics or use a particular format. Notes are saved to `data/notes/{meeting_id}.json` and automatically loaded during pipeline processing. The title is also editable post-hoc on the meeting detail page (see §7.5).
 - **Processing state**: Below the recording controls, a "Processing" section shows per-meeting pipeline status. Each job displays steps — Transcribe, Generate, Index — with checkmarks as they complete. Pipeline jobs run sequentially (queued) to avoid memory thrashing with Whisper.
 
@@ -1123,22 +1125,22 @@ Recording and pipeline status updates are delivered in real time via WebSocket p
 
 ### 7.9 Settings page
 
-A visual editor for `config/config.yaml`. Organized into sections:
+A visual editor for `config/config.yaml`. The sections are on the left, and each has its own address, such as `/settings?section=storage`:
 
 | Section | Settings |
 |---------|----------|
-| **Recording** | Audio device (dropdown of detected devices), sample rate, auto-stop silence threshold |
-| **Transcription** | Whisper model (with size/accuracy descriptions, including Distil-Whisper), language |
-| **Speaker ID** | Enable/disable diarization |
-| **Minutes Generation** | LLM provider (Anthropic, OpenAI, OpenRouter, Ollama), model (dropdown with built-in + previously used custom models, text input for custom model IDs), temperature, max tokens |
-| **Pipeline** | Mode (automatic / semi-automatic / manual) |
-| **Storage** | Database path, data directory |
-| **Security** | Encryption at rest toggle, encryption key path, generate key button |
-| **Retention** | Enable/disable retention policies, audio/transcript/minutes retention days |
-| **API** | CORS origins, host, port |
-| **Appearance** | Dark mode toggle |
+| **General** | Your name and role, notifications, dark mode |
+| **Recording** | Audio device, sample rate, auto-stop silence threshold, Whisper engine and model, vocabulary, speaker identification, hardware |
+| **AI model** | LLM provider (Anthropic, OpenAI, OpenRouter, Ollama, or an OpenAI-compatible server), model (dropdown with built-in + previously used custom models, text input for custom model IDs), temperature, max tokens, fallback |
+| **Minutes** | Length, confidentiality, vendors, templates folder, briefing summary, pipeline mode (automatic / semi-automatic / manual) |
+| **Storage & backup** | Database path, data directory, backups, how long to keep audio, transcripts and minutes |
+| **Security** | Encryption at rest, encryption key, API key |
+| **Export** | Obsidian, default folder for exports |
+| **Advanced** | Log level, host, port, CORS origins, disk checks |
 
-Changes are saved when you click the Save button at the bottom.
+After a change, a bar with **Save** and **Undo changes** appears at the bottom. Saving writes only the parts you changed. If you go to another page without saving, the app asks first; only starting a recording doesn't wait for that. **Reload from file** picks up changes made in `config.yaml` itself.
+
+If the settings can't be loaded, the page says so and shows nothing to save.
 
 ### 7.10 Keyboard shortcuts
 
@@ -1882,11 +1884,11 @@ If `sqlite-vec` isn't loadable on your install, this panel returns an empty list
 
 ### Sentiment
 
-Line chart of sentiment over time, one line per person or per meeting type. Sentiment strings from `StructuredMinutesResponse` are mapped to numeric scores: `positive=1.0, constructive=0.7, neutral=0.5, tense=0.3, negative=0.0`.
+Line chart of sentiment over time, from Negative to Positive. Sentiment strings from `StructuredMinutesResponse` are mapped to numeric scores: `positive=1.0, constructive=0.7, neutral=0.5, tense=0.3, negative=0.0`.
 
 ### Effectiveness
 
-Bar chart per meeting type: % of meetings with each of the four boolean effectiveness flags (had clear agenda, decisions made, action items assigned, unresolved items).
+Table per meeting type: the share of meetings with a clear agenda, with decisions, with assigned actions, and that left something open. Only meetings whose minutes have this information count.
 
 ### Series-scoped analytics
 
@@ -1896,12 +1898,12 @@ All four endpoints accept `?series=<series_id>` to restrict aggregation to the m
 
 ## 23. Pre-Meeting Briefing
 
-The `/brief` page consolidates the archive around a specific upcoming meeting. Pass `?person=<id>` (repeatable) and optionally `&type=<meeting_type>`.
+The `/brief` page consolidates the archive around a specific upcoming meeting. Type a name, or click someone under **Recently met**; the brief appears right away and changes with every person you add or remove. In the list of names, use the arrow keys and `Enter`. The people are part of the address: `?person=<id>` (repeatable) and optionally `&type=<meeting_type>`.
 
 ### Six sections rendered (all pure queries — no LLM call by default)
 
 1. **Who & when last** — attendee cards, last meeting date, cadence; surfaces the `series_id` if the attendees match one.
-2. **Open commitments** — action items assigned to the attendees, overdue flagged.
+2. **Open commitments** — action items assigned to the attendees, overdue flagged (from the day after the due date).
 3. **Unresolved topics** — recent `parking_lot` entries involving the attendees, newest first.
 4. **Recent sentiment** — micro-trend sparklines over the last 5 meetings, per person.
 5. **Recent decisions** — decisions involving these attendees, with one-sentence rationale.

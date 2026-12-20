@@ -1,21 +1,26 @@
 <script>
   import { onMount } from 'svelte';
   import { api } from '$lib/api.js';
+  import { formatDay } from '$lib/format.js';
+  import LoadError from '$lib/components/LoadError.svelte';
+  import MeetingTypeBadge from '$lib/components/MeetingTypeBadge.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import { addToast } from '$lib/stores/toasts.js';
 
   let series = $state([]);
   let loading = $state(true);
+  let loadError = $state('');
   let detecting = $state(false);
 
   async function load() {
     loading = true;
+    loadError = '';
     try {
       const data = await api.getSeriesList();
       series = data.series || [];
     } catch (e) {
       console.error('Failed to load series:', e);
-      addToast(`Could not load series: ${e.message}`, 'error');
+      loadError = e.message || 'Unknown error';
     } finally {
       loading = false;
     }
@@ -49,11 +54,6 @@
     }
   }
 
-  function formatDate(iso) {
-    if (!iso) return '';
-    return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-  }
-
   onMount(load);
 </script>
 
@@ -80,6 +80,8 @@
         <Skeleton type="card" />
       {/each}
     </div>
+  {:else if loadError}
+    <LoadError what="the series" message={loadError} onRetry={load} />
   {:else if series.length === 0}
     <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-8 text-center">
       <div class="text-[var(--text-muted)] mb-2">No series detected yet.</div>
@@ -95,7 +97,7 @@
             <th class="text-left px-4 py-3">Title</th>
             <th class="text-left px-4 py-3">Type</th>
             <th class="text-left px-4 py-3">Cadence</th>
-            <th class="text-right px-4 py-3">Members</th>
+            <th class="text-right px-4 py-3">Meetings</th>
             <th class="text-left px-4 py-3">Last meeting</th>
           </tr>
         </thead>
@@ -112,14 +114,14 @@
                   </div>
                 {/if}
               </td>
-              <td class="px-4 py-3 text-[var(--text-secondary)]">{s.meeting_type}</td>
+              <td class="px-4 py-3"><MeetingTypeBadge type={s.meeting_type} /></td>
               <td class="px-4 py-3">
                 <span class="px-2 py-0.5 rounded-full text-xs {cadenceBadgeClass(s.cadence)}">
                   {s.cadence || 'irregular'}
                 </span>
               </td>
               <td class="px-4 py-3 text-right text-[var(--text-secondary)]">{s.member_count}</td>
-              <td class="px-4 py-3 text-[var(--text-secondary)]">{formatDate(s.last_meeting_date)}</td>
+              <td class="px-4 py-3 text-[var(--text-secondary)]">{formatDay(s.last_meeting_date)}</td>
             </tr>
           {/each}
         </tbody>

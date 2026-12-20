@@ -1,40 +1,43 @@
 <script>
   import { onMount } from 'svelte';
   import { api } from '$lib/api.js';
+  import { formatDay } from '$lib/format.js';
   import DecisionCard from '$lib/components/DecisionCard.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
+  import LoadError from '$lib/components/LoadError.svelte';
 
   let decisions = $state([]);
   let loading = $state(true);
+  let loadError = $state('');
   let searchQuery = $state('');
 
-  // Group decisions by meeting date
-  function getGroupedDecisions() {
-    const filtered = searchQuery
-      ? decisions.filter((d) => d.description?.toLowerCase().includes(searchQuery.toLowerCase()))
-      : decisions;
+  const shown = $derived.by(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return decisions;
+    return decisions.filter((d) =>
+      [d.description, d.made_by, d.meeting_title].some((text) => text?.toLowerCase().includes(query)));
+  });
 
-    const groups = {};
-    for (const d of filtered) {
-      const raw = d.meeting_date || d.date;
-      const dateKey = raw
-        ? new Date(raw).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-        : 'Unknown Date';
-      if (!groups[dateKey]) groups[dateKey] = [];
-      groups[dateKey].push(d);
+  // By meeting date: [["Dec 18, 2026", [decision, …]], …]
+  const groups = $derived.by(() => {
+    const byDay = new Map();
+    for (const d of shown) {
+      const day = formatDay(d.meeting_date || d.date) || 'Unknown date';
+      if (!byDay.has(day)) byDay.set(day, []);
+      byDay.get(day).push(d);
     }
-    return groups;
-  }
+    return [...byDay];
+  });
 
   async function loadDecisions() {
     loading = true;
+    loadError = '';
     try {
-      const data = await api.getDecisions({ limit: '100' });
-      decisions = data.items || [];
+      decisions = await api.getAllDecisions();
     } catch (e) {
       console.error('Failed to load decisions:', e);
-      decisions = [];
+      loadError = e.message || 'Unknown error';
     } finally {
       loading = false;
     }
@@ -43,7 +46,7 @@
   onMount(loadDecisions);
 </script>
 
-<div class="max-w-3xl mx-auto">
+<div class="max-w-5xl mx-auto">
   <div class="flex items-center justify-between mb-6">
     <h1 class="text-2xl font-semibold text-[var(--text-primary)]">Decision Log</h1>
 
@@ -71,15 +74,18 @@
         <Skeleton type="card" />
       {/each}
     </div>
+  {:else if loadError}
+    <LoadError what="the decisions" message={loadError} onRetry={loadDecisions} />
   {:else if decisions.length === 0}
     <EmptyState
-      icon="&#128204;"
       title="No decisions yet"
       description="Decisions from your meetings will appear here."
     />
   {:else}
-    {@const groups = getGroupedDecisions()}
-    {#each Object.entries(groups) as [date, items]}
+    {#if !shown.length}
+      <p class="py-8 text-sm text-center text-[var(--text-muted)]">No decision matches “{searchQuery.trim()}”.</p>
+    {/if}
+    {#each groups as [date, items] (date)}
       <div class="mb-8">
         <h2 class="text-sm font-medium text-[var(--text-muted)] mb-3">{date}</h2>
         <div class="space-y-3">

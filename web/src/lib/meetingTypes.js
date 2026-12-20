@@ -64,3 +64,8 @@ export const MEETING_TYPE_GROUPS = MEETING_TYPES.reduce((acc, t) => {
 export function getMeetingTypeDisplay(value) {
   return MEETING_TYPE_MAP[value] || MEETING_TYPE_MAP.other;
 }
+
+/** The name to show for a type. Types from own templates keep their own name. */
+export function meetingTypeLabel(value) {
+  return MEETING_TYPE_MAP[value]?.label ?? value ?? '';
+}

@@ -11,17 +11,40 @@
   let inputText = $state('');
   let loading = $state(false);
   let loadingSessions = $state(true);
+  let sessionsFailed = $state(false);
   let messagesEndRef = $state(null);
 
   async function loadSessions() {
     loadingSessions = true;
     try {
       sessions = await api.getChatSessions();
+      sessionsFailed = false;
     } catch (_) {
-      sessions = [];
+      sessionsFailed = true;
     } finally {
       loadingSessions = false;
     }
+  }
+
+  // Examples about your own latest meeting and the person you met last.
+  let lastMeeting = $state('');
+  let lastPerson = $state('');
+  const suggestions = $derived([
+    ...(lastPerson ? [`What did I last discuss with ${lastPerson}?`] : []),
+    lastMeeting ? `What was decided in “${lastMeeting}”?` : 'What was decided last week?',
+    'Which action items are still open?',
+    'Which risks came up in the last month?',
+  ]);
+
+  async function loadExamples() {
+    const [config, people, meetings] = await Promise.allSettled([
+      api.getConfig(), api.getPeople(), api.getMeetings({ limit: 1 }),
+    ]);
+    const me = (config.value?.config ?? config.value)?.user?.name;
+    lastPerson = (people.value?.items ?? [])
+      .filter((p) => p.last_meeting_date && p.name !== me)
+      .sort((a, b) => b.last_meeting_date.localeCompare(a.last_meeting_date))[0]?.name ?? '';
+    lastMeeting = meetings.value?.items?.[0]?.title ?? '';
   }
 
   async function loadMessages(sessionId) {
@@ -30,8 +53,9 @@
       messages = await api.getChatMessages(sessionId);
       await tick();
       scrollToBottom();
-    } catch (_) {
+    } catch (e) {
       messages = [];
+      addToast(`Couldn't open this chat: ${e.message}`, 'error');
     }
   }
 
@@ -102,7 +126,10 @@
     }
   }
 
-  onMount(loadSessions);
+  onMount(() => {
+    loadSessions();
+    loadExamples();
+  });
 </script>
 
 <div class="flex h-full">
@@ -124,6 +151,11 @@
     <div class="flex-1 overflow-y-auto p-2 space-y-1">
       {#if loadingSessions}
         <Skeleton type="text" lines={3} />
+      {:else if sessionsFailed}
+        <p class="px-2 py-4 text-xs text-center text-[var(--danger-text)]" role="alert">
+          Couldn't load your chats.
+          <button onclick={loadSessions} class="underline">Try again</button>
+        </p>
       {:else if sessions.length === 0}
         <p class="text-xs text-[var(--text-muted)] text-center py-4">No chats yet</p>
       {:else}
@@ -170,12 +202,7 @@
               Ask questions about your past meetings. I'll search across all your transcripts, minutes, action items, and decisions.
             </p>
             <div class="space-y-2 text-left">
-              {#each [
-                'Summarize all meetings with Jon Porter since April',
-                'What decisions were made about the product roadmap?',
-                'Show me open action items for the marketing team',
-                'What risks were raised in our last planning session?',
-              ] as suggestion}
+              {#each suggestions as suggestion}
                 <button
                   onclick={() => { inputText = suggestion; }}
                   class="w-full text-left px-3 py-2 text-sm text-[var(--text-secondary)] bg-[var(--bg-surface)]
@@ -262,11 +289,12 @@
         <button
           onclick={sendMessage}
           disabled={loading || !inputText.trim()}
+          aria-label="Send"
           class="shrink-0 p-3 bg-[var(--accent)] text-on-accent rounded-xl
                  hover:opacity-90 disabled:opacity-50 transition-opacity"
         >
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19V5m0 0l-6 6m6-6l6 6"/>
           </svg>
         </button>
       </div>

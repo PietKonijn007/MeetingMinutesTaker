@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { api } from '$lib/api.js';
+  import { formatDay } from '$lib/format.js';
   import { dateKey, toMeeting } from '$lib/meetings.js';
   import { addToast } from '$lib/stores/toasts.js';
   import CalendarMonth from '$lib/components/CalendarMonth.svelte';
@@ -20,6 +21,7 @@
   let view = $state(savedView());
 
   function savedView() {
+    if ($page.url.searchParams.has('day')) return 'calendar';
     try {
       return localStorage.getItem(VIEW_KEY) === 'calendar' ? 'calendar' : 'list';
     } catch {
@@ -27,10 +29,32 @@
     }
   }
 
-  let selectedMeetingId = $state(null);
+  // The address holds the open meeting, the day in the calendar and the search,
+  // so refresh, Back, Forward and bookmarks lead to the same view. The open tab
+  // is in it too; MeetingDetail takes care of that.
+  const inAddress = (name) => $page.url.searchParams.get(name) ?? '';
+  const query = $derived(inAddress('q').trim());
+  const openedId = $derived(inAddress('meeting') || null);
+  const dayInAddress = $derived(/^\d{4}-\d{2}-\d{2}$/.test(inAddress('day')) ? inAddress('day') : '');
+
+  /** Change parts of the address; an empty value removes one. */
+  function go(changes, { replaceState = false } = {}) {
+    const params = new URLSearchParams($page.url.searchParams);
+    for (const [name, value] of Object.entries(changes)) {
+      if (value) params.set(name, value);
+      else params.delete(name);
+    }
+    const search = params.toString();
+    return goto(search ? `/?${search}` : '/', { keepFocus: true, noScroll: true, replaceState });
+  }
+
+  // Shown while no meeting is opened: the latest one, or the first of the day.
+  let preselectedId = $state(null);
+  const selectedMeetingId = $derived(openedId ?? preselectedId);
   // Narrow windows show the list or the meeting, not both. Only opening a
-  // meeting switches; one that is preselected doesn't hide the list.
-  let detailOpen = $state(false);
+  // meeting switches, and a new search switches back to its results.
+  let resultsFirst = $state(false);
+  const detailOpen = $derived(!!openedId && !resultsFirst);
   let leftPanel = $state(null);
 
   // List
@@ -55,40 +79,38 @@
   let showUploadModal = $state(false);
   let uploadToastMsg = $state('');
 
-  // Search state
-  let searchQuery = $state('');
+  // Search, typed in the box at the top
   let searchResults = $state([]);
   let searchTotal = $state(0);
   let loadingMore = $state(false);
   let isSearching = $state(false);
-  let searchActive = $state(false);
-  let searchTimer = null;
   let searchError = $state('');
   let searchSeq = 0; // ignore answers to older queries
-  let searchedFor = ''; // last ?q= this page searched for
 
   const SEARCH_PAGE = 50;
 
-  // The address holds the search, so the search box at the top, refresh and
-  // the back button all lead here.
+  let started = false;
   $effect(() => {
-    const q = $page.url.searchParams.get('q') ?? '';
-    if (q === searchedFor) return;
-    searchedFor = q;
+    query;
     untrack(() => {
-      searchQuery = q;
+      resultsFirst = started && !!query;
+      started = true;
       handleSearch();
     });
   });
 
-  function putSearchInAddress() {
-    const q = searchQuery.trim();
-    if (q === searchedFor) return;
-    searchedFor = q;
-    goto(q ? `/?q=${encodeURIComponent(q)}` : '/', {
-      keepFocus: true, noScroll: true, replaceState: true,
+  $effect(() => {
+    const day = dayInAddress;
+    untrack(() => {
+      if (day && view === 'list') {
+        view = 'calendar'; // Back to a day
+        showDay(day);
+        load();
+      } else if (view === 'calendar') {
+        showDay(day || dateKey(new Date()));
+      }
     });
-  }
+  });
 
   // Derived: group meetings by date string
   const meetingsByDate = $derived(groupByDate(meetingsForMonth));
@@ -120,7 +142,7 @@
       const data = await api.getMeetings({ limit: LIST_PAGE });
       meetings = data.items.map(toMeeting);
       total = data.total;
-      selectedMeetingId ??= meetings[0]?.id ?? null;
+      preselectedId ??= meetings[0]?.id ?? null;
     } catch (e) {
       loadError = e.message || 'Unknown error';
     } finally {
@@ -159,7 +181,7 @@
     try {
       const data = await api.getMeetings({ after, before, limit: '500' });
       meetingsForMonth = data.items.map(toMeeting);
-      selectedMeetingId ??= meetingsByDate[selectedDate]?.[0]?.id ?? null;
+      preselectedId ??= meetingsByDate[selectedDate]?.[0]?.id ?? null;
     } catch (e) {
       meetingsForMonth = [];
       loadError = e.message || 'Unknown error';
@@ -175,29 +197,39 @@
     if (next === 'calendar') {
       // Open the calendar where the selected meeting is, not on an empty today.
       const date = [...meetings, ...searchResults].find(m => m.id === selectedMeetingId)?.date;
-      if (date) {
-        selectedDate = date.slice(0, 10);
-        currentYear = Number(date.slice(0, 4));
-        currentMonth = Number(date.slice(5, 7)) - 1;
-      }
+      if (date) showDay(date.slice(0, 10));
     }
+    go({ day: next === 'calendar' ? selectedDate : '' }, { replaceState: true });
     load();
   }
 
+  /** Select a day in the calendar, and go to its month. */
+  function showDay(day) {
+    if (day === selectedDate) return;
+    selectedDate = day;
+    const [year, month] = [Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1];
+    const otherMonth = year !== currentYear || month !== currentMonth;
+    currentYear = year;
+    currentMonth = month;
+    preselectedId = meetingsByDate[day]?.[0]?.id ?? null;
+    if (otherMonth && view === 'calendar' && !loading) loadMonth();
+  }
+
   function handleSelectDate(date) {
-    selectedDate = date;
-    selectedMeetingId = meetingsByDate[date]?.[0]?.id ?? null;
+    showDay(date);
+    go({ day: date, meeting: '', tab: '' });
   }
 
   function openMeeting(id) {
-    selectedMeetingId = id;
-    detailOpen = true;
+    resultsFirst = false;
+    if (id !== openedId) go({ meeting: id, tab: '' });
   }
 
   async function closeDetail() {
-    detailOpen = false;
+    const id = selectedMeetingId;
+    await go({ meeting: '', tab: '' });
     await tick();
-    rows().find(r => r.dataset.meetingRow === selectedMeetingId)?.focus();
+    rows().find(r => r.dataset.meetingRow === id)?.focus();
   }
 
   // -- keyboard: J/K or the arrow keys move between rows, Enter opens one ---
@@ -241,9 +273,10 @@
     meetings = without(meetings);
     meetingsForMonth = without(meetingsForMonth);
     searchResults = without(searchResults);
-    if (selectedMeetingId === id) {
-      selectedMeetingId = null;
-      detailOpen = false;
+    if (preselectedId === id) preselectedId = null;
+    if (openedId === id) {
+      preselectedId = null;
+      go({ meeting: '', tab: '' }, { replaceState: true });
     }
   }
 
@@ -302,7 +335,7 @@
 
   // Search functions
   function fetchResults(offset) {
-    return api.search({ q: searchedFor, limit: SEARCH_PAGE, offset }).then((data) => ({
+    return api.search({ q: query, limit: SEARCH_PAGE, offset }).then((data) => ({
       total: data.total,
       items: (data.items || []).map(r => ({
         id: r.meeting_id,
@@ -328,18 +361,14 @@
   }
 
   async function handleSearch() {
-    if (!searchQuery.trim()) {
+    searchError = '';
+    if (!query) {
       searchSeq++;
       isSearching = false;
-      searchError = '';
-      searchActive = false;
       searchResults = [];
       return;
     }
     isSearching = true;
-    searchActive = true;
-    detailOpen = false; // in a narrow window the results would stay hidden
-    searchError = '';
     const seq = ++searchSeq;
     try {
       const { items, total } = await fetchResults(0);
@@ -365,29 +394,7 @@
   }
 
   function clearSearch() {
-    searchSeq++;
-    isSearching = false;
-    searchError = '';
-    searchQuery = '';
-    searchActive = false;
-    searchResults = [];
-    if (searchTimer) clearTimeout(searchTimer);
-    putSearchInAddress();
-  }
-
-  function onSearchInput() {
-    if (searchTimer) clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-      putSearchInAddress();
-      handleSearch();
-    }, 300);
-  }
-
-  function formatSearchDate(dateStr) {
-    if (!dateStr) return '';
-    const d = new Date(dateStr.length === 10 ? dateStr + 'T12:00:00' : dateStr);
-    if (isNaN(d.getTime())) return dateStr;
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    go({ q: '' }, { replaceState: true });
   }
 
   onMount(load);
@@ -402,25 +409,7 @@
     class="{detailOpen ? 'hidden lg:flex' : 'flex'} flex-col w-full lg:w-80 xl:w-96 shrink-0
            border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]"
   >
-    <div class="shrink-0 px-4 pt-4 pb-3 space-y-3 border-b border-[var(--border-subtle)]">
-      <div class="relative">
-        <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-        </svg>
-        <input
-          bind:value={searchQuery}
-          oninput={onSearchInput}
-          placeholder="Filter meetings..."
-          class="w-full pl-10 pr-8 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-        />
-        {#if searchQuery}
-          <button onclick={clearSearch} aria-label="Clear search" class="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-            </svg>
-          </button>
-        {/if}
-      </div>
+    <div class="shrink-0 px-4 py-3 border-b border-[var(--border-subtle)]">
       <div class="flex items-center justify-between">
         <div role="group" aria-label="Show meetings as" class="inline-flex rounded-lg border border-[var(--border-subtle)] overflow-hidden text-xs font-medium">
           {#each [['list', 'List'], ['calendar', 'Calendar']] as [key, label]}
@@ -461,7 +450,7 @@
         </div>
       {/if}
 
-      {#if searchActive}
+      {#if query}
         <!-- Search results -->
         <div class="px-4 py-2">
           <div class="flex items-center justify-between mb-2">
@@ -490,7 +479,7 @@
                   <div class="text-sm font-medium text-[var(--text-primary)] truncate">{result.title || 'Untitled'}</div>
                   <div class="flex items-center gap-2 mt-1">
                     <MeetingTypeBadge type={result.type} />
-                    <span class="text-xs text-[var(--text-muted)]">{formatSearchDate(result.date)}</span>
+                    <span class="text-xs text-[var(--text-muted)]">{formatDay(result.date)}</span>
                   </div>
                   {#if result.snippet}
                     <p class="text-xs text-[var(--text-secondary)] mt-1 line-clamp-2">{#each snippetParts(result.snippet) as part}{#if part.hit}<mark class="bg-transparent font-semibold text-[var(--text-primary)]">{part.text}</mark>{:else}{part.text}{/if}{/each}</p>

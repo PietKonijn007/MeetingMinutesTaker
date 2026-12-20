@@ -1,4 +1,5 @@
 <script>
+  import { timeOf } from '$lib/meetings.js';
   import MeetingRow from './MeetingRow.svelte';
 
   /** @type {{
@@ -34,9 +35,9 @@
       <p class="text-sm text-[var(--text-muted)]">No meetings on this day</p>
     </div>
   {:else}
-    <div class="space-y-1">
+    <div class="space-y-0.5">
       {#each meetings as meeting (meeting.id)}
-        <MeetingRow {meeting} selected={meeting.id === selectedMeetingId} onSelect={onSelectMeeting} {onDelete} />
+        <MeetingRow {meeting} when={timeOf(meeting)} selected={meeting.id === selectedMeetingId} onSelect={onSelectMeeting} {onDelete} />
       {/each}
     </div>
   {/if}

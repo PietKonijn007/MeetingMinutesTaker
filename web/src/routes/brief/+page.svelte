@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
+  import { formatDue } from '$lib/actions.js';
+  import { countOf, formatDay } from '$lib/format.js';
   import { api } from '$lib/api.js';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import { addToast } from '$lib/stores/toasts.js';
@@ -19,6 +21,11 @@
   let selectedPeople = $state([]);       // [{ person_id, name, email }]
   let attendeeQuery = $state('');        // search text in the picker
   let pickerOpen = $state(false);
+  let pickerIndex = $state(0);           // highlighted name, for the keyboard
+  let userName = $state('');             // you: no need to suggest yourself
+  // With the AI summary on, every brief costs a call: wait for the last name.
+  let loadDelay = 0;
+  let loadTimer;
 
   // BRF-2 inputs — topic and focus_items.
   let topic = $state('');
@@ -39,35 +46,81 @@
       .slice(0, 20);
   });
 
+  // Who you met last, to start with one click.
+  const recentPeople = $derived(
+    allPeople
+      .filter(p => p.last_meeting_date && p.name !== userName)
+      .sort((a, b) => b.last_meeting_date.localeCompare(a.last_meeting_date))
+      .slice(0, 8)
+  );
+
   function addAttendee(person) {
     if (selectedPeople.some(p => p.person_id === person.person_id)) return;
-    selectedPeople = [...selectedPeople, person];
-    peopleIds = selectedPeople.map(p => p.person_id);
     attendeeQuery = '';
+    pickerOpen = false;
+    selectPeople([...selectedPeople, person]);
   }
 
   function removeAttendee(personId) {
-    selectedPeople = selectedPeople.filter(p => p.person_id !== personId);
-    peopleIds = selectedPeople.map(p => p.person_id);
+    selectPeople(selectedPeople.filter(p => p.person_id !== personId));
   }
 
-  async function reloadBriefForCurrentSelection() {
+  /** Show the brief for these people, and keep them in the address. */
+  function selectPeople(people) {
+    selectedPeople = people;
+    peopleIds = people.map(p => p.person_id);
+    const params = new URLSearchParams(peopleIds.map(id => ['person', id]));
+    if (meetingType) params.set('type', meetingType);
+    goto(peopleIds.length ? `/brief?${params}` : '/brief', { replaceState: true, keepFocus: true, noScroll: true });
+    clearTimeout(loadTimer);
+    if (!loadDelay || !peopleIds.length) {
+      loadBrief();
+    } else {
+      loadSeq++; // an answer that is still on its way is for other people
+      loading = true;
+      loadTimer = setTimeout(loadBrief, loadDelay);
+    }
+  }
+
+  function handlePickerKey(e) {
+    const last = filteredPeople.length - 1;
+    if (e.key === 'ArrowDown') pickerIndex = Math.min(pickerIndex + 1, last);
+    else if (e.key === 'ArrowUp') pickerIndex = Math.max(pickerIndex - 1, 0);
+    else if (e.key === 'Enter' && pickerOpen && filteredPeople[pickerIndex]) addAttendee(filteredPeople[pickerIndex]);
+    else if (e.key === 'Escape') pickerOpen = false;
+    else if (e.key === 'Backspace' && !attendeeQuery && selectedPeople.length) {
+      removeAttendee(selectedPeople.at(-1).person_id);
+    } else return;
+    if (e.key.startsWith('Arrow')) pickerOpen = true;
+    e.preventDefault();
+  }
+
+  let loadSeq = 0;
+
+  async function loadBrief() {
+    const seq = ++loadSeq;
     if (peopleIds.length === 0) {
       brief = null;
+      loading = false;
       return;
     }
     loading = true;
     try {
-      // No topic/focus → BRF-1 fast path.
-      brief = await api.getBriefing(peopleIds, meetingType);
+      // No topic/focus → BRF-1 fast path (no LLM).
+      const loaded = await api.getBriefing(peopleIds, meetingType);
+      if (seq !== loadSeq) return; // someone was added or removed meanwhile
+      brief = loaded;
+      // Fill in the Start Recording panel from the suggested_start block.
       title = brief.suggested_start?.title || '';
       selectedType = brief.suggested_start?.meeting_type || 'other';
       attendeesText = (brief.suggested_start?.attendee_labels || []).join(', ');
       carryNote = brief.suggested_start?.carry_forward_note || '';
     } catch (e) {
+      if (seq !== loadSeq) return;
+      brief = null;
       addToast(`Could not load briefing: ${e.message}`, 'error');
     } finally {
-      loading = false;
+      if (seq === loadSeq) loading = false;
     }
   }
 
@@ -105,46 +158,33 @@
       addToast(`Could not load people directory: ${e.message}`, 'error');
       allPeople = [];
     }
+    api.getConfig().then((c) => {
+      const config = c.config || c;
+      userName = config.user?.name || '';
+      loadDelay = config.brief?.summarize_with_llm ? 1500 : 0;
+    }, () => {});
     const byId = new Map(allPeople.map(p => [p.person_id, p]));
     selectedPeople = peopleIds.map(pid => byId.get(pid)).filter(Boolean);
 
-    if (peopleIds.length === 0) {
-      loading = false;
-      return;
-    }
-
-    loading = true;
-    try {
-      // First load — no topic / no focus → BRF-1 fast path (no LLM).
-      brief = await api.getBriefing(peopleIds, meetingType);
-      // Seed the Start Recording panel from the suggested_start block.
-      title = brief.suggested_start?.title || '';
-      selectedType = brief.suggested_start?.meeting_type || 'other';
-      attendeesText = (brief.suggested_start?.attendee_labels || []).join(', ');
-      carryNote = brief.suggested_start?.carry_forward_note || '';
-
-      // If topic/focus were supplied via URL, re-fetch with them.
-      if (topic || focusFromUrl.length) {
-        await regenerateWithTopic();
-      }
-    } catch (e) {
-      addToast(`Could not load briefing: ${e.message}`, 'error');
-    } finally {
-      loading = false;
-    }
+    await loadBrief();
+    // If topic/focus were supplied via URL, re-fetch with them.
+    if (brief && (topic || focusFromUrl.length)) await regenerateWithTopic();
   }
 
   async function regenerateWithTopic() {
     if (peopleIds.length === 0) return;
     regenerating = true;
+    const seq = loadSeq;
     try {
       const focusItems = parseFocusItems(focusText);
-      brief = await api.postBriefing({
+      const written = await api.postBriefing({
         peopleIds,
         type: meetingType,
         topic: topic.trim() || null,
         focusItems,
       });
+      if (seq !== loadSeq) return; // for other people than are selected now
+      brief = written;
       addToast('Brief regenerated', 'success');
     } catch (e) {
       addToast(`Could not regenerate: ${e.message}`, 'error');
@@ -209,11 +249,6 @@
     }
   }
 
-  function formatDate(iso) {
-    if (!iso) return '';
-    return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-  }
-
   function sparklinePath(points, width = 120, height = 30) {
     if (!points || points.length < 2) return '';
     const xs = points.map((_, i) => (i / (points.length - 1)) * width);
@@ -224,7 +259,7 @@
   onMount(load);
 </script>
 
-<div class="max-w-5xl mx-auto pb-40">
+<div class="max-w-5xl mx-auto pb-6">
   <h1 class="text-2xl font-semibold mb-1 text-[var(--text-primary)]">Pre-meeting briefing</h1>
   <p class="text-sm text-[var(--text-secondary)] mb-6">
     Everything you should know before you walk in, plus a shortcut to start recording.
@@ -252,14 +287,6 @@
             </button>
           </span>
         {/each}
-        <button
-          type="button"
-          onclick={reloadBriefForCurrentSelection}
-          disabled={loading}
-          class="px-2 py-1 text-xs rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] disabled:opacity-50"
-        >
-          Refresh
-        </button>
       </div>
     {:else}
       <p class="text-sm text-[var(--text-secondary)] mb-3">
@@ -271,30 +298,40 @@
       <input
         type="text"
         bind:value={attendeeQuery}
-        onfocus={() => (pickerOpen = true)}
-        onblur={() => setTimeout(() => (pickerOpen = false), 150)}
+        onfocus={() => { pickerOpen = true; pickerIndex = 0; }}
+        onclick={() => (pickerOpen = true)}
+        onblur={() => (pickerOpen = false)}
+        oninput={() => { pickerOpen = true; pickerIndex = 0; }}
+        onkeydown={handlePickerKey}
+        role="combobox"
+        aria-label="Add attendee"
+        aria-expanded={pickerOpen && filteredPeople.length > 0}
+        aria-controls="attendee-options"
+        aria-autocomplete="list"
+        aria-activedescendant={pickerOpen && filteredPeople[pickerIndex] ? `attendee-${pickerIndex}` : undefined}
         placeholder="Add attendee — search by name or email"
         class="w-full px-3 py-2 text-sm rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-primary)]"
       />
       {#if pickerOpen && filteredPeople.length > 0}
-        <ul class="absolute z-10 left-0 right-0 mt-1 max-h-72 overflow-y-auto bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg shadow-lg">
-          {#each filteredPeople as p}
-            <li>
-              <button
-                type="button"
-                onmousedown={(e) => { e.preventDefault(); addAttendee(p); }}
-                class="w-full text-left px-3 py-2 text-sm hover:bg-[var(--bg-surface-hover)] text-[var(--text-primary)]"
-              >
-                <span class="font-medium">{p.name}</span>
-                {#if p.email}<span class="text-xs text-[var(--text-secondary)] ml-2">{p.email}</span>{/if}
-              </button>
+        <ul id="attendee-options" role="listbox" aria-label="People" class="absolute z-20 left-0 right-0 mt-1 max-h-72 overflow-y-auto bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg shadow-lg">
+          {#each filteredPeople as p, i}
+            <!-- mousedown, because a click would first close the list -->
+            <li
+              id="attendee-{i}"
+              role="option"
+              aria-selected={i === pickerIndex}
+              onmousedown={(e) => { e.preventDefault(); addAttendee(p); }}
+              onmouseenter={() => (pickerIndex = i)}
+              class="px-3 py-2 text-sm cursor-pointer text-[var(--text-primary)] {i === pickerIndex ? 'bg-[var(--bg-surface-hover)]' : ''}"
+            >
+              <span class="font-medium">{p.name}</span>
+              {#if p.email}<span class="text-xs text-[var(--text-secondary)] ml-2">{p.email}</span>{/if}
             </li>
           {/each}
         </ul>
       {:else if pickerOpen && attendeeQuery.trim() && filteredPeople.length === 0}
         <div class="absolute z-10 left-0 right-0 mt-1 px-3 py-2 text-sm bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-[var(--text-secondary)]">
-          No matching person.
-          <a href="/people" class="text-[var(--accent)] hover:underline ml-1">Create one →</a>
+          No matching person. People are added when they are named in a meeting.
         </div>
       {/if}
     </div>
@@ -308,14 +345,27 @@
     </div>
   {:else if peopleIds.length === 0}
     <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-6">
-      <p class="text-[var(--text-primary)] font-medium mb-2">No attendees selected.</p>
+      <p class="text-[var(--text-primary)] font-medium mb-1">Who are you meeting?</p>
       <p class="text-sm text-[var(--text-secondary)]">
-        Add at least one attendee above to load their pre-meeting context.
+        Pick someone to see when you last met, what is still open and what was decided.
       </p>
+      {#if recentPeople.length}
+        <div class="mt-4 flex flex-wrap items-center gap-2">
+          <span class="text-xs text-[var(--text-muted)]">Recently met</span>
+          {#each recentPeople as p}
+            <button
+              type="button"
+              onclick={() => addAttendee(p)}
+              class="px-3 py-1 text-sm rounded-full border border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
+            >{p.name}</button>
+          {/each}
+        </div>
+      {/if}
     </div>
   {:else if !brief}
     <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-6">
-      <p class="text-[var(--text-secondary)]">No briefing data available.</p>
+      <p class="text-[var(--text-secondary)]">The brief could not be loaded.</p>
+      <button onclick={loadBrief} class="mt-2 text-sm text-[var(--accent)] hover:underline">Try again</button>
     </div>
   {:else}
     <!-- BRF-2 — Topic + focus input panel -->
@@ -343,7 +393,7 @@
             id="brief-focus"
             bind:value={focusText}
             rows="4"
-            placeholder={"Outstanding asks from Jon\nWhat did we decide about SLA penalties?\nMigration timeline updates"}
+            placeholder={"What is still open from last time?\nWhat did we decide about SLA penalties?\nMigration timeline updates"}
             class="w-full px-3 py-2 text-sm rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-primary)] font-mono"
           ></textarea>
         </div>
@@ -469,9 +519,9 @@
         <p class="text-sm text-[var(--text-secondary)]">
           Last met
           {#if brief.who_and_when_last.last_meeting_date}
-            on <strong class="text-[var(--text-primary)]">{formatDate(brief.who_and_when_last.last_meeting_date)}</strong>
+            on <strong class="text-[var(--text-primary)]">{formatDay(brief.who_and_when_last.last_meeting_date)}</strong>
           {/if}
-          — {brief.who_and_when_last.total_prior_meetings} prior meeting(s){#if brief.who_and_when_last.cadence}, cadence: <strong class="text-[var(--text-primary)]">{brief.who_and_when_last.cadence}</strong>{/if}.
+          — {countOf(brief.who_and_when_last.total_prior_meetings, 'meeting')} before{#if brief.who_and_when_last.cadence}, cadence: <strong class="text-[var(--text-primary)]">{brief.who_and_when_last.cadence}</strong>{/if}.
         </p>
       {/if}
       {#if brief.who_and_when_last.series}
@@ -499,7 +549,7 @@
                 <p class="text-[var(--text-primary)]">{c.description}</p>
                 <p class="text-xs text-[var(--text-secondary)] mt-0.5">
                   {#if c.owner}<span>{c.owner}</span>{/if}
-                  {#if c.due_date}<span> · due {c.due_date}</span>{/if}
+                  {#if c.due_date}<span> · due {formatDue(c)}</span>{/if}
                   {#if c.overdue}<span class="text-[var(--danger-text)] font-medium"> · overdue</span>{/if}
                 </p>
               </div>
@@ -522,8 +572,8 @@
             <li class="text-sm">
               <p class="text-[var(--text-primary)]">{t.text}</p>
               <p class="text-xs text-[var(--text-secondary)] mt-0.5">
-                Seen in {t.meeting_ids.length} meeting(s)
-                {#if t.last_mentioned} · last {formatDate(t.last_mentioned)}{/if}
+                Seen in {countOf(t.meeting_ids.length, 'meeting')}
+                {#if t.last_mentioned} · last {formatDay(t.last_mentioned)}{/if}
               </p>
             </li>
           {/each}
@@ -555,7 +605,7 @@
                 {/each}
               </svg>
               <div class="text-xs text-[var(--text-secondary)]">
-                {person.scores.length} meeting(s) · latest: <strong class="text-[var(--text-primary)]">{person.scores[person.scores.length - 1]?.sentiment}</strong>
+                {countOf(person.scores.length, 'meeting')} · latest: <strong class="text-[var(--text-primary)]">{person.scores[person.scores.length - 1]?.sentiment}</strong>
               </div>
             </div>
           {/each}
@@ -577,7 +627,7 @@
               <p class="text-[var(--text-primary)]">{d.description}</p>
               <p class="text-xs text-[var(--text-secondary)] mt-0.5">
                 {#if d.made_by}<span>{d.made_by}</span>{/if}
-                {#if d.date}<span> · {formatDate(d.date)}</span>{/if}
+                {#if d.date}<span> · {formatDay(d.date)}</span>{/if}
                 {#if d.rationale}<span> · {d.rationale}</span>{/if}
               </p>
             </li>
@@ -599,7 +649,7 @@
             <li class="text-sm border-l-2 border-accent/40 pl-3">
               <p class="text-[var(--text-primary)] leading-relaxed">{e.chunk_text}</p>
               <p class="text-xs text-[var(--text-secondary)] mt-1">
-                {e.title || 'Meeting'}{#if e.date} · {formatDate(e.date)}{/if}{#if e.chunk_type} · {e.chunk_type}{/if}
+                {e.title || 'Meeting'}{#if e.date} · {formatDay(e.date)}{/if}{#if e.chunk_type} · {e.chunk_type}{/if}
               </p>
             </li>
           {/each}
@@ -611,7 +661,7 @@
 
 <!-- 7. Start Recording — pinned footer panel -->
 {#if brief && !loading}
-  <div class="fixed bottom-0 left-0 right-0 bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] px-6 py-4 shadow-lg">
+  <div class="sticky -bottom-6 -mx-6 -mb-6 z-10 bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] px-6 py-4">
     <div class="max-w-5xl mx-auto">
       <div class="flex items-start gap-4 flex-wrap">
         <div class="flex-1 min-w-[240px]">

@@ -1,6 +1,6 @@
 <script>
   import MeetingTypeBadge from './MeetingTypeBadge.svelte';
-  import { formatDuration } from '$lib/format.js';
+  import { formatDay, formatDuration } from '$lib/format.js';
   import { getMeetingTypeDisplay } from '$lib/meetingTypes.js';
 
   /**
@@ -20,12 +20,6 @@
    * }}
    */
   let { meeting, view = 'list' } = $props();
-
-  function formatDate(dateStr) {
-    if (!dateStr) return '';
-    const d = new Date(dateStr);
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  }
 
   function truncateAttendees(attendees, max = 3) {
     if (!attendees || attendees.length === 0) return '';
@@ -55,7 +49,7 @@
       {meeting.title || 'Untitled Meeting'}
     </h3>
     <span class="text-sm text-[var(--text-secondary)] whitespace-nowrap shrink-0">
-      {formatDate(meeting.date)}
+      {formatDay(meeting.date)}
     </span>
   </div>
 

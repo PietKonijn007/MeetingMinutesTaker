@@ -36,6 +36,13 @@
     }
   }
 
+  function clear() {
+    clearTimeout(debounceTimer);
+    value = '';
+    onSearch?.('');
+    inputEl?.focus();
+  }
+
   // Cmd+K global shortcut
   $effect(() => {
     if (!browser) return;
@@ -70,11 +77,24 @@
              focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent
              transition-all duration-150"
     />
-    <kbd class="absolute right-3 top-1/2 -translate-y-1/2 hidden sm:inline-flex items-center gap-0.5
-               px-1.5 py-0.5 bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)]
-               rounded text-xs text-[var(--text-muted)] font-mono">
-      <span class="text-xs">&#8984;</span>K
-    </kbd>
+    {#if value}
+      <button
+        type="button"
+        onclick={clear}
+        aria-label="Clear search"
+        class="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    {:else}
+      <kbd class="absolute right-3 top-1/2 -translate-y-1/2 hidden sm:inline-flex items-center gap-0.5
+                 px-1.5 py-0.5 bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)]
+                 rounded text-xs text-[var(--text-muted)] font-mono">
+        <span class="text-xs">&#8984;</span>K
+      </kbd>
+    {/if}
   </div>
 
   {#if filters.length > 0}
