@@ -979,7 +979,7 @@ Open [http://localhost:8080](http://localhost:8080) in your browser. The API doc
 | Page | URL | What it shows |
 |------|-----|---------------|
 | **Onboarding** | `/onboarding` | 11 diagnostic checks with per-check retry and copy-paste fix hints. Auto-opens on first visit when the `meetings` table is empty. |
-| **Meetings** | `/` | Calendar view with day list and inline meeting detail. Filter by type, search. |
+| **Meetings** | `/` | All meetings, newest first, or a month calendar, with the selected meeting beside it. Search. |
 | **Meeting Detail** | `/meeting/:id` | Full minutes, transcript with audio player, action items, decisions, tags. **Export dropdown** (Markdown / PDF / DOCX / Obsidian) next to the Regenerate button. Shows "Part of series: ... →" when the meeting belongs to a recurring series. |
 | **Action Items** | `/actions` | The tracked-actions view. Confirmed / Proposed / All chip filter (defaults to Confirmed), plus owner, status, and overdue filters. Check items off, or switch to Proposed to triage extractions waiting for review. |
 | **Decisions** | `/decisions` | Chronological log of all decisions, grouped by date. |
@@ -1001,19 +1001,18 @@ Open [http://localhost:8080](http://localhost:8080) in your browser. The API doc
 - **Search**: Global search bar in the top bar. Press `Cmd+K` (or `Ctrl+K`) from anywhere to focus it. Results open on the Meetings page, and the search is part of the address (`/?q=…`), so refresh and Back keep it.
 - **Dark mode**: Toggle via the sun/moon icon in the top-right corner. Follows your system preference on first visit.
 
-### 7.4 Meetings page (Calendar View)
+### 7.4 Meetings page
 
-The default landing page is a calendar-first view with two panels:
+The home page shows your meetings on the left and the selected one on the right, with its full minutes, transcript and actions. The newest meeting is open when you arrive.
 
-- **Left panel**: A search bar at the top for full-text search across all meetings, followed by a month calendar with colored dots on days that have meetings. Below the calendar, either search results or a list of meetings for the selected day. Click any day to see its meetings.
-- **Right panel**: Meeting detail rendered inline — clicking a meeting in the day list (or a search result) shows its full minutes, transcript, and actions without navigating away from the page.
+**List** is the default view: all meetings, newest first, under **Today**, **Yesterday**, **This week** and then by month. Each row shows the title, type, duration, people, the first line of the summary and how many actions are waiting for review. Scroll down to load older ones.
 
-Search features in the calendar view:
-- **Search bar**: Type a query above the calendar to search across all meetings. Results replace the day list and show title, date, type badge, and snippet.
-- **Debounced search**: Results update automatically after 300ms of no typing.
-- **Click to view**: Click any search result to load the meeting detail in the right panel.
-- **All results**: The heading shows how many meetings match; **Show more** loads the next 50.
-- **Clear search**: Click the X button or the "Clear" link to return to the normal calendar view.
+**Calendar** shows a month with colored dots on days that have meetings. Click a day to see its meetings. It opens on the month of the selected meeting. The app remembers which view you used last.
+
+- **Search**: Type in the box above the list to search all meetings. Results appear while you type, with the matching text, and replace the list. The heading shows how many meetings match; **Show more** loads the next 50. Click the X or **Clear** to go back.
+- **Keyboard**: `J` / `K` move down and up in the list, `Enter` opens the meeting. Once you are in the list, the arrow keys work too.
+- **Upload transcript**: Adds a meeting from a transcript file, on the date you choose.
+- **Narrow windows** show the list or the meeting, not both. **All meetings** or `Esc` goes back to the list.
 
 ### 7.5 Meeting detail page
 
@@ -1133,7 +1132,7 @@ Changes are saved when you click the Save button at the bottom.
 | `Cmd+K` / `Ctrl+K` | Focus global search |
 | `⌥⇧R` / `Alt+Shift+R` | Start or stop recording, on any page |
 | `Esc` | Close modal / clear search / go back |
-| `J` / `K` | Navigate down/up in meeting list |
+| `J` / `K` | Move down/up in the meeting list (also `↓` / `↑` once in the list) |
 | `Enter` | Open selected meeting |
 | `Space` | Play/pause audio (on transcript tab) |
 | `←` / `→` | Seek audio +/- 5 seconds |

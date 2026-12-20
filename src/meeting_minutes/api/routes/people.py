@@ -23,6 +23,7 @@ from meeting_minutes.system3.db import (
     PersonORM,
     meeting_attendees,
 )
+from meeting_minutes.system3.storage import NEWEST_FIRST
 
 router = APIRouter(prefix="/api/people", tags=["people"])
 
@@ -165,7 +166,7 @@ def person_meetings(
         session.query(MeetingORM)
         .join(meeting_attendees, MeetingORM.meeting_id == meeting_attendees.c.meeting_id)
         .filter(meeting_attendees.c.person_id == person_id)
-        .order_by(MeetingORM.date.desc())
+        .order_by(*NEWEST_FIRST)
     )
 
     total = query.count()

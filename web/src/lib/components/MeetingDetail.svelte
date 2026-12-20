@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { api } from '$lib/api.js';
   import MeetingTypeBadge from './MeetingTypeBadge.svelte';
@@ -17,8 +18,12 @@
   import { addToast } from '$lib/stores/toasts.js';
   import { formatDuration } from '$lib/format.js';
 
-  /** @type {{ meetingId: string }} */
-  let { meetingId, onDelete = null } = $props();
+  /** @type {{
+   *   meetingId: string,
+   *   onDelete?: (id: string) => void,
+   *   onChange?: (change: object) => void  // what a list beside this shows
+   * }} */
+  let { meetingId, onDelete = null, onChange = null } = $props();
 
   let meeting = $state(null);
   let transcript = $state(null);
@@ -124,22 +129,23 @@
   async function loadMeetingSeries(id) {
     try {
       const payload = await api.getMeetingSeries(id);
-      meetingSeries = payload.series || null;
+      if (id === meetingId) meetingSeries = payload.series || null;
     } catch {
-      meetingSeries = null;
+      if (id === meetingId) meetingSeries = null;
     }
   }
 
   async function loadSpeakerSuggestions(id) {
     try {
       const payload = await api.getSpeakerSuggestions(id);
+      if (id !== meetingId) return;
       const map = {};
       for (const s of payload.suggestions || []) {
         if (s.cluster_id) map[s.cluster_id] = s;
       }
       speakerSuggestions = map;
     } catch (e) {
-      speakerSuggestions = {};
+      if (id === meetingId) speakerSuggestions = {};
     }
   }
 
@@ -514,6 +520,18 @@
   );
   let bulkReviewing = $state(false);
 
+  // Keep a list beside this meeting in step with changes made here.
+  $effect(() => {
+    if (!meeting) return;
+    const change = {
+      id: meeting.meeting_id,
+      title: meeting.title,
+      type: meeting.type,
+      proposed_action_count: proposedActions.length,
+    };
+    untrack(() => onChange?.(change));
+  });
+
   async function bulkReview({ confirm = [], reject = [] } = {}) {
     if (!meeting?.meeting_id || (!confirm.length && !reject.length)) return;
     bulkReviewing = true;
@@ -611,6 +629,7 @@
     showAllAttendees = false;
     try {
       const raw = await api.getMeeting(id);
+      if (id !== meetingId) return; // another meeting was opened meanwhile
       meeting = {
         ...raw,
         type: raw.meeting_type,
@@ -664,18 +683,20 @@
       // Reset expanded discussion topics on new meeting load
       expandedTopics = new Set();
     } catch (e) {
+      if (id !== meetingId) return;
       console.error('Failed to load meeting:', e);
       addToast('Failed to load meeting', 'error');
     } finally {
-      loading = false;
+      if (id === meetingId) loading = false;
     }
   }
 
   async function loadTranscript(id) {
     try {
-      transcript = await api.getTranscript(id);
+      const loaded = await api.getTranscript(id);
+      if (id === meetingId) transcript = loaded;
     } catch (e) {
-      if (meeting?.transcript_text) {
+      if (id === meetingId && meeting?.transcript_text) {
         transcript = { full_text: meeting.transcript_text, segments: [] };
       }
     }
@@ -683,9 +704,10 @@
 
   async function loadAnalytics(id) {
     try {
-      analytics = await api.getAnalytics(id);
+      const loaded = await api.getAnalytics(id);
+      if (id === meetingId) analytics = loaded;
     } catch (e) {
-      analytics = null;
+      if (id === meetingId) analytics = null;
     }
   }
 

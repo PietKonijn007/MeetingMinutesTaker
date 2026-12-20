@@ -26,6 +26,12 @@ from meeting_minutes.system3.db import (
 )
 
 
+# Most meetings have a date without a time. created_at puts those of one day in
+# order, and the id makes the order certain, so that paging never skips or
+# repeats a meeting.
+NEWEST_FIRST = (MeetingORM.date.desc(), MeetingORM.created_at.desc(), MeetingORM.meeting_id)
+
+
 class MeetingFilters:
     def __init__(
         self,
@@ -206,7 +212,7 @@ class StorageEngine:
             if filters.before_date:
                 query = query.filter(MeetingORM.date <= filters.before_date)
 
-        query = query.order_by(MeetingORM.date.desc())
+        query = query.order_by(*NEWEST_FIRST)
         return query.offset(offset).limit(limit).all()
 
     def delete_meeting(self, meeting_id: str) -> bool:

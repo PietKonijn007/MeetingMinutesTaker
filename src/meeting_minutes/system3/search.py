@@ -151,7 +151,8 @@ class SearchEngine:
         conditions: list[str] = []
         params: dict = {}
         source = "meetings m"
-        rank, snippet, order = "0.0", "''", "m.date DESC"
+        newest_first = "m.date DESC, m.created_at DESC, m.meeting_id"  # see storage.NEWEST_FIRST
+        rank, snippet, order = "0.0", "''", newest_first
 
         if query.fts_query.strip():
             match = to_match_expression(query.fts_query)
@@ -163,7 +164,7 @@ class SearchEngine:
             params["match"] = match
             # Lower bm25 is better. Ranking happens before LIMIT, so the best
             # match is on the first page however old it is.
-            rank, order = "meetings_fts.rank", "meetings_fts.rank, m.date DESC"
+            rank, order = "meetings_fts.rank", f"meetings_fts.rank, {newest_first}"
             # -1: take the excerpt from whichever column matched.
             snippet = "snippet(meetings_fts, -1, '<b>', '</b>', '...', 20)"
 

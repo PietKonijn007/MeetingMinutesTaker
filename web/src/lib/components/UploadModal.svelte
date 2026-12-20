@@ -11,6 +11,7 @@
   // Form state
   let file = $state(null);
   let title = $state('');
+  let dateValue = $state('');  // starts at `date`
   let timeValue = $state('');
   let attendees = $state('');
   let meetingType = $state('');
@@ -31,6 +32,7 @@
       // Reset form
       file = null;
       title = '';
+      dateValue = date;
       timeValue = '';
       attendees = '';
       meetingType = '';
@@ -115,7 +117,7 @@
       const formData = new FormData();
       formData.append('file', file);
       formData.append('title', title || file.name.replace(/\.[^.]+$/, ''));
-      formData.append('date', date);
+      formData.append('date', dateValue || date);
       formData.append('meeting_time', timeValue);
       formData.append('attendees', attendees);
       formData.append('meeting_type', meetingType);
@@ -226,17 +228,17 @@
           />
         </div>
 
-        <!-- Date (read-only) + Time -->
+        <!-- Date + Time -->
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label for="upload-date" class="block text-xs font-medium text-[var(--text-muted)] mb-1">Date</label>
             <input
               id="upload-date"
-              type="text"
-              value={date}
-              readonly
-              class="w-full px-3 py-2 text-sm bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] rounded-lg
-                     text-[var(--text-secondary)] cursor-not-allowed"
+              type="date"
+              bind:value={dateValue}
+              class="w-full px-3 py-2 text-sm bg-[var(--bg-base)] border border-[var(--border-subtle)] rounded-lg
+                     text-[var(--text-primary)]
+                     focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
             />
           </div>
           <div>
