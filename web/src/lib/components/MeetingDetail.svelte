@@ -85,10 +85,11 @@
 
   // "Add context" tab: external notes, invite / participants, attachments.
   let storedInvite = $state(null);        // { invite, participants }
-  let inviteUseTitle = $state(false);
+  let inviteUseTitle = $state(true);
   let applyingInvite = $state(false);
   let attachmentCount = $state(0);
   let openContext = $state({ notes: false, invite: false, files: false });
+  let inviteBox = $state(null);           // InviteBox, for edit()
 
   async function loadInvite(id) {
     try {
@@ -131,10 +132,10 @@
     tabBar?.querySelector(`[data-tab="${activeTab}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
 
-  async function applyInviteHere(inv) {
+  async function applyInviteHere(inv, { replace = false } = {}) {
     applyingInvite = true;
     try {
-      const res = await api.applyInvite(meetingId, inv, { useTitle: inviteUseTitle, regenerate: true });
+      const res = await api.applyInvite(meetingId, inv, { useTitle: inviteUseTitle, regenerate: true, replace });
       await loadInvite(meetingId);
       if (res.regen_status === 'processing') {
         addToast('Regenerating minutes with the invite…', 'info');
@@ -1503,7 +1504,10 @@
                   {#if storedInvite.invite.attendees?.length}· {storedInvite.invite.attendees.length} invited{/if}</p>
               {/if}
               {#if storedInvite.participants?.length}
-                <p><span class="text-[var(--text-muted)]">Joined:</span> {storedInvite.participants.join(', ')}</p>
+                <p><span class="text-[var(--text-muted)]">Joined:</span> {storedInvite.participants.join(', ')}
+                  <button type="button"
+                          onclick={() => inviteBox?.edit('participants', { attendees: storedInvite.participants.map((name) => ({ name, email: null })) })}
+                          class="ml-1 text-[var(--accent)] hover:underline">Edit</button></p>
               {/if}
             </div>
           {/if}
@@ -1512,6 +1516,7 @@
             Use the invite's title as the meeting title (unless you set one yourself)
           </label>
           <InviteBox
+            bind:this={inviteBox}
             applyLabel={applyingInvite ? 'Applying…' : 'Apply & regenerate minutes'}
             busy={applyingInvite || meeting.regen_status === 'processing'}
             onapply={applyInviteHere}

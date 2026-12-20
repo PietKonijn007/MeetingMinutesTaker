@@ -272,7 +272,7 @@ async def test_pipeline_uses_the_pasted_invite(tmp_path, monkeypatch):
         return "interview", 0.9, ""
 
     async def rename(**kwargs):
-        sent["rename_context"] = kwargs["attachment_context"]
+        sent["rename_context"] = kwargs["roster"]
         return {}
 
     async def structured(self, prompt, system_prompt="", tool_definition=None):
@@ -298,3 +298,45 @@ async def test_pipeline_uses_the_pasted_invite(tmp_path, monkeypatch):
     assert sent["calendar_title"] == "Zoom Interview for SE - 1234"
     assert "Chen Li" in sent["rename_context"] and "Alice Martin" in sent["rename_context"]
     assert "## Meeting Invite" in sent["prompt"] and "Pipeline review" in sent["prompt"]
+
+
+def test_apply_participants_replace_overwrites_stored_list(tmp_path):
+    apply_to_meeting(tmp_path, "m1", InviteData(kind="participants", attendees=[
+        InvitePerson(name="Matthias Wasser"), InvitePerson(name="Jurgen Hofkens")]))
+    sidecar = apply_to_meeting(tmp_path, "m1", InviteData(kind="participants", attendees=[
+        InvitePerson(name="Rodney"), InvitePerson(name="Jurgen Hofkens")]), replace=True)
+    assert sidecar["participants"] == ["Rodney", "Jurgen Hofkens"]
+
+
+def test_transcript_sample_adds_later_lines_naming_people():
+    from meeting_minutes.system2.speaker_rename import build_transcript_sample
+
+    segments = [{"start": i, "speaker": "SPEAKER_00", "text": "filler " * 20} for i in range(60)]
+    segments.append({"start": 1820, "speaker": "SPEAKER_00", "text": "thanks Rodney, really appreciate it"})
+    sample = build_transcript_sample(segments, max_chars=500, names=["Rodney", "Jurgen Hofkens"])
+    assert "[30:20] SPEAKER_00: thanks Rodney" in sample
+    assert "thanks Rodney" not in build_transcript_sample(segments, max_chars=500)
+
+
+def test_roster_alone_reaches_the_rename_prompt():
+    import asyncio
+    from types import SimpleNamespace
+
+    from meeting_minutes.system2.speaker_rename import infer_speaker_names
+
+    calls = []
+
+    class FakeLLM:
+        async def generate(self, prompt, system_prompt=""):
+            calls.append(prompt)
+            return SimpleNamespace(text='{"SPEAKER_00": "Jurgen Hofkens", "SPEAKER_01": "Rodney"}')
+
+    mapping = asyncio.run(infer_speaker_names(
+        llm=FakeLLM(), current_labels=["SPEAKER_00", "SPEAKER_01"],
+        transcript_sample="SPEAKER_00: thanks Rodney", external_notes="",
+        roster="## People who joined the call\n- Rodney\n- Jurgen Hofkens",
+        recorder_name="Jurgen Hofkens",
+    ))
+    assert mapping == {"SPEAKER_00": "Jurgen Hofkens", "SPEAKER_01": "Rodney"}
+    assert "D. Who was in the meeting" in calls[0]
+    assert "recorded by Jurgen Hofkens" in calls[0]

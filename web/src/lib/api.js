@@ -309,10 +309,11 @@ export const api = {
     });
   },
   getMeetingInvite: (meetingId) => request(`/meetings/${meetingId}/invite`),
-  applyInvite: (meetingId, invite, { useTitle = true, regenerate = false } = {}) =>
+  // replace: participants only, the list becomes exactly these names.
+  applyInvite: (meetingId, invite, { useTitle = true, regenerate = false, replace = false } = {}) =>
     request(`/meetings/${meetingId}/invite`, {
       method: 'POST',
-      body: JSON.stringify({ invite, use_title: useTitle, regenerate }),
+      body: JSON.stringify({ invite, use_title: useTitle, regenerate, replace }),
     }),
 
   addLinkAttachment: (meetingId, { url, title = '', caption = '' }) =>

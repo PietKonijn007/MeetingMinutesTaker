@@ -30,6 +30,8 @@ class InviteApplyRequest(BaseModel):
     # Rebuild the minutes with the new data (meeting page). Ignored while
     # the meeting has no transcript yet, e.g. during recording.
     regenerate: bool = False
+    # Participants only: replace the stored list instead of adding to it.
+    replace: bool = False
 
 
 @router.post("/api/invite/parse", response_model=InviteData,
@@ -78,7 +80,8 @@ async def apply_meeting_invite(
     if will_regen and read_sidecar(data_dir, meeting_id).get("regen_status") == regen.STATUS_PROCESSING:
         raise HTTPException(status_code=409, detail="A regeneration is already in progress")
 
-    sidecar = apply_to_meeting(data_dir, meeting_id, body.invite, use_title=body.use_title)
+    sidecar = apply_to_meeting(data_dir, meeting_id, body.invite, use_title=body.use_title,
+                               replace=body.replace)
     if will_regen:
         regen.set_status(data_dir, meeting_id, regen.STATUS_PROCESSING)
         regen.schedule_background_regen(config, meeting_id)

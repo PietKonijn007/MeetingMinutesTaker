@@ -910,12 +910,11 @@ class PipelineOrchestrator:
         # ready attachment summary, ask the LLM to map labels using the
         # attachments as supplementary evidence. Best-effort — failures
         # log and let generation proceed with the original labels.
-        from meeting_minutes.invite import render_rename_context
+        from meeting_minutes.invite import candidate_names, render_rename_context
         from meeting_minutes.language import read_sidecar as _read_invite_sidecar
 
-        invite_rename_context = render_rename_context(
-            _read_invite_sidecar(self._data_dir, meeting_id)
-        )
+        _invite_sidecar = _read_invite_sidecar(self._data_dir, meeting_id)
+        invite_rename_context = render_rename_context(_invite_sidecar)
         if invite_rename_context or (attachment_entries and any(
             e.summary_status == "ready" and e.summary.strip()
             for e in attachment_entries
@@ -933,25 +932,27 @@ class PipelineOrchestrator:
                 ]
                 generic = [l for l in all_labels if l.startswith("SPEAKER_")]
                 if generic:
-                    sample = build_transcript_sample(segments)
+                    recorder = resolve_user_name(self._config)
+                    sample = build_transcript_sample(
+                        segments,
+                        names=candidate_names(_invite_sidecar) + ([recorder] if recorder else []),
+                    )
                     # gen_config isn't bound yet at this point — the
                     # template-routing block sets it lower down — so go
                     # straight at the underlying config.
                     rename_llm = LLMClient(self._config.generation.llm)
                     rename_context = (
-                        _att.pipeline_integration.render_for_speaker_rename(attachment_entries)
+                        _att.render_for_speaker_rename(attachment_entries)
                         if attachment_entries else ""
                     )
-                    if invite_rename_context:
-                        rename_context = (
-                            f"{invite_rename_context}\n\n{rename_context}".strip()
-                        )
                     mapping = await infer_speaker_names(
                         llm=rename_llm,
                         current_labels=generic,
                         transcript_sample=sample,
                         external_notes="",
                         attachment_context=rename_context,
+                        roster=invite_rename_context,
+                        recorder_name=recorder,
                     )
                     if mapping:
                         apply_speaker_mapping(self._data_dir, meeting_id, mapping)
@@ -963,6 +964,12 @@ class PipelineOrchestrator:
                             f"  Speaker rename from invite/attachments: "
                             f"{len(mapping)} label(s) mapped — {mapping}",
                             "cyan",
+                        )
+                    else:
+                        _console(
+                            "  Speaker rename from invite/attachments: no label could be "
+                            "matched to a name — name the speakers by hand",
+                            "yellow",
                         )
             except Exception as exc:  # noqa: BLE001
                 self._logger.warning(
