@@ -96,7 +96,7 @@ Active item has accent-colored left border and tinted background.
 
 - **Left**: App logo/icon + "Meeting Minutes" title (clickable → home)
 - **Center**: Global search input (always visible on desktop, icon-only on mobile that expands)
-- **Right**: Dark mode toggle, settings gear, recording status indicator (pulsing red dot when active)
+- **Right**: Record button, dark mode toggle, settings gear. While recording, a bar below the top bar shows time, sound level and Stop on every page
 
 ---
 
@@ -818,7 +818,7 @@ web/
 | Shortcut | Action |
 |----------|--------|
 | `Cmd+K` / `Ctrl+K` | Focus global search (command palette) |
-| `Cmd+R` / `Ctrl+R` | Toggle recording start/stop |
+| `⌥⇧R` / `Alt+Shift+R` | Toggle recording start/stop (`Cmd+R` would block reloading the page) |
 | `Esc` | Close modal / clear search / navigate back |
 | `J` / `K` | Navigate down/up in meeting list |
 | `Enter` | Open selected meeting |

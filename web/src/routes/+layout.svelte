@@ -6,6 +6,7 @@
   import { onMount } from 'svelte';
   import { authHeaders } from '$lib/api.js';
   import SearchBar from '$lib/components/SearchBar.svelte';
+  import RecordingBar from '$lib/components/RecordingBar.svelte';
   import Toast from '$lib/components/Toast.svelte';
   import { toasts } from '$lib/stores/toasts.js';
   import { goto } from '$app/navigation';
@@ -60,6 +61,26 @@
     });
   }
 
+  const isMac = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(navigator.platform);
+  const recordShortcut = isMac ? '⌥⇧R' : 'Alt+Shift+R';
+
+  // The Record page does the starting: it knows the device and language, and
+  // shows the warning when disk space is low.
+  function startRecording() {
+    if ($recording.meetingId || $recording.busy) return;
+    recording.requestStart();
+    goto('/record');
+  }
+
+  function handleShortcut(e) {
+    // By position (code): with Option held, `key` is a special character.
+    if (e.code !== 'KeyR' || !e.altKey || !e.shiftKey || e.metaKey || e.ctrlKey) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if ($recording.meetingId) recording.stop();
+    else startRecording();
+  }
+
   async function maybeRedirectToOnboarding() {
     // ONB-1 — only on the root path and only if the user hasn't dismissed
     // onboarding this session.
@@ -100,6 +121,8 @@
     };
   });
 </script>
+
+<svelte:window onkeydown={handleShortcut} />
 
 <div class="flex h-screen overflow-hidden">
   <!-- Sidebar -->
@@ -225,12 +248,17 @@
       </div>
 
       <div class="flex items-center gap-2 ml-auto">
-        <!-- Recording indicator -->
-        {#if $recording.state === 'recording'}
-          <a href="/record" class="flex items-center gap-2 px-2.5 py-1 rounded-full bg-red-500/10 text-red-500 text-xs font-medium">
-            <span class="w-2 h-2 rounded-full bg-red-500 recording-pulse"></span>
-            Recording
-          </a>
+        {#if $recording.known && !$recording.meetingId}
+          <button
+            onclick={startRecording}
+            disabled={$recording.busy || $recording.startRequested}
+            title="Start recording ({recordShortcut})"
+            class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium text-[var(--text-primary)]
+                   border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)] transition-colors disabled:opacity-50"
+          >
+            <span class="w-2.5 h-2.5 rounded-full bg-red-500" aria-hidden="true"></span>
+            Record
+          </button>
         {/if}
 
         <!-- Dark mode toggle -->
@@ -256,6 +284,10 @@
         </a>
       </div>
     </header>
+
+    {#if $recording.meetingId}
+      <RecordingBar shortcut={recordShortcut} />
+    {/if}
 
     <!-- Content -->
     <main class="flex-1 overflow-y-auto p-6">

@@ -1,9 +1,11 @@
 <script>
-  import { onMount, onDestroy, tick } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { browser } from '$app/environment';
   import { marked } from 'marked';
   import DOMPurify from 'dompurify';
-  import { api, authHeaders } from '$lib/api.js';
+  import { api } from '$lib/api.js';
+  import { formToBody, loadForm, probablyComplete, splitNames, storeForm } from '$lib/recordForm.js';
+  import { recording } from '$lib/stores/recording.js';
   import { addToast } from '$lib/stores/toasts.js';
   import { MEETING_TYPE_GROUPS } from '$lib/meetingTypes.js';
   import ConfirmModal from '$lib/components/ConfirmModal.svelte';
@@ -11,10 +13,7 @@
   import InviteBox from '$lib/components/InviteBox.svelte';
   import PipelineJobs from '$lib/components/PipelineJobs.svelte';
 
-  // sessionStorage keys — survive tab navigation while the recording is in
-  // flight, cleared once the user pushes Stop. Scoped to a single browser
-  // session so they never leak across days.
-  const FORM_KEY = 'record-form-v1';
+  // localStorage keys for preferences; what is typed lives in recordForm.js
   const VIEW_KEY = 'record-notes-preview-v1';  // boolean — show rendered preview pane
   const SIZE_KEY = 'record-notes-size-v1';   // { width, height } in px
 
@@ -27,8 +26,6 @@
   // "auto" and silently override the language picked at start.
   let languageChangedWhileRecording = $state(false);
   let startingRecording = $state(false);
-  let stoppingRecording = $state(false);
-  let cancellingRecording = $state(false);
   // Confirm step before discarding the recording — destructive, no undo.
   let cancelConfirmOpen = $state(false);
 
@@ -52,25 +49,21 @@
   let customInstructions = $state('');
   // User-picked meeting type override. Empty string = auto-classify.
   let selectedMeetingType = $state('');
-  let levelHistory = $state(new Array(24).fill(0));
   let refreshingDevices = $state(false);
   let devicePollTimer = $state(null);
 
-  // Recording state — pushed via WebSocket
-  let recState = $state('idle');
-  let recElapsed = $state(0);
-  let recLevel = $state(0);
-  let recMeetingId = $state(null);
-  // Seconds until an automatic stop because of silence; null = no warning.
-  let recStopsIn = $state(null);
-  let draftTimer = null;
+  // The recording that the form below belongs to. Until it matches the running
+  // one, nothing is saved: this page may not know yet what was typed for it.
+  let formFor = $state(null);
+  // The status changes several times a second. These only change when their
+  // value does, so the $effects below don't run for every sound level.
+  let activeId = $derived($recording.meetingId);
+  let statusKnown = $derived($recording.known);
+  let startRequested = $derived($recording.startRequested);
   // Invite / participant data pasted before the recording has a meeting ID.
   // Applied as soon as recording starts.
   let pendingInvites = $state([]);
   let appliedInvites = $state([]);   // short labels shown under the box
-
-  // Active pipeline jobs — pushed via WebSocket
-  let activePipelines = $state([]);
 
   // When true, the editor sits side-by-side with a live rendered markdown
   // preview. When false, the textarea takes the full row (raw markdown only).
@@ -89,51 +82,17 @@
   let notesEditorEl = $state(null);
   let notesPointerDownSize = null;
 
-  // WebSocket connection for real-time push updates
-  let ws = null;
-  let wsReconnectTimer = null;
-  // Set when leaving the page. Without it the connection comes back, and this
-  // page keeps reacting to recordings (and clearing the form) in the background.
-  let leftPage = false;
-
   // ───────────────────────── persistence helpers ─────────────────────────
-  // We intentionally use sessionStorage (not localStorage) for the form
-  // fields so they vanish when the browser session ends — they are tied to
-  // an in-flight recording, not the user account. notesPreview and notesSize
-  // are user preferences, so those go in localStorage.
+  // The form is kept per browser tab (recordForm.js); notesPreview and
+  // notesSize are user preferences, so those go in localStorage.
 
-  function saveForm() {
-    if (!browser) return;
-    try {
-      sessionStorage.setItem(FORM_KEY, JSON.stringify({
-        meetingTitle,
-        speakerNames,
-        speakersComplete,
-        meetingNotes,
-        customInstructions,
-        selectedMeetingType,
-      }));
-    } catch {}
-  }
-
-  function clearForm() {
-    if (!browser) return;
-    try { sessionStorage.removeItem(FORM_KEY); } catch {}
-  }
-
-  function restoreForm() {
-    if (!browser) return;
-    try {
-      const raw = sessionStorage.getItem(FORM_KEY);
-      if (!raw) return;
-      const data = JSON.parse(raw);
-      if (typeof data.meetingTitle === 'string') meetingTitle = data.meetingTitle;
-      if (typeof data.speakerNames === 'string') speakerNames = data.speakerNames;
-      if (typeof data.speakersComplete === 'boolean') speakersComplete = data.speakersComplete;
-      if (typeof data.meetingNotes === 'string') meetingNotes = data.meetingNotes;
-      if (typeof data.customInstructions === 'string') customInstructions = data.customInstructions;
-      if (typeof data.selectedMeetingType === 'string') selectedMeetingType = data.selectedMeetingType;
-    } catch {}
+  function applyForm(data) {
+    if (typeof data.meetingTitle === 'string') meetingTitle = data.meetingTitle;
+    if (typeof data.speakerNames === 'string') speakerNames = data.speakerNames;
+    if (typeof data.speakersComplete === 'boolean') speakersComplete = data.speakersComplete;
+    if (typeof data.meetingNotes === 'string') meetingNotes = data.meetingNotes;
+    if (typeof data.customInstructions === 'string') customInstructions = data.customInstructions;
+    if (typeof data.selectedMeetingType === 'string') selectedMeetingType = data.selectedMeetingType;
   }
 
   function restorePrefs() {
@@ -175,12 +134,18 @@
     return browser ? DOMPurify.sanitize(raw) : raw;
   });
 
-  // Sync form changes → sessionStorage. Gated on `hydrated` so the first
-  // $effect run (with empty $state values) doesn't clobber a saved form.
+  function currentForm() {
+    return {
+      meetingTitle, speakerNames, speakersComplete, meetingNotes,
+      customInstructions, selectedMeetingType,
+    };
+  }
+
+  // Keep the form while visiting other pages. Not before the first status has
+  // arrived: until then this page can't tell whose form it is.
   $effect(() => {
-    void meetingTitle; void speakerNames; void speakersComplete;
-    void meetingNotes; void customInstructions; void selectedMeetingType;
-    if (hydrated) saveForm();
+    const form = { ...currentForm(), meetingId: formFor };
+    if (hydrated && statusKnown && formFor === activeId) storeForm(form);
   });
 
   $effect(() => {
@@ -188,101 +153,47 @@
     if (hydrated) savePrefs();
   });
 
-  async function connectWebSocket() {
-    if (typeof window === 'undefined') return;
-    if (leftPage || (ws && ws.readyState <= 1)) return; // already open or connecting
+  // Follow the recording, also when it starts or ends on another page.
+  $effect(() => {
+    const id = activeId;
+    untrack(() => followRecording(id));
+  });
 
-    let token;
-    try {
-      const res = await fetch('/api/security/ws-token', {
-        method: 'POST',
-        headers: { ...authHeaders() },
-      });
-      if (!res.ok) throw new Error(`ws-token HTTP ${res.status}`);
-      token = (await res.json()).token;
-    } catch (e) {
-      wsReconnectTimer = setTimeout(connectWebSocket, 3000);
+  async function followRecording(id) {
+    if (id === formFor) return;
+    if (!id) {
+      resetForm();
       return;
     }
-    if (leftPage) return;
-
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const host = window.location.host;
-    const url = `${protocol}//${host}/ws/recording?token=${encodeURIComponent(token)}`;
-
-    try {
-      ws = new WebSocket(url);
-    } catch (e) {
-      wsReconnectTimer = setTimeout(connectWebSocket, 3000);
+    if (startingRecording) { // started here: what was filled in before counts
+      formFor = id;
       return;
     }
-
-    ws.onmessage = (event) => {
+    selectedLanguage = $recording.language || 'auto';
+    const typed = loadForm();
+    if (typed?.meetingId === id) {
+      applyForm(typed);
+    } else {
+      // Typed in another tab, or before this tab was closed and reopened.
       try {
-        const data = JSON.parse(event.data);
-
-        // Update recording state (don't override during transitions)
-        if (data.recording && !startingRecording && !stoppingRecording && !cancellingRecording) {
-          // Ended without this page asking for it: silence, full disk or a
-          // server restart. What was typed is already saved with the meeting.
-          const endedByItself = recState === 'recording' && data.recording.state !== 'recording';
-          // Opened while a recording runs: show the language it was started with.
-          if (recState !== 'recording' && data.recording.state === 'recording') {
-            selectedLanguage = data.recording.language || 'auto';
-          }
-          if (endedByItself) {
-            resetForm();
-            addToast('Recording was stopped automatically. Processing in background...', 'info');
-          }
-          recStopsIn = data.recording.stops_in ?? null;
-          recState = data.recording.state || 'idle';
-          recElapsed = data.recording.elapsed_seconds || 0;
-          recLevel = data.recording.audio_level || 0;
-          recMeetingId = data.recording.meeting_id || null;
-
-          if (recState === 'recording' && recLevel != null) {
-            levelHistory = [...levelHistory.slice(1), recLevel];
-          }
-        }
-
-        // Update pipeline jobs
-        if (data.pipelines) {
-          activePipelines = data.pipelines;
-        }
-      } catch {
-        // ignore parse errors
+        const saved = await api.getRecordingDraft(id);
+        applyForm({
+          meetingTitle: saved.title,
+          speakerNames: saved.speakers,
+          speakersComplete: saved.speakers_complete,
+          meetingNotes: saved.notes,
+          customInstructions: saved.instructions,
+          selectedMeetingType: saved.meeting_type,
+        });
+      } catch (e) {
+        if (activeId !== id) return; // ended meanwhile
+        addToast(`Couldn't load your notes. Reload this page before typing. (${e.message})`, 'error', 0);
+        return; // and don't save over them
       }
-    };
-
-    ws.onclose = () => {
-      ws = null;
-      // Reconnect after 2 seconds
-      wsReconnectTimer = setTimeout(connectWebSocket, 2000);
-    };
-
-    ws.onerror = () => {
-      if (ws) ws.close();
-    };
-  }
-
-  function disconnectWebSocket() {
-    leftPage = true;
-    if (wsReconnectTimer) {
-      clearTimeout(wsReconnectTimer);
-      wsReconnectTimer = null;
     }
-    if (ws) {
-      ws.close();
-      ws = null;
-    }
-  }
-
-  function formatElapsed(sec) {
-    if (sec == null || sec === 0) return '00:00';
-    const totalSec = Math.floor(sec);
-    const m = Math.floor(totalSec / 60);
-    const s = totalSec % 60;
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+    if (activeId !== id) return;
+    savedBody = JSON.stringify(formData()); // nothing new to save yet
+    formFor = id;
   }
 
   function formatBytes(bytes) {
@@ -334,9 +245,9 @@
     // The invite title pre-fills the Title field (still editable); it is sent
     // with the other fields when recording stops.
     if (inv.kind === 'invite' && inv.title && !meetingTitle.trim()) meetingTitle = inv.title;
-    if (recMeetingId) {
+    if (activeId) {
       try {
-        await api.applyInvite(recMeetingId, inv, { useTitle: false });
+        await api.applyInvite(activeId, inv, { useTitle: false });
         appliedInvites = [...appliedInvites, inviteLabel(inv)];
         addToast('Added to this meeting', 'success');
       } catch (e) {
@@ -366,14 +277,10 @@
     if (selectedDevice) body.audio_device = selectedDevice;
     if (selectedLanguage && selectedLanguage !== 'auto') body.language = selectedLanguage;
     if (plannedMinutes) body.planned_minutes = plannedMinutes;
-    const started = await api.startRecording(body);
-    if (started?.meeting_id) {
-      recMeetingId = started.meeting_id;
-      if (pendingInvites.length) await flushInvites(started.meeting_id);
-    }
-    recState = 'recording';
-    recElapsed = 0;
-    levelHistory = new Array(24).fill(0);
+    const meetingId = await recording.start(body);
+    if (!meetingId) return; // already starting
+    formFor = meetingId;
+    if (pendingInvites.length) await flushInvites(meetingId);
     addToast('Recording started', 'success');
   }
 
@@ -445,28 +352,15 @@
     preflightModal = null;
   }
 
-  // Everything typed, as the server stores it. Empty fields are sent too, so
-  // text that was saved earlier and then deleted is cleared.
   function formData() {
-    const body = {
-      title: meetingTitle.trim(),
-      notes: meetingNotes.trim(),
-      speakers: speakerNames.trim(),
-      speakers_complete: speakersComplete,
-      instructions: customInstructions.trim(),
-      meeting_type: selectedMeetingType || '',
-    };
+    const body = formToBody(currentForm());
     if (languageChangedWhileRecording) body.language = selectedLanguage || 'auto';
     return body;
   }
 
   function resetForm() {
-    clearTimeout(draftTimer);
-    recState = 'idle';
-    recMeetingId = null;
-    recElapsed = 0;
-    recStopsIn = null;
-    levelHistory = new Array(24).fill(0);
+    formFor = null;
+    savedBody = null;
     languageChangedWhileRecording = false;
     meetingTitle = '';
     appliedInvites = [];
@@ -476,59 +370,32 @@
     speakersComplete = true;
     customInstructions = '';
     selectedMeetingType = '';
-    clearForm();
   }
 
   // Save what is typed while recording, so it isn't lost when the recording
-  // ends without the Stop button.
+  // ends on another page or without the Stop button.
+  let savedBody = null;
   $effect(() => {
-    const id = recMeetingId;
+    const id = formFor;
     const body = formData();
-    if (!hydrated || !id || recState !== 'recording') return;
-    clearTimeout(draftTimer);
-    draftTimer = setTimeout(() => {
-      api.saveRecordingDraft(id, body).catch(() => {}); // sent again on Stop
-    }, 1000);
+    if (!id || id !== activeId) return;
+    const text = JSON.stringify(body);
+    if (text === savedBody) return;
+    savedBody = text;
+    recording.saveDraft(id, body);
   });
 
-  async function keepRecording() {
-    try {
-      await api.keepRecording();
-      recStopsIn = null;
-    } catch (e) {
-      addToast(`Failed to keep recording: ${e.message}`, 'error');
-    }
-  }
-
-  async function stopRecording() {
-    stoppingRecording = true;
-    try {
-      clearTimeout(draftTimer);
-      await api.stopRecording(formData());
-      // Recording slot is now free — reset local state immediately
-      resetForm();
-      addToast('Recording stopped. Processing in background...', 'info');
-    } catch (e) {
-      addToast(`Failed to stop recording: ${e.message}`, 'error');
-    } finally {
-      stoppingRecording = false;
-    }
-  }
-
-  async function cancelRecording() {
-    cancellingRecording = true;
-    try {
-      await api.cancelRecording();
-      // Same local cleanup as stop — but no pipeline job, no meeting record.
-      resetForm();
-      addToast('Recording cancelled. Audio discarded.', 'info');
-    } catch (e) {
-      addToast(`Failed to cancel recording: ${e.message}`, 'error');
-    } finally {
-      cancellingRecording = false;
-      cancelConfirmOpen = false;
-    }
-  }
+  // Asked for with the button in the top bar or the shortcut. Waits for the
+  // device to be chosen, then starts exactly like the button on this page.
+  let devicesLoaded = $state(false);
+  $effect(() => {
+    if (!startRequested || !devicesLoaded) return;
+    untrack(() => {
+      recording.requestStart(false);
+      if (!activeId) startRecording();
+    });
+  });
+  let starting = $derived(startingRecording || startRequested);
 
   let inputDevices = $derived(audioDevices.filter(d => d.max_input_channels > 0));
   let outputDevices = $derived(audioDevices.filter(d => d.max_output_channels > 0));
@@ -588,6 +455,7 @@
     } catch (e) {
       // Devices might not be available
     }
+    devicesLoaded = true;
   }
 
   async function refreshDevices() {
@@ -605,27 +473,25 @@
   }
 
   onMount(() => {
-    // Restore in-flight form fields (sessionStorage) and stable preferences
-    // (localStorage) before anything else binds to them. Flip `hydrated`
-    // last so the persistence $effects only run for *real* user changes.
-    restoreForm();
+    // Filled in before a recording was started. What was typed for a running
+    // one is restored in followRecording, once we know which one is running.
+    const typed = loadForm();
+    if (typed && !typed.meetingId) applyForm(typed);
     restorePrefs();
+    // Last, so the $effects that save only run for real changes.
     hydrated = true;
 
     loadDevices();
     loadLanguages();
 
-    // Connect WebSocket for real-time push updates
-    connectWebSocket();
-
     // Poll for new devices every 3 seconds only when idle
     devicePollTimer = setInterval(() => {
-      if (recState === 'idle') loadDevices();
+      if (!activeId) loadDevices();
     }, 3000);
 
     return () => {
       if (devicePollTimer) clearInterval(devicePollTimer);
-      disconnectWebSocket();
+      recording.requestStart(false); // don't start on a later visit
     };
   });
 
@@ -654,8 +520,10 @@
   recording view drops the max-width so the notes area expands with the browser
   window. Parent <main> already supplies 24px of breathing room on each side.
 -->
-<div class="{recState === 'recording' ? 'w-full' : 'max-w-xl mx-auto'}">
-  <h1 class="text-2xl font-bold text-[var(--text-primary)] mb-8 text-center">Record</h1>
+<div class="{activeId ? 'w-full' : 'max-w-xl mx-auto'}">
+  {#if !activeId}
+    <h1 class="text-2xl font-bold text-[var(--text-primary)] mb-8 text-center">Record</h1>
+  {/if}
 
   {#if preflightModal}
     {@const tier = preflightModal.tier}
@@ -747,18 +615,18 @@
   {/if}
 
   <!-- Idle state — always show record button when not recording -->
-  {#if recState === 'idle'}
+  {#if !activeId}
     <div class="flex flex-col items-center">
       <!-- Big record button -->
       <button
         onclick={startRecording}
-        disabled={startingRecording}
+        disabled={starting}
         class="w-32 h-32 rounded-full bg-red-500 hover:bg-red-600 text-white
                flex items-center justify-center shadow-lg hover:shadow-xl
                transition-all duration-200 active:scale-95 disabled:opacity-50 mb-8"
         aria-label="Start recording"
       >
-        {#if startingRecording}
+        {#if starting}
           <svg class="w-10 h-10 animate-spin" fill="none" viewBox="0 0 24 24">
             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
@@ -861,44 +729,9 @@
       </details>
 
   <!-- Recording state -->
-  {:else if recState === 'recording'}
+  <!-- Timer, sound level and Stop are in the bar at the top (RecordingBar) -->
+  {:else}
     <div class="flex flex-col items-center">
-      <!-- Pulsing red dot + time -->
-      <div class="flex items-center gap-3 mb-6">
-        <span class="w-4 h-4 rounded-full bg-red-500 recording-pulse"></span>
-        <span class="text-sm font-medium text-red-500">Recording</span>
-      </div>
-
-      <div class="text-5xl font-mono font-bold text-[var(--text-primary)] mb-8">
-        {formatElapsed(recElapsed)}
-      </div>
-
-      {#if recStopsIn != null}
-        <div role="alert" class="w-full flex items-center justify-between gap-4 mb-6 px-4 py-3 rounded-lg border border-yellow-500/50 bg-yellow-500/10">
-          <p class="text-sm text-[var(--text-primary)]">
-            It's been quiet for a while. Recording stops in {recStopsIn > 60 ? `${Math.ceil(recStopsIn / 60)} minutes` : 'less than a minute'}.
-          </p>
-          <button
-            onclick={keepRecording}
-            class="shrink-0 px-3 py-1.5 rounded-lg text-sm font-medium bg-[var(--accent)] text-white hover:opacity-90"
-          >
-            Keep recording
-          </button>
-        </div>
-      {/if}
-
-      <!-- Audio level visualization — real levels from mic -->
-      <div class="flex items-end justify-center gap-1 h-16 mb-8">
-        {#each levelHistory as level, i}
-          {@const barHeight = Math.max(3, level * 60)}
-          {@const isActive = level > 0.02}
-          <div
-            class="w-2 rounded-full transition-all duration-100"
-            style="height: {barHeight}px; background-color: {isActive ? 'var(--accent)' : 'var(--border-subtle)'}; opacity: {isActive ? 0.5 + level * 0.5 : 0.3}"
-          ></div>
-        {/each}
-      </div>
-
       <!-- Live note-taking area -->
       <div class="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-4 mb-6">
         <!-- Spoken language: can be corrected until the recording is stopped -->
@@ -980,8 +813,7 @@
               // names you usually can't be sure you've got everyone (someone
               // joins late, an exec hops in for 5 minutes, etc.). Toggle
               // back on if the user explicitly re-checks.
-              const count = speakerNames.split(',').filter(s => s.trim()).length;
-              speakersComplete = count > 0 && count <= 5;
+              speakersComplete = probablyComplete(splitNames(speakerNames));
             }}
             placeholder="Alice, Bob, Carol"
             class="w-full px-3 py-2 bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-lg
@@ -1153,7 +985,7 @@
         </div>
       </details>
 
-      {#if recMeetingId}
+      {#if activeId}
         <details class="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl mb-6" open>
           <summary class="cursor-pointer px-4 py-3 text-sm font-medium text-[var(--text-primary)]">
             📎 Attach files / links / screenshots
@@ -1162,40 +994,25 @@
             </span>
           </summary>
           <div class="px-4 pb-4">
-            <AttachmentsPanel meetingId={recMeetingId} />
+            <AttachmentsPanel meetingId={activeId} />
           </div>
         </details>
       {/if}
 
-      <!-- Stop / Cancel buttons -->
-      <div class="flex items-center gap-4">
-        <button
-          onclick={() => (cancelConfirmOpen = true)}
-          disabled={stoppingRecording || cancellingRecording}
-          class="px-5 py-3 bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]
-                 border border-[var(--border-subtle)] hover:border-[var(--text-secondary)] rounded-full
-                 text-sm font-medium transition-colors duration-150 disabled:opacity-50
-                 flex items-center gap-2"
-          title="Discard the recording without processing"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-          </svg>
-          {cancellingRecording ? 'Cancelling…' : 'Cancel Recording'}
-        </button>
-        <button
-          onclick={stopRecording}
-          disabled={stoppingRecording || cancellingRecording}
-          class="px-8 py-3 bg-red-500 hover:bg-red-600 text-white rounded-full
-                 text-sm font-medium shadow-lg transition-all duration-150 disabled:opacity-50
-                 flex items-center gap-2"
-        >
-          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-            <rect x="6" y="6" width="12" height="12" rx="2"/>
-          </svg>
-          {stoppingRecording ? 'Stopping...' : 'Stop Recording'}
-        </button>
-      </div>
+      <button
+        onclick={() => (cancelConfirmOpen = true)}
+        disabled={$recording.busy}
+        class="px-5 py-3 bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]
+               border border-[var(--border-subtle)] hover:border-[var(--text-secondary)] rounded-full
+               text-sm font-medium transition-colors duration-150 disabled:opacity-50
+               flex items-center gap-2"
+        title="Discard the recording without processing"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+        {$recording.busy === 'cancelling' ? 'Cancelling…' : 'Cancel Recording'}
+      </button>
     </div>
   {/if}
 
@@ -1203,14 +1020,14 @@
     bind:open={cancelConfirmOpen}
     title="Discard this recording?"
     message="The audio captured so far will be deleted and no minutes will be generated. This can't be undone."
-    confirmLabel={cancellingRecording ? 'Cancelling…' : 'Yes, discard'}
+    confirmLabel="Yes, discard"
     cancelLabel="Keep recording"
     danger={true}
-    onConfirm={cancelRecording}
+    onConfirm={() => recording.cancel()}
   />
 
   <!-- Always shown below recording controls -->
-  <PipelineJobs jobs={activePipelines} />
+  <PipelineJobs jobs={$recording.pipelines} />
 </div>
 
 <style>

@@ -143,3 +143,27 @@ def test_live_status_is_not_outdated_by_loading_the_jobs(client, monkeypatch):
     c, _ = client
     c.post("/api/recording/start", json={})
     assert _live_status(c)["state"] == "idle"
+
+
+def test_typed_text_can_be_read_back_while_recording(client):
+    """A second tab loads it, instead of saving its own empty form over it."""
+    c, _ = client
+    empty = {"title": "", "notes": "", "speakers": "", "speakers_complete": True,
+             "instructions": "", "meeting_type": ""}
+    assert c.get("/api/recording/draft/meeting-xyz").status_code == 409
+    c.post("/api/recording/start", json={"language": "fr"})
+    assert c.get("/api/recording/draft/meeting-xyz").json() == empty
+    typed = {"title": "Weekly", "notes": "# Agenda", "speakers": "Ann, Bob",
+             "speakers_complete": False, "instructions": "short", "meeting_type": "team_meeting"}
+    c.put("/api/recording/draft/meeting-xyz", json=typed)
+    assert c.get("/api/recording/draft/meeting-xyz").json() == typed
+    assert c.get("/api/recording/draft/other").status_code == 409
+
+
+def test_stopping_from_another_page_keeps_what_was_typed(client):
+    c, data_dir = client
+    c.post("/api/recording/start", json={"language": "fr"})
+    c.put("/api/recording/draft/meeting-xyz", json={"title": "Weekly", "notes": "agenda"})
+    assert c.post("/api/recording/stop", json={}).status_code == 200
+    data = json.loads((data_dir / "notes" / "meeting-xyz.json").read_text())
+    assert (data["title"], data["notes"], data["language"]) == ("Weekly", "agenda", "fr")

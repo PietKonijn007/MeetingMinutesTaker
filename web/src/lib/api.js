@@ -232,7 +232,10 @@ export const api = {
   // Discard the in-flight recording (deletes audio + notes, skips pipeline).
   cancelRecording: () => request('/recording/cancel', { method: 'POST' }),
   keepRecording: () => request('/recording/keep', { method: 'POST' }),
-  saveRecordingDraft: (id, data) => request(`/recording/draft/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  getRecordingDraft: (id) => request(`/recording/draft/${id}`),
+  saveRecordingDraft: (id, data, options = {}) => request(`/recording/draft/${id}`, {
+    method: 'PUT', body: JSON.stringify(data), ...options,
+  }),
   getRecordingStatus: () => request('/recording/status'),
   // Pass { refresh: true } for the Refresh button (forces PortAudio re-scan to
   // pick up newly-plugged Bluetooth/USB devices). The default path avoids the
