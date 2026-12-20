@@ -42,12 +42,14 @@ _SYSTEM_PROMPT = (
 
 _USER_PROMPT_TEMPLATE = """\
 Below is (A) a diarized transcript sample where each turn starts with an
-anonymous label, plus one or both of these supplementary sources:
+anonymous label, plus one or more of these supplementary sources:
   (B) external notes exported from the meeting app — these usually
       attribute utterances to real names or list the participants;
   (C) summaries of materials attached to the meeting (slide decks,
       docs, links) — title-slide presenter names, "prepared by"
-      footers, and explicit attendee lists are common signals.
+      footers, and explicit attendee lists are common signals;
+  (D) who was in the meeting, as the person who recorded it entered it
+      from the calendar invite or the call's participant list.
 
 Your job: produce a JSON object that maps every anonymous label listed in
 "Labels to map" to the real name of the person behind it, based on the
@@ -64,6 +66,17 @@ Rules:
 - Attachments are weaker evidence than external notes for attribution
   (the deck author isn't necessarily a meeting participant). Use them
   to confirm or as a tie-breaker, not as the sole basis for a mapping.
+- Section D is reliable: the people listed as having joined were in the
+  meeting. It does not say who is which label, so match them using the
+  transcript: someone addressed by name ("thanks, Rodney") is not the
+  speaker of that line but the other party; self-introductions; roles
+  (who interviews, who presents); and the recorder, who is one of the
+  speakers. When only one listed person is left for the last unnamed
+  label, that is enough to name it. Names in D may be used as the sole
+  basis for a mapping. But if the transcript contradicts D (a speaker
+  is addressed by a name that is not in D, as if they were in the call),
+  the list is probably from another meeting: leave the labels it can't
+  settle unmapped rather than forcing names onto them.
 
 Labels to map: {labels}
 
@@ -75,6 +88,9 @@ Labels to map: {labels}
 
 === C. Attached materials (summaries) ===
 {attachment_context}
+
+=== D. Who was in the meeting ===
+{roster}
 
 Respond with the JSON object only.
 """
@@ -139,6 +155,8 @@ async def infer_speaker_names(
     transcript_sample: str,
     external_notes: str,
     attachment_context: str = "",
+    roster: str = "",
+    recorder_name: str = "",
 ) -> dict[str, str]:
     """Ask the LLM to map generic diarization labels to human names.
 
@@ -165,6 +183,13 @@ async def infer_speaker_names(
         lists are useful tie-breakers; the LLM is told to weight this
         weaker than external_notes since attachment authors aren't
         always participants.
+    roster
+        Who was in the meeting, from a pasted calendar invite or
+        participant list (see :func:`meeting_minutes.invite.render_rename_context`).
+        Unlike attachments, it may be the only evidence for a mapping.
+    recorder_name
+        The app user's name: they recorded the meeting, so they are almost
+        always one of the speakers.
 
     Returns
     -------
@@ -177,14 +202,20 @@ async def infer_speaker_names(
     # Fast-path: nothing to infer, or no supplementary signal to draw on.
     if not current_labels:
         return {}
-    if not external_notes.strip() and not attachment_context.strip():
+    if not (external_notes.strip() or attachment_context.strip() or roster.strip()):
         return {}
+
+    roster_text = roster.strip()
+    if roster_text and recorder_name.strip():
+        roster_text += (f"\n\nThe meeting was recorded by {recorder_name.strip()}, "
+                        "who is one of the speakers.")
 
     prompt = _USER_PROMPT_TEMPLATE.format(
         labels=", ".join(current_labels),
         transcript_sample=(transcript_sample or "").strip() or "(no transcript sample)",
         external_notes=external_notes.strip() or "(none provided)",
         attachment_context=attachment_context.strip() or "(none provided)",
+        roster=roster_text or "(none provided)",
     )
 
     try:
@@ -214,12 +245,19 @@ async def infer_speaker_names(
 def build_transcript_sample(
     segments: list[dict],
     max_chars: int = 3000,
+    names: Iterable[str] | None = None,
+    name_chars: int = 2000,
 ) -> str:
     """Render diarized segments as ``LABEL: text`` lines, capped at ``max_chars``.
 
     Used as the ``transcript_sample`` argument to :func:`infer_speaker_names`.
     Truncates mid-segment if needed — the LLM doesn't need the full
     transcript, just enough turns to correlate with the external notes.
+
+    With ``names``, lines from anywhere in the transcript that mention one
+    of those people (first or last name) are added after the opening, up to
+    ``name_chars`` more: people are often named only at the end ("thanks,
+    Rodney"), well past the opening sample.
     """
     if not segments:
         return ""
@@ -228,10 +266,12 @@ def build_transcript_sample(
 
     lines: list[str] = []
     total = 0
+    used = 0
     for seg in ordered:
         speaker = (seg.get("speaker") or "UNKNOWN").strip()
         text = (seg.get("text") or "").strip()
         if not text:
+            used += 1
             continue
         line = f"{speaker}: {text}"
         if total + len(line) + 1 > max_chars:
@@ -241,4 +281,31 @@ def build_transcript_sample(
             break
         lines.append(line)
         total += len(line) + 1
+        used += 1
+
+    words = {
+        w.lower()
+        for name in (names or [])
+        for w in re.findall(r"[^\W\d_]+", name)
+        if len(w) >= 3
+    }
+    if words:
+        pattern = re.compile(r"\b(" + "|".join(re.escape(w) for w in sorted(words)) + r")\b",
+                             re.IGNORECASE)
+        mentions: list[str] = []
+        extra = 0
+        for seg in ordered[used:]:
+            text = (seg.get("text") or "").strip()
+            if not text or not pattern.search(text):
+                continue
+            minutes, seconds = divmod(int(seg.get("start") or 0), 60)
+            line = f"[{minutes}:{seconds:02d}] {(seg.get('speaker') or 'UNKNOWN').strip()}: {text}"
+            if extra + len(line) + 1 > name_chars:
+                break
+            mentions.append(line)
+            extra += len(line) + 1
+        if mentions:
+            lines.append("")
+            lines.append("--- Later lines where someone is named ---")
+            lines.extend(mentions)
     return "\n".join(lines)

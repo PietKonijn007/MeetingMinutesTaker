@@ -9,7 +9,8 @@
    *
    * Props:
    *   applyLabel  button text for applying (e.g. "Use for this meeting")
-   *   onapply     async (invite) => void, called with the edited result
+   *   onapply     async (invite, { replace }) => void, called with the edited
+   *               result; replace is true when it came from edit()
    *   busy        disables the apply button while the parent works
    *   hint        optional line under the title
    */
@@ -25,6 +26,16 @@
   let reading = $state(false);
   let result = $state(null);           // InviteData from the server, editable
   let newName = $state('');
+  let replacing = $state(false);       // editing a stored list (see edit())
+
+  // Open the editor on data the meeting already has, e.g. its stored
+  // participant list, so a wrong name can be fixed. Applying it replaces
+  // the stored list rather than adding to it.
+  export function edit(editKind, data) {
+    kind = editKind;
+    result = { kind: editKind, attendees: [], ...data };
+    replacing = true;
+  }
 
   function setFile(f) {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -67,6 +78,7 @@
     reading = true;
     try {
       result = await api.parseInvite(kind, { text, file });
+      replacing = false;
       if (!result.attendees?.length && !result.title) {
         addToast('Nothing recognisable found — try a tighter screenshot', 'info');
       }
@@ -88,15 +100,28 @@
     newName = '';
   }
 
+  function removeOrganizer() {
+    result.organizer = null;
+  }
+
   function clear() {
     result = null;
+    replacing = false;
+    newName = '';
     text = '';
     setFile(null);
   }
 
   async function apply() {
     if (!result) return;
-    await onapply?.({ ...result, kind });
+    // A name typed into "+ add name" but not yet confirmed with Enter
+    // still counts: otherwise it's silently dropped.
+    addPerson();
+    const attendees = (result.attendees || [])
+      .map((p) => ({ ...p, name: (p.name || '').trim() }))
+      .filter((p) => p.name);
+    const organizer = result.organizer?.name?.trim() ? result.organizer : null;
+    await onapply?.({ ...result, attendees, organizer, kind }, { replace: replacing });
     clear();
   }
 
@@ -165,7 +190,15 @@
         {#if when(result) || result.organizer || result.location}
           <p class="text-xs text-[var(--text-secondary)]">
             {#if when(result)}<span>{when(result)}</span>{/if}
-            {#if result.organizer}<span> · Organizer: {result.organizer.name}</span>{/if}
+            {#if result.organizer}
+              <span> · Organizer:
+                <input bind:value={result.organizer.name} aria-label="Organizer name"
+                       size={Math.max(4, result.organizer.name.length)}
+                       class="bg-transparent border-b border-dashed border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]" />
+                <button type="button" onclick={removeOrganizer} aria-label="Remove organizer"
+                        class="text-[var(--text-muted)] hover:text-[var(--danger-text)]">×</button>
+              </span>
+            {/if}
             {#if result.location}<span> · {result.location}</span>{/if}
           </p>
         {/if}
@@ -174,12 +207,15 @@
       <div>
         <span class="text-xs text-[var(--text-secondary)]">
           {kind === 'invite' ? 'Invited' : 'Joined'} ({result.attendees?.length || 0})
+          <span class="text-[var(--text-muted)]">· click a name to change it</span>
         </span>
         <div class="flex flex-wrap gap-1.5 mt-1">
           {#each result.attendees || [] as p, i}
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
                   title={p.email || ''}>
-              {p.name}
+              <input bind:value={p.name} aria-label="Name"
+                     size={Math.max(4, (p.name || '').length)}
+                     class="bg-transparent text-xs text-[var(--text-primary)] focus:outline-none" />
               <button type="button" onclick={() => removePerson(i)} aria-label="Remove {p.name}"
                       class="text-[var(--text-muted)] hover:text-[var(--danger-text)]">×</button>
             </span>

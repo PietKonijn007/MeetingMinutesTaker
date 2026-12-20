@@ -264,17 +264,21 @@ async def extract_invite(
 
 
 def apply_to_meeting(data_dir: Path, meeting_id: str, data: InviteData,
-                     use_title: bool = True) -> dict:
+                     use_title: bool = True, replace: bool = False) -> dict:
     """Store invite or participant data in the meeting's sidecar.
 
     A participant list is kept separately from the invite, so pasting one
-    never overwrites the other. The invite title becomes the meeting title
+    never overwrites the other. New participants are added to the ones
+    already stored (several screenshots of a long list), unless ``replace``
+    is set: then the list becomes exactly ``data``'s names, which is how a
+    stored list is corrected. The invite title becomes the meeting title
     only when ``use_title`` is set and the user hasn't typed a title.
     """
     sidecar = read_sidecar(data_dir, meeting_id)
     fields: dict = {}
     if data.kind == "participants":
-        merged = _unique(list(sidecar.get("participants") or []) + data.names())
+        existing = [] if replace else list(sidecar.get("participants") or [])
+        merged = _unique(existing + data.names())
         fields["participants"] = merged
     else:
         fields["invite"] = data.model_dump(exclude={"kind"})
