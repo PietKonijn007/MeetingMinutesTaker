@@ -131,6 +131,7 @@ class MeetingListItem(BaseModel):
     proposed_action_count: int = 0  # surfaces "X to review" badge on the card
     decision_count: int = 0
     effectiveness_score: int = 0  # 0-5, 0 = unknown
+    tags: list[str] = []
 
 
 class MeetingDetail(BaseModel):
@@ -147,6 +148,8 @@ class MeetingDetail(BaseModel):
     decisions: list[DecisionResponse] = []
     transcript_text: str | None = None
     audio_file_path: str | None = None
+    has_audio: bool = False  # the file can be played: retention may have removed it
+    tags: list[str] = []
     participant_sentiments: dict[str, str] = {}  # name -> sentiment
     effectiveness_score: int = 0  # 0-5, 0 = unknown
     # Post-hoc external notes (pasted from Teams / Zoom / Meet / Otter / etc).

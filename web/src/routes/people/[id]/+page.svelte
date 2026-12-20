@@ -12,6 +12,8 @@
 
   let person = $state(null);
   let meetings = $state([]);
+  let meetingsTotal = $state(0);
+  let loadingMore = $state(false);
   let loading = $state(true);
   let editing = $state(false);
   let editName = $state('');
@@ -34,7 +36,8 @@
         api.getPersonMeetings(id)
       ]);
       person = personData;
-      meetings = meetingsData.items || meetingsData || [];
+      meetings = meetingsData.items || [];
+      meetingsTotal = meetingsData.total;
       editName = person?.name || '';
       editEmail = person?.email || '';
     } catch (e) {
@@ -42,6 +45,18 @@
       addToast('Failed to load person', 'error');
     } finally {
       loading = false;
+    }
+  }
+
+  async function loadMoreMeetings() {
+    loadingMore = true;
+    try {
+      const data = await api.getPersonMeetings(id, meetings.length);
+      meetings = [...meetings, ...(data.items || [])];
+    } catch (e) {
+      addToast(`Failed to load more meetings: ${e.message}`, 'error');
+    } finally {
+      loadingMore = false;
     }
   }
 
@@ -209,7 +224,7 @@
           <button
             onclick={() => { showDeleteModal = true; }}
             class="px-3 py-1.5 text-sm text-[var(--danger)] border border-[var(--danger)] border-opacity-30 rounded-lg
-                   hover:bg-[var(--danger)] hover:bg-opacity-10 transition-colors"
+                   hover:bg-danger/10 transition-colors"
           >
             Delete
           </button>
@@ -240,6 +255,15 @@
         {#each meetings as meeting (meeting.id || meeting.meeting_id)}
           <MeetingCard meeting={{ ...meeting, id: meeting.id || meeting.meeting_id, type: meeting.type || meeting.meeting_type }} view="list" />
         {/each}
+        {#if meetings.length < meetingsTotal}
+          <button
+            onclick={loadMoreMeetings}
+            disabled={loadingMore}
+            class="w-full py-2 text-sm text-[var(--accent)] hover:underline disabled:opacity-50"
+          >
+            {loadingMore ? 'Loading…' : `Show more (${meetings.length} of ${meetingsTotal})`}
+          </button>
+        {/if}
       </div>
     {:else}
       <p class="text-sm text-[var(--text-muted)] italic mb-8">No meetings found.</p>

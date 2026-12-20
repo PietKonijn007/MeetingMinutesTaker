@@ -57,6 +57,25 @@ class MeetingORM(Base):
     attachments = relationship(
         "AttachmentORM", back_populates="meeting", cascade="all, delete-orphan"
     )
+    tags = relationship(
+        "MeetingTagORM", cascade="all, delete-orphan", order_by="MeetingTagORM.tag"
+    )
+
+
+class MeetingTagORM(Base):
+    """A tag the user put on a meeting.
+
+    A separate table rather than a column on ``meetings``, so existing
+    databases get it at startup without running a migration.
+    """
+    __tablename__ = "meeting_tags"
+
+    meeting_id = Column(
+        String, ForeignKey("meetings.meeting_id", ondelete="CASCADE"), primary_key=True
+    )
+    tag = Column(String, primary_key=True)
+
+    __table_args__ = (Index("idx_meeting_tags_tag", "tag"),)
 
 
 class TranscriptORM(Base):

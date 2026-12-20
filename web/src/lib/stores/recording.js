@@ -3,11 +3,9 @@ import { authHeaders } from '$lib/api.js';
 
 function createRecordingStore() {
   const initial = {
-    state: 'idle', // 'idle' | 'recording' | 'processing' | 'done'
+    state: 'idle', // 'idle' | 'recording'
     elapsedSeconds: 0,
     audioLevel: 0,
-    step: null,
-    progress: 0,
     meetingId: null,
     connected: false
   };
@@ -66,15 +64,14 @@ function createRecordingStore() {
 
     ws.onmessage = (event) => {
       try {
-        const data = JSON.parse(event.data);
+        const { recording: rec } = JSON.parse(event.data);
+        if (!rec) return;
         update((s) => ({
           ...s,
-          state: data.state || s.state,
-          elapsedSeconds: data.elapsed_seconds ?? s.elapsedSeconds,
-          audioLevel: data.audio_level ?? s.audioLevel,
-          step: data.step ?? s.step,
-          progress: data.progress ?? s.progress,
-          meetingId: data.meeting_id ?? s.meetingId
+          state: rec.state || 'idle',
+          elapsedSeconds: rec.elapsed_seconds ?? 0,
+          audioLevel: rec.audio_level ?? 0,
+          meetingId: rec.meeting_id ?? null
         }));
       } catch (e) {
         console.error('[recording-store] Failed to parse WS message:', e);
@@ -83,7 +80,7 @@ function createRecordingStore() {
 
     ws.onclose = (event) => {
       console.log('[recording-store] WebSocket closed, code:', event.code, 'reason:', event.reason);
-      update((s) => ({ ...s, connected: false }));
+      set(initial); // unknown until reconnected; don't keep showing "Recording"
       ws = null;
       // Attempt reconnect after 3 seconds
       reconnectTimer = setTimeout(connect, 3000);

@@ -1,5 +1,7 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { page } from '$app/stores';
   import { api } from '$lib/api.js';
   import CalendarMonth from '$lib/components/CalendarMonth.svelte';
   import DayMeetingList from '$lib/components/DayMeetingList.svelte';
@@ -25,11 +27,37 @@
   // Search state
   let searchQuery = $state('');
   let searchResults = $state([]);
+  let searchTotal = $state(0);
+  let loadingMore = $state(false);
   let isSearching = $state(false);
   let searchActive = $state(false);
   let searchTimer = null;
   let searchError = $state('');
   let searchSeq = 0; // ignore answers to older queries
+  let searchedFor = ''; // last ?q= this page searched for
+
+  const SEARCH_PAGE = 50;
+
+  // The address holds the search, so the search box at the top, refresh and
+  // the back button all lead here.
+  $effect(() => {
+    const q = $page.url.searchParams.get('q') ?? '';
+    if (q === searchedFor) return;
+    searchedFor = q;
+    untrack(() => {
+      searchQuery = q;
+      handleSearch();
+    });
+  });
+
+  function putSearchInAddress() {
+    const q = searchQuery.trim();
+    if (q === searchedFor) return;
+    searchedFor = q;
+    goto(q ? `/?q=${encodeURIComponent(q)}` : '/', {
+      keepFocus: true, noScroll: true, replaceState: true,
+    });
+  }
 
   // Derived: group meetings by date string
   const meetingsByDate = $derived(groupByDate(meetingsForMonth));
@@ -64,12 +92,12 @@
     const firstOfMonth = new Date(currentYear, currentMonth, 1);
     const startDow = firstOfMonth.getDay();
     const firstVisible = new Date(currentYear, currentMonth, 1 - startDow);
-    const lastVisible = new Date(currentYear, currentMonth, 1 - startDow + 41);
+    const dayAfterLast = new Date(currentYear, currentMonth, 1 - startDow + 42);
     const after = formatDate(firstVisible);
-    const before = formatDate(lastVisible);
+    const before = formatDate(dayAfterLast); // means midnight, so the last day is included
 
     try {
-      const data = await api.getMeetings({ after, before, limit: '100' });
+      const data = await api.getMeetings({ after, before, limit: '500' });
       meetingsForMonth = (data.items || []).map(m => ({
         id: m.meeting_id,
         title: m.title,
@@ -152,6 +180,32 @@
   }
 
   // Search functions
+  function fetchResults(offset) {
+    return api.search({ q: searchedFor, limit: SEARCH_PAGE, offset }).then((data) => ({
+      total: data.total,
+      items: (data.items || []).map(r => ({
+        id: r.meeting_id,
+        title: r.title,
+        date: r.date,
+        type: r.meeting_type,
+        snippet: r.snippet || '',
+      })),
+    }));
+  }
+
+  async function loadMoreResults() {
+    loadingMore = true;
+    const seq = searchSeq;
+    try {
+      const { items } = await fetchResults(searchResults.length);
+      if (seq === searchSeq) searchResults = [...searchResults, ...items];
+    } catch (e) {
+      if (seq === searchSeq) searchError = e.message || 'Unknown error';
+    } finally {
+      loadingMore = false;
+    }
+  }
+
   async function handleSearch() {
     if (!searchQuery.trim()) {
       searchSeq++;
@@ -166,15 +220,10 @@
     searchError = '';
     const seq = ++searchSeq;
     try {
-      const data = await api.search({ q: searchQuery, limit: '50' });
+      const { items, total } = await fetchResults(0);
       if (seq !== searchSeq) return;
-      searchResults = (data.items || []).map(r => ({
-        id: r.meeting_id,
-        title: r.title,
-        date: r.date,
-        type: r.meeting_type,
-        snippet: r.snippet || '',
-      }));
+      searchResults = items;
+      searchTotal = total;
     } catch (e) {
       if (seq !== searchSeq) return;
       searchResults = [];
@@ -201,11 +250,15 @@
     searchActive = false;
     searchResults = [];
     if (searchTimer) clearTimeout(searchTimer);
+    putSearchInAddress();
   }
 
   function onSearchInput() {
     if (searchTimer) clearTimeout(searchTimer);
-    searchTimer = setTimeout(handleSearch, 300);
+    searchTimer = setTimeout(() => {
+      putSearchInAddress();
+      handleSearch();
+    }, 300);
   }
 
   function formatSearchDate(dateStr) {
@@ -267,7 +320,7 @@
           <div class="px-4 py-2">
             <div class="flex items-center justify-between mb-2">
               <span class="text-xs text-[var(--text-muted)] uppercase tracking-wide">
-                Search Results ({searchResults.length})
+                Search Results{isSearching || searchError ? '' : ` (${searchTotal})`}
               </span>
               <button onclick={clearSearch} class="text-xs text-[var(--accent)] hover:underline">Clear</button>
             </div>
@@ -298,6 +351,15 @@
                   </button>
                 {/each}
               </div>
+              {#if searchResults.length < searchTotal}
+                <button
+                  onclick={loadMoreResults}
+                  disabled={loadingMore}
+                  class="w-full mt-3 py-2 text-sm text-[var(--accent)] hover:underline disabled:opacity-50"
+                >
+                  {loadingMore ? 'Loading…' : `Show more (${searchResults.length} of ${searchTotal})`}
+                </button>
+              {/if}
             {/if}
           </div>
         {:else}

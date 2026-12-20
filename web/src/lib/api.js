@@ -114,7 +114,7 @@ export const api = {
   // People
   getPeople: (limit = 200) => request(`/people?limit=${limit}`),
   getPerson: (id) => request(`/people/${id}`),
-  getPersonMeetings: (id) => request(`/people/${id}/meetings`),
+  getPersonMeetings: (id, offset = 0) => request(`/people/${id}/meetings?limit=20&offset=${offset}`),
   createPerson: (data) => request('/people', {
     method: 'POST', body: JSON.stringify(data),
   }),

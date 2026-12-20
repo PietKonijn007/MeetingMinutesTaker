@@ -54,6 +54,13 @@ async def ws_recording(websocket: WebSocket):
         while True:
             from meeting_minutes.api.routes.recording import _current_recording
 
+            # Audio level needs fast updates; job state doesn't.
+            if time.monotonic() >= refresh_jobs_at:
+                pipelines = await asyncio.to_thread(_load_jobs)
+                refresh_jobs_at = time.monotonic() + 1.0
+
+            # Read after the wait above: a recording can start or stop during
+            # it, and an outdated state makes the page report a wrong stop.
             state = _current_recording["state"]
             meeting_id = _current_recording["meeting_id"]
             start_time = _current_recording["start_time"]
@@ -66,17 +73,13 @@ async def ws_recording(websocket: WebSocket):
                 if engine and hasattr(engine, "get_audio_level"):
                     audio_level = round(engine.get_audio_level(), 3)
 
-            # Audio level needs fast updates; job state doesn't.
-            if time.monotonic() >= refresh_jobs_at:
-                pipelines = await asyncio.to_thread(_load_jobs)
-                refresh_jobs_at = time.monotonic() + 1.0
-
             payload = {
                 "recording": {
                     "state": state,
                     "meeting_id": meeting_id,
                     "elapsed_seconds": elapsed,
                     "audio_level": audio_level,
+                    "language": _current_recording.get("language"),
                     "stops_in": _current_recording.get("stops_in"),
                 },
                 "pipelines": pipelines,
