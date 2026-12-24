@@ -910,7 +910,11 @@ class PipelineOrchestrator:
         # ready attachment summary, ask the LLM to map labels using the
         # attachments as supplementary evidence. Best-effort — failures
         # log and let generation proceed with the original labels.
-        from meeting_minutes.invite import candidate_names, render_rename_context
+        from meeting_minutes.invite import (
+            candidate_names,
+            merge_attendees,
+            render_rename_context,
+        )
         from meeting_minutes.language import read_sidecar as _read_invite_sidecar
 
         _invite_sidecar = _read_invite_sidecar(self._data_dir, meeting_id)
@@ -960,6 +964,8 @@ class PipelineOrchestrator:
                         # place so the rest of generation sees them.
                         transcript_data = ingester.ingest(transcript_path)
                         tj = transcript_data.transcript_json
+                        # Read before the rename: may still hold the old labels.
+                        user_speakers = [mapping.get(n, n) for n in user_speakers]
                         _console(
                             f"  Speaker rename from invite/attachments: "
                             f"{len(mapping)} label(s) mapped — {mapping}",
@@ -1035,6 +1041,9 @@ class PipelineOrchestrator:
 
         # Build context — prefer user-provided speaker names over diarized labels
         attendees = user_speakers if user_speakers else [s.name or s.label for s in tj.speakers]
+        # People on a pasted participant list were there, also when no voice
+        # could be matched to them.
+        attendees = merge_attendees(attendees, _invite_sidecar)
         effective_user_name = resolve_user_name(self._config)
         context = MeetingContext(
             meeting_id=meeting_id,

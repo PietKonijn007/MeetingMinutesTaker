@@ -11,10 +11,11 @@ Attendee lists are parsed in plain code; screenshots and free text go to one
 Claude call with a JSON schema, so the result is always valid JSON.
 
 Applied to a meeting, the data is stored in the notes sidecar under
-``invite`` and ``participants`` and used three ways by the pipeline:
+``invite`` and ``participants`` and used four ways by the pipeline:
 the invite title helps pick the meeting type, the names are candidates when
-naming ``SPEAKER_xx`` labels, and the invite details go into the minutes
-prompt as context. The names are deliberately *not* written to the sidecar's
+naming ``SPEAKER_xx`` labels, the people who joined become participants of
+the meeting, and the invite details go into the minutes prompt as context.
+The names are deliberately *not* written to the sidecar's
 ``speakers`` list: that list also sets how many speakers diarization looks
 for, and an invite usually lists more people than actually speak.
 """
@@ -297,6 +298,45 @@ def candidate_names(sidecar: dict) -> list[str]:
         except Exception:  # noqa: BLE001 - malformed sidecar data is ignored
             invited = []
     return _unique(list(sidecar.get("participants") or []) + invited)
+
+
+_GENERIC_LABEL = re.compile(r"SPEAKER_\d+")
+
+
+def same_person(a: str, b: str) -> bool:
+    """Whether two names are the same person: equal, or a first name on its own
+    ("Alice") next to a full one ("Alice Martin"). Mirrored in web/src/lib/roster.js."""
+    x, y = a.casefold().split(), b.casefold().split()
+    if not x or not y:
+        return False
+    return x == y or (min(len(x), len(y)) == 1 and x[0] == y[0])
+
+
+def merge_attendees(known: list[str], sidecar: dict) -> list[str]:
+    """The meeting's participants: ``known`` (typed names or transcript labels)
+    plus the people on the pasted participant list.
+
+    With such a list the people are known by name, so labels like
+    ``SPEAKER_01`` are left out: each stands for someone already listed.
+    People who were only invited are not added; they may not have joined.
+    """
+    joined = _unique(list(sidecar.get("participants") or []))
+    if not joined:
+        return list(known)
+    people = [n for n in known if not _GENERIC_LABEL.fullmatch(n)]
+    exact = {n.casefold() for n in people} & {n.casefold() for n in joined}
+    # One "Alice" stands for one person, not for every Alice.
+    unpaired = [n for n in people if n.casefold() not in exact]
+    added = []
+    for name in joined:
+        if name.casefold() in exact:
+            continue
+        match = next((k for k in unpaired if same_person(name, k)), None)
+        if match is None:
+            added.append(name)
+        else:
+            unpaired.remove(match)
+    return people + added
 
 
 def render_rename_context(sidecar: dict) -> str:

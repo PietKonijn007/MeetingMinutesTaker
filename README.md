@@ -514,7 +514,7 @@ Attachments also feed into:
 
 - **Search.** Extracted attachment text is folded into the FTS5 minutes index, so keyword search hits the body of attached PDFs / DOCX / OCR'd images.
 - **Chat.** Each ready summary contributes one `attachment_summary` chunk to the embedding store, so "what did the Q3 deck say about EMEA?" surfaces the right material with a clear citation.
-- **Speaker rename.** During minutes generation, the LLM that maps `SPEAKER_xx` labels to human names also sees attachment summaries — title-slide presenter names and explicit attendee lists are useful tie-breakers (weighted lower than meeting-app notes, since attachment authors aren't always participants).
+- **Speaker rename.** During minutes generation, the LLM that maps `SPEAKER_xx` labels to human names also sees attachment summaries — title-slide presenter names and explicit attendee lists are useful tie-breakers (weighted lower than meeting-app notes, since attachment authors aren't always participants). Names from a pasted meeting invite or participant list are used too: a voice is named only when the conversation makes clear who it is, and the names that are left are offered when you name speakers.
 - **Long documents.** Inputs over ~100k characters get a two-phase **map-reduce** summarization (chunk-by-chunk → synthesis) so book-length PDFs are summarized end-to-end rather than truncated.
 
 API:
