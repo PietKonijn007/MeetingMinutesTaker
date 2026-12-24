@@ -5,7 +5,7 @@
   import DOMPurify from 'dompurify';
   import { api } from '$lib/api.js';
   import { formToBody, loadForm, probablyComplete, splitNames, storeForm } from '$lib/recordForm.js';
-  import { rosterOf, storedFrom } from '$lib/roster.js';
+  import { notIn, rosterOf, storedFrom } from '$lib/roster.js';
   import { recording } from '$lib/stores/recording.js';
   import { addToast } from '$lib/stores/toasts.js';
   import { MEETING_TYPE_GROUPS } from '$lib/meetingTypes.js';
@@ -66,6 +66,24 @@
   let pendingInvites = $state([]);
   let storedInvite = $state(null);   // { invite, participants } of the running recording
   let roster = $derived(rosterOf(activeId ? storedInvite : storedFrom(pendingInvites)));
+
+  // Buttons to say who is talking: the typed names, then the rest of the invite
+  let talkers = $derived.by(() => {
+    const typed = [...new Set(splitNames(speakerNames))];
+    return [...typed, ...notIn(roster, typed).map((p) => p.name)];
+  });
+  let speakerTaps = $state([]);      // [{ at, name }] of the running recording
+  let lastTalker = $derived(speakerTaps.at(-1)?.name);
+
+  async function changeTaps(call) {
+    const id = activeId;
+    try {
+      const { taps } = await call(id);
+      if (activeId === id) speakerTaps = taps;
+    } catch (e) {
+      addToast(`Couldn't save who is talking: ${e.message}`, 'error');
+    }
+  }
 
   // When true, the editor sits side-by-side with a live rendered markdown
   // preview. When false, the textarea takes the full row (raw markdown only).
@@ -250,7 +268,11 @@
   async function loadStoredInvite(id) {
     try {
       const stored = await api.getMeetingInvite(id);
-      if (activeId === id) storedInvite = stored;
+      const { taps } = await api.getSpeakerTaps(id);
+      if (activeId === id) {
+        storedInvite = stored;
+        speakerTaps = taps;
+      }
     } catch {
       // Only for display; the meeting still has it.
     }
@@ -377,6 +399,7 @@
     meetingTitle = '';
     pendingInvites = [];
     storedInvite = null;
+    speakerTaps = [];
     meetingNotes = '';
     speakerNames = '';
     speakersComplete = true;
@@ -773,6 +796,32 @@
   <!-- Timer, sound level and Stop are in the bar at the top (RecordingBar) -->
   {:else}
     <div class="flex flex-col items-center">
+      {#if talkers.length}
+        <section aria-labelledby="talking-now" class="w-full mb-6 p-4 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl">
+          <div class="flex items-baseline justify-between gap-3 mb-2">
+            <h2 id="talking-now" class="text-xs font-medium text-[var(--text-secondary)]">
+              Who's talking now?
+              <span class="ml-1 font-normal text-[var(--text-muted)]">Tap a name while they speak. Once or twice per person is enough.</span>
+            </h2>
+            {#if speakerTaps.length}
+              <button type="button" onclick={() => changeTaps(api.undoSpeakerTap)}
+                      class="shrink-0 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline">Undo {lastTalker}</button>
+            {/if}
+          </div>
+          <div class="flex flex-wrap gap-2">
+            {#each talkers as name (name)}
+              {@const count = speakerTaps.filter((t) => t.name === name).length}
+              <button
+                type="button"
+                onclick={() => changeTaps((id) => api.tapSpeaker(id, name))}
+                class="px-3 py-1.5 rounded-lg border text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]
+                       {name === lastTalker ? 'border-[var(--accent)]' : 'border-[var(--border-subtle)]'}"
+              >{name}{#if count}<span class="ml-1.5 text-xs font-normal text-[var(--success-text)]" aria-label="tapped {count} times">✓ {count}</span>{/if}</button>
+            {/each}
+          </div>
+        </section>
+      {/if}
+
       <!-- Notes first and large; what the minutes need to know is beside them -->
       <div class="w-full flex flex-col lg:flex-row items-start gap-6 mb-6">
         <div class="w-full flex-1 min-w-0 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-4">
@@ -926,13 +975,9 @@
               Names separated by commas, in the order they first speak, to label who said what.
             </p>
             {#if roster.length}
-              <div class="mt-2 space-y-1.5">
-                <p class="text-xs text-[var(--text-secondary)]">From the invite</p>
-                {@render rosterNames()}
-                <p class="text-xs text-[var(--text-muted)]">
-                  Already saved, no need to type them. A voice gets one of these names when the conversation makes clear who it is; you can name the others afterwards.
-                </p>
-              </div>
+              <p class="mt-1 text-xs text-[var(--text-muted)]">
+                The {roster.length === 1 ? 'person' : `${roster.length} people`} from the invite {roster.length === 1 ? 'is' : 'are'} already saved, no need to type them.
+              </p>
             {/if}
             <!--
               Speaker-count hint for diarization. When checked: pass

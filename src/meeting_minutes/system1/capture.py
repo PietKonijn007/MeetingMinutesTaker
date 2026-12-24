@@ -308,6 +308,7 @@ class AudioCaptureEngine:
         self._autosave_stop = threading.Event()
         self._safety_copy: SafetyCopy | None = None
         self._frames_saved = 0
+        self._samples_recorded = 0
         self._silent_seconds = 0.0
         self._last_audio_at = 0.0
         self._stopped = True
@@ -332,6 +333,7 @@ class AudioCaptureEngine:
             capacity = self._config.sample_rate * 60 * 10
             self._buffer = CircularAudioBuffer(capacity)
             self._frames_saved = 0
+            self._samples_recorded = 0
             self._silent_seconds = 0.0
             self._stopped = False
             self._recording = True
@@ -360,6 +362,7 @@ class AudioCaptureEngine:
                     buf.write(data)
                 with self._frames_lock:
                     self._frames_list.append(data)
+                    self._samples_recorded += len(data)
 
         if self._stream_factory is not None:
             self._stream = self._stream_factory(
@@ -495,6 +498,11 @@ class AudioCaptureEngine:
             self._frames_saved += len(new)
         except Exception as exc:  # noqa: BLE001 - the recording itself goes on
             logger.warning("Could not write the safety copy: %s", exc)
+
+    def recorded_seconds(self) -> float:
+        """Position in the audio right now. Unlike the clock, it stays right
+        when the device drops audio."""
+        return self._samples_recorded / self._actual_sample_rate
 
     def silent_seconds(self) -> float:
         """How long nothing audible has been recorded."""

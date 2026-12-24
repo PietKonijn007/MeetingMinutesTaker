@@ -11,6 +11,7 @@ from meeting_minutes.models import (
     AudioRecordingResult,
     DiarizationResult,
     SpeakerMapping,
+    SpeakerVoice,
     TranscriptJSON,
     TranscriptMetadata,
     TranscriptionResult,
@@ -32,13 +33,15 @@ class TranscriptJSONWriter:
         diarization: DiarizationResult | None,
         output_dir: Path,
         speaker_suggestions: dict[str, dict] | None = None,
+        voices: list[SpeakerVoice] | None = None,
     ) -> Path:
         """Write transcript JSON to output directory. Returns file path.
 
-        ``speaker_suggestions`` (SPK-1) maps cluster_id to a dict with keys
+        ``speaker_suggestions`` (SPK-1) maps a speaker label to a dict with keys
         ``suggested_person_id``, ``suggested_name``, ``suggestion_score``,
         ``suggestion_tier``. It is merged into the ``speakers`` array so
-        the frontend can pre-fill names with the right badge.
+        the frontend can pre-fill names with the right badge. ``voices``
+        lets the app learn a voice when its speaker is named.
         """
         output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -103,6 +106,7 @@ class TranscriptJSONWriter:
             speakers=speakers,
             transcript=transcript_dict,
             processing=processing_dict,
+            voices=voices or [],
         )
 
         output_path = output_dir / f"{meeting_id}.json"

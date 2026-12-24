@@ -194,26 +194,27 @@ class PipelineOrchestrator:
     # SPK-1: speaker identity
     # -----------------------------------------------------------------------
 
-    def _spk1_process(
-        self,
-        *,
-        meeting_id: str,
-        diarize_engine,
-        diarization_result,
-    ) -> dict[str, dict]:
-        """Match diarization clusters against known person centroids and
-        persist unconfirmed voice samples for later confirmation.
+    def _name_speakers(self, meeting_id: str, diarization_result) -> tuple[dict[str, str], set[str]]:
+        """Apply the names the user gave while recording (see ``speaker_taps``)."""
+        from meeting_minutes.language import read_sidecar
+        from meeting_minutes.system1.speaker_taps import name_speakers
 
-        Returns a ``{cluster_id: suggestion_dict}`` map suitable for the
-        transcript writer. Silently skips clusters with < 5 s of speech
-        and clusters the pipeline did not produce embeddings for (either
-        because the pyannote version is too old, or embeddings failed).
+        return name_speakers(diarization_result, read_sidecar(self._data_dir, meeting_id))
+
+    def _spk1_process(
+        self, *, meeting_id: str, voices: list, sure: set[str] = frozenset(),
+    ) -> dict[str, dict]:
+        """Match a meeting's voices against the people whose voice is known.
+
+        Returns a ``{label: suggestion_dict}`` map suitable for the transcript
+        writer. ``voices`` comes from ``speaker_identity.meeting_voices``; it
+        is empty when diarization produced no embeddings. The voices in ``sure``
+        were clearly pointed out by the user, so they are learned right away.
         """
         from meeting_minutes.system1 import speaker_identity as si
         from meeting_minutes.system3.db import get_session_factory
 
-        embeddings = getattr(diarize_engine, "last_cluster_embeddings", {}) or {}
-        if not embeddings or not diarization_result or not diarization_result.segments:
+        if not voices:
             return {}
 
         db_path = resolve_db_path(self._config.storage.sqlite_path)
@@ -221,28 +222,17 @@ class PipelineOrchestrator:
         session_factory = get_session_factory(f"sqlite:///{db_path}")
         session = session_factory()
 
-        suggestions_by_cluster: dict[str, dict] = {}
+        suggestions_by_label: dict[str, dict] = {}
         try:
-            # Drop clusters below the minimum speech threshold — they get no
-            # sample row and no suggestion.
-            eligible: dict[str, "np.ndarray"] = {}  # type: ignore[name-defined]
-            for cluster_id, vec in embeddings.items():
-                if si.min_speech_duration_ok(
-                    diarization_result.segments, cluster_id,
-                ):
-                    eligible[cluster_id] = vec
-
-            if not eligible:
-                return {}
-
+            eligible = {v.cluster_id: si.voice_vector(v) for v in voices}
+            label_of = {v.cluster_id: v.label for v in voices}
             matches = si.match_clusters(session, eligible)
 
             for cluster_id, vec in eligible.items():
                 match = matches.get(cluster_id)
                 if match and match.person_id is not None:
                     # Persist an *unconfirmed* sample under the suggested
-                    # person; confirm_sample() flips the flag once the
-                    # user accepts.
+                    # person; naming the speaker confirms it.
                     try:
                         si.write_sample(
                             session,
@@ -259,16 +249,21 @@ class PipelineOrchestrator:
                         )
 
                 if match is not None:
-                    suggestions_by_cluster[cluster_id] = {
+                    suggestions_by_label[label_of[cluster_id]] = {
                         "suggested_person_id": match.person_id,
                         "suggested_name": match.person_name,
                         "suggestion_score": round(match.score, 4),
                         "suggestion_tier": match.tier,
                     }
 
-            if suggestions_by_cluster:
-                n_high = sum(1 for s in suggestions_by_cluster.values() if s["suggestion_tier"] == "high")
-                n_med = sum(1 for s in suggestions_by_cluster.values() if s["suggestion_tier"] == "medium")
+            for voice in voices:
+                if voice.cluster_id in sure:
+                    person_id, _ = si.find_or_create_person(session, voice.label)
+                    si.learn_voice(session, meeting_id, voice, person_id)
+
+            if suggestions_by_label:
+                n_high = sum(1 for s in suggestions_by_label.values() if s["suggestion_tier"] == "high")
+                n_med = sum(1 for s in suggestions_by_label.values() if s["suggestion_tier"] == "medium")
                 if n_high or n_med:
                     _console(
                         f"  ✓ Speaker suggestions: {n_high} high-confidence, {n_med} medium-confidence",
@@ -277,7 +272,7 @@ class PipelineOrchestrator:
         finally:
             session.close()
 
-        return suggestions_by_cluster
+        return suggestions_by_label
 
     @contextmanager
     def _track_stage(self, meeting_id: str, stage: Stage):
@@ -661,6 +656,9 @@ class PipelineOrchestrator:
         # Diarize
         diarization_result = None
         speaker_suggestions: dict[str, dict] = {}
+        voices: list = []
+        typed_names: dict[str, str] = {}
+        sure: set[str] = set()
         diarize_engine: DiarizationEngine | None = None
         if self._config.diarization.enabled:
             _console(f"  Speaker diarization...", "yellow")
@@ -719,31 +717,22 @@ class PipelineOrchestrator:
                     self._logger.info("Diarization done in %.1fs — segments=%d speakers=%d", t_diarize, n_segments, n_speakers)
                     _console(f"  ✓ Diarization done in {t_diarize:.1f}s — {n_speakers} speaker(s) detected", "green")
 
-                    # Apply user-provided speaker names (in order of first-speaking)
-                    import json as _json
-                    notes_file = self._data_dir / "notes" / f"{meeting_id}.json"
-                    if notes_file.exists():
-                        try:
-                            _notes = _json.loads(notes_file.read_text())
-                            _user_names = _notes.get("speakers") or []
-                            # Handle comma-separated string or list
-                            if isinstance(_user_names, str):
-                                _user_names = [n.strip() for n in _user_names.split(",") if n.strip()]
-                            if _user_names:
-                                mapping = DiarizationEngine.apply_speaker_names(diarization_result, _user_names)
-                                if mapping:
-                                    self._logger.info("Mapped speakers: %s", mapping)
-                                    _console(f"  ✓ Mapped speakers: {', '.join(f'{k}→{v}' for k,v in mapping.items())}", "green")
-                        except Exception as exc:
-                            self._logger.warning("Could not apply user speaker names: %s", exc)
+                    try:
+                        typed_names, sure = self._name_speakers(meeting_id, diarization_result)
+                        if typed_names:
+                            self._logger.info("Mapped speakers: %s", typed_names)
+                            _console(f"  ✓ Mapped speakers: {', '.join(f'{k}→{v}' for k,v in typed_names.items())}", "green")
+                    except Exception as exc:
+                        self._logger.warning("Could not apply user speaker names: %s", exc)
 
                 # SPK-1: speaker centroid matching + unconfirmed sample persistence.
                 try:
-                    speaker_suggestions = self._spk1_process(
-                        meeting_id=meeting_id,
-                        diarize_engine=diarize_engine,
-                        diarization_result=diarization_result,
+                    from meeting_minutes.system1.speaker_identity import meeting_voices
+
+                    voices = meeting_voices(
+                        diarize_engine.last_cluster_embeddings, diarization_result.segments, typed_names,
                     )
+                    speaker_suggestions = self._spk1_process(meeting_id=meeting_id, voices=voices, sure=sure)
                 except Exception as spk_exc:
                     self._logger.warning("SPK-1 processing failed: %s — continuing without suggestions", spk_exc)
                     _console(f"  ⚠ Speaker identity step skipped: {spk_exc}", "dim")
@@ -779,6 +768,7 @@ class PipelineOrchestrator:
             diarization=diarization_result,
             output_dir=self._transcripts_dir,
             speaker_suggestions=speaker_suggestions,
+            voices=voices,
         )
 
         _console(f"  ✓ Transcript saved: {transcript_path.name}", "green")
@@ -1646,28 +1636,25 @@ class PipelineOrchestrator:
         _console(f"  [green]✓[/green] Diarization done in {t_diarize:.1f}s — {n_speakers} speakers, {n_segments} segments")
 
         # Apply user-provided speaker names (in order of first-speaking)
-        notes_file = self._data_dir / "notes" / f"{meeting_id}.json"
-        if notes_file.exists():
-            try:
-                _notes = _json.loads(notes_file.read_text())
-                _user_names = _notes.get("speakers") or []
-                if isinstance(_user_names, str):
-                    _user_names = [n.strip() for n in _user_names.split(",") if n.strip()]
-                if _user_names:
-                    mapping = DiarizationEngine.apply_speaker_names(diarization_result, _user_names)
-                    if mapping:
-                        _console(f"  [green]✓[/green] Mapped speakers: {', '.join(f'{k}→{v}' for k,v in mapping.items())}")
-            except Exception as exc:
-                _console(f"  [yellow]Could not apply user speaker names: {exc}[/yellow]")
+        typed_names: dict[str, str] = {}
+        sure: set[str] = set()
+        try:
+            typed_names, sure = self._name_speakers(meeting_id, diarization_result)
+            if typed_names:
+                _console(f"  [green]✓[/green] Mapped speakers: {', '.join(f'{k}→{v}' for k,v in typed_names.items())}")
+        except Exception as exc:
+            _console(f"  [yellow]Could not apply user speaker names: {exc}[/yellow]")
 
         # SPK-1: recompute suggestions on re-diarization.
         spk1_suggestions: dict[str, dict] = {}
+        voices: list = []
         try:
-            spk1_suggestions = self._spk1_process(
-                meeting_id=meeting_id,
-                diarize_engine=diarize_engine,
-                diarization_result=diarization_result,
+            from meeting_minutes.system1.speaker_identity import meeting_voices
+
+            voices = meeting_voices(
+                diarize_engine.last_cluster_embeddings, diarization_result.segments, typed_names,
             )
+            spk1_suggestions = self._spk1_process(meeting_id=meeting_id, voices=voices, sure=sure)
         except Exception as spk_exc:
             self._logger.warning("SPK-1 processing failed during rediarize: %s", spk_exc)
 
@@ -1702,6 +1689,7 @@ class PipelineOrchestrator:
 
         # Update the transcript JSON in place
         transcript_data["speakers"] = new_speakers
+        transcript_data["voices"] = [v.model_dump() for v in voices]
         transcript_data["transcript"]["segments"] = [s.model_dump() for s in merged]
         transcript_data["processing"] = transcript_data.get("processing", {})
         transcript_data["processing"]["rediarized_at"] = datetime.now(timezone.utc).isoformat()

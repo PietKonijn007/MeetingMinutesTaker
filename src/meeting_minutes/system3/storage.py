@@ -265,6 +265,12 @@ class StorageEngine:
             {"mid": meeting_id},
         )
 
+        # SQLite doesn't enforce the table's ON DELETE CASCADE here.
+        self._session.execute(
+            text("DELETE FROM person_voice_samples WHERE meeting_id = :mid"),
+            {"mid": meeting_id},
+        )
+
         self._session.execute(
             text("DELETE FROM annotations WHERE meeting_id = :mid"),
             {"mid": meeting_id},
