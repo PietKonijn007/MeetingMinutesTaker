@@ -20,6 +20,8 @@
   import AttachmentsPanel from './AttachmentsPanel.svelte';
   import InviteBox from './InviteBox.svelte';
   import { notIn, rosterOf } from '../roster.js';
+  import ResizeHandle from './ResizeHandle.svelte';
+  import { paneWidths } from '$lib/stores/panes.js';
   import { pageTitle } from '$lib/stores/title.js';
   import { addToast } from '$lib/stores/toasts.js';
   import { formatDuration } from '$lib/format.js';
@@ -34,6 +36,10 @@
    *   onChange?: (change: object) => void  // what a list beside this shows
    * }} */
   let { meetingId, onDelete = null, onChange = null } = $props();
+
+  // The details beside the meeting can be dragged wider or narrower.
+  let columnsEl = $state();
+  let detailsEl = $state();
 
   let meeting = $state(null);
   let transcript = $state(null);
@@ -950,7 +956,23 @@
       <Skeleton type="text" lines={6} />
     </div>
   {:else if meeting}
-  <div class="columns">
+  <div
+    class="columns"
+    bind:this={columnsEl}
+    style={$paneWidths.details ? `--details-w: ${$paneWidths.details}px` : undefined}
+  >
+  <div class="details-handle">
+    <ResizeHandle
+      class="-left-[5px]"
+      edge="left"
+      label="Resize details"
+      width={() => detailsEl?.offsetWidth ?? 272}
+      min={200}
+      max={() => (columnsEl?.offsetWidth ?? 1000) - 448}
+      onresize={(w) => paneWidths.set('details', w)}
+      onreset={() => paneWidths.reset('details')}
+    />
+  </div>
   <div class="meeting">
     <div class="sticky top-0 z-20 flex items-center gap-2 h-12 pl-7 pr-3.5 bg-[var(--bg-primary)] border-b border-[var(--border-soft)]">
       <div class="flex-1 min-w-0 flex items-center gap-2 text-[0.8125rem] text-[var(--text-muted)] whitespace-nowrap">
@@ -1871,7 +1893,7 @@
     </div>
   </div>
 
-  <aside aria-label="Details" class="details">
+  <aside aria-label="Details" class="details" bind:this={detailsEl}>
     <h2 class="flex items-center h-12 px-[18px] text-sm font-semibold text-[var(--text-primary)] border-b border-[var(--border-soft)]">Details</h2>
     <dl class="px-[18px] py-3 border-b border-[var(--border-soft)]">
       {#snippet type()}<MeetingTypeBadge type={meeting.type} />{/snippet}
@@ -1991,14 +2013,23 @@
   .tabs { scrollbar-width: none; }
   .tabs::-webkit-scrollbar { display: none; }
 
+  .details-handle { display: none; }
+
+  /* --details-w is the width you dragged the details to; the meeting keeps at least 28rem */
   @container (min-width: 46rem) {
-    .columns { display: grid; grid-template-columns: minmax(0, 1fr) 15.5rem; }
+    .columns {
+      --dw: min(var(--details-w, 15.5rem), calc(100% - 28rem));
+      position: relative;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) var(--dw);
+    }
+    .details-handle { display: block; position: absolute; top: 0; bottom: 0; width: 0; right: var(--dw); }
     .meeting { min-height: calc(100vh - 18px); border-right: 1px solid var(--border-soft); }
     .people-line { display: none; }
     .details { position: sticky; top: 0; align-self: start; max-height: calc(100vh - 18px); overflow-x: hidden; overflow-y: auto; border: 0; }
   }
   @container (min-width: 64rem) {
-    .columns { grid-template-columns: minmax(0, 1fr) 17rem; }
+    .columns { --dw: min(var(--details-w, 17rem), calc(100% - 28rem)); }
     .meeting > :global(div:last-child) { max-width: 54rem; }
   }
 </style>

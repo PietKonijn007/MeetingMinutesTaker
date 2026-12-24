@@ -103,6 +103,20 @@ def start_recording(
         # error, and only detectable via a zero-byte/silent FLAC at stop
         # time.
         with _audio_lock:
+            # PortAudio reads the device list once, when the server starts,
+            # and the UI's 3-second device poll doesn't re-read it. After
+            # devices come and go (AirPods, monitors, Zoom's virtual device)
+            # it opens a device by an outdated index and fails with
+            # "Internal PortAudio error -9986". Re-read it now: no stream is
+            # open yet, and the lock keeps the device poll out.
+            if _current_recording["state"] != "recording":
+                try:
+                    import sounddevice as sd
+
+                    sd._terminate()
+                    sd._initialize()
+                except Exception as exc:  # noqa: BLE001 - recording may still work
+                    logger.warning("Could not refresh the audio device list: %s", exc)
             engine = AudioCaptureEngine(
                 rec_config,
                 output_dir=recordings_dir,

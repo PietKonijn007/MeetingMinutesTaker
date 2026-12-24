@@ -15,6 +15,8 @@
   import MeetingTypeBadge from '$lib/components/MeetingTypeBadge.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import Key from '$lib/components/Key.svelte';
+  import ResizeHandle from '$lib/components/ResizeHandle.svelte';
+  import { paneWidths } from '$lib/stores/panes.js';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import UploadModal from '$lib/components/UploadModal.svelte';
 
@@ -58,6 +60,7 @@
   let resultsFirst = $state(false);
   const detailOpen = $derived(!!openedId && !resultsFirst);
   let leftPanel = $state(null);
+  let splitEl = $state(null);
 
   // List
   const LIST_PAGE = 50;
@@ -404,13 +407,24 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div class="flex h-[calc(100%+4.5rem)] -mx-8 -my-9">
-  <!-- Left panel: search and view on top, meetings below -->
+<div bind:this={splitEl} class="flex h-[calc(100%+4.5rem)] -mx-8 -my-9">
+  <!-- Left panel: search and view on top, meetings below. Its width, once
+       dragged, is kept; until then it follows the window. -->
   <div
     bind:this={leftPanel}
-    class="{detailOpen ? 'hidden lg:flex' : 'flex'} flex-col w-full lg:w-[308px] min-[1400px]:w-[376px] shrink-0
+    style={$paneWidths.list ? `--list-w: ${$paneWidths.list}px` : undefined}
+    class="{detailOpen ? 'hidden lg:flex' : 'flex'} relative flex-col w-full lg:w-[var(--list-w,308px)] min-[1400px]:w-[var(--list-w,376px)] shrink-0
            border-r border-[var(--border-soft)]"
   >
+    <ResizeHandle
+      class="hidden lg:block -right-[5px]"
+      label="Resize meeting list"
+      width={() => leftPanel?.offsetWidth ?? 376}
+      min={240}
+      max={() => Math.min(720, (splitEl?.offsetWidth ?? 1200) - 480)}
+      onresize={(w) => paneWidths.set('list', w)}
+      onreset={() => paneWidths.reset('list')}
+    />
     <div class="shrink-0 flex items-center gap-1 h-12 pl-3.5 pr-2 border-b border-[var(--border-soft)]">
       <h1 class="flex-1 text-sm font-semibold text-[var(--text-primary)]">Meetings</h1>
       <button
