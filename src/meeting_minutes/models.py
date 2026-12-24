@@ -96,6 +96,15 @@ class SpeakerMapping(BaseModel):
     suggestion_tier: str | None = None  # 'high' | 'medium' | 'unknown'
 
 
+class SpeakerVoice(BaseModel):
+    """The voice of one diarized speaker, kept so that naming the speaker
+    later can store it for that person (SPK-1)."""
+
+    cluster_id: str  # as diarized, e.g. "SPEAKER_00"; never changes
+    label: str  # what the transcript calls this speaker now
+    embedding: str  # base64 of np.float32 bytes
+
+
 class TranscriptMetadata(BaseModel):
     timestamp_start: datetime
     timestamp_end: datetime
@@ -122,6 +131,7 @@ class TranscriptJSON(BaseModel):
     meeting_type_confidence: float = 0.0
     transcript: dict  # {"segments": [...], "full_text": "..."}
     processing: dict  # {"created_at": ..., "processing_time_seconds": ..., "pipeline_version": ...}
+    voices: list[SpeakerVoice] = []
 
 
 # ---------------------------------------------------------------------------

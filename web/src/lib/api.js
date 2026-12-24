@@ -254,6 +254,10 @@ export const api = {
   saveRecordingDraft: (id, data, options = {}) => request(`/recording/draft/${id}`, {
     method: 'PUT', body: JSON.stringify(data), ...options,
   }),
+  // Who is talking right now, tapped by the user. All answer { taps: [{ at, name }] }.
+  getSpeakerTaps: (id) => request(`/recording/speaker-taps/${id}`),
+  tapSpeaker: (id, name) => request(`/recording/speaker-taps/${id}`, { method: 'POST', body: JSON.stringify({ name }) }),
+  undoSpeakerTap: (id) => request(`/recording/speaker-taps/${id}/last`, { method: 'DELETE' }),
   getRecordingStatus: () => request('/recording/status'),
   // Pass { refresh: true } for the Refresh button (forces PortAudio re-scan to
   // pick up newly-plugged Bluetooth/USB devices). The default path avoids the

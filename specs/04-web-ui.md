@@ -535,7 +535,8 @@ Controls for starting/stopping recording. Shows live status.
 ```
 
 - Notes come first and get most of the space. What the minutes need to know is beside them, below them in a narrow window
-- Names from a pasted invite or participant list are listed under "Who's in the meeting?", marked as invited or joined. They are not put in the field: typed names are assigned in speaking order and set the number of speakers
+- **Who's talking now?**: above the notes, a button for each typed name and each person from the pasted invite or participant list. A tap saves the name with the position in the audio (`POST /api/recording/speaker-taps/{id}`, sidecar key `speaker_taps`); after diarization it names the voice speaking at that moment (`system1/speaker_taps.py`). The last tap can be undone. Hidden when there are no names
+- Invite names are not put in the "Who's in the meeting?" field: typed names are assigned in speaking order and set the number of speakers
 - An invite pasted before recording is kept with the form in this tab until the recording starts, and can be removed
 - Pulsing red dot animation
 - Live elapsed time counter

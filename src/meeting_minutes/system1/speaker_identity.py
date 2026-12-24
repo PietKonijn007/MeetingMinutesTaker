@@ -13,6 +13,8 @@ calls :func:`extract_cluster_embeddings` to bridge the two worlds.
 
 from __future__ import annotations
 
+import base64
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Iterable, Literal
@@ -20,6 +22,7 @@ from typing import Any, Iterable, Literal
 import numpy as np
 from sqlalchemy.orm import Session
 
+from meeting_minutes.models import SpeakerVoice
 from meeting_minutes.system3.db import PersonORM, VoiceSampleORM
 
 
@@ -93,11 +96,60 @@ def extract_cluster_embeddings(
         if idx >= embeddings.shape[0]:
             break
         vec = np.asarray(embeddings[idx], dtype=np.float32)
-        if not np.any(vec):
-            # Zero vector = padded / missing; skip.
+        if not np.any(vec) or not np.all(np.isfinite(vec)):
+            # Zero vector = padded / missing; NaN = too little clean speech.
             continue
         result[str(label)] = vec
     return result
+
+
+def meeting_voices(
+    embeddings: dict[str, np.ndarray],
+    segments: Iterable[Any],
+    label_of: dict[str, str] | None = None,
+) -> list[SpeakerVoice]:
+    """The voices to keep with a transcript.
+
+    ``label_of`` says which clusters already carry a name in ``segments``
+    (typed before the recording). Voices with too little speech are left out.
+    """
+    segments = list(segments)
+    out = []
+    for cluster_id, vec in embeddings.items():
+        label = (label_of or {}).get(cluster_id, cluster_id)
+        if min_speech_duration_ok(segments, label):
+            raw = np.asarray(vec, dtype=np.float32).reshape(-1).tobytes()
+            out.append(SpeakerVoice(
+                cluster_id=cluster_id, label=label, embedding=base64.b64encode(raw).decode("ascii"),
+            ))
+    return out
+
+
+def voice_vector(voice: SpeakerVoice) -> np.ndarray:
+    return np.frombuffer(base64.b64decode(voice.embedding), dtype=np.float32)
+
+
+def find_or_create_person(session: Session, name: str) -> tuple[str, bool]:
+    """``(person_id, is_new)`` for a name, ignoring case. A new person has no
+    email yet; the user can add it on the People page."""
+    person = session.query(PersonORM).filter(PersonORM.name.ilike(name)).first()
+    if person is not None:
+        return person.person_id, False
+    person = PersonORM(person_id=f"p-{uuid.uuid4().hex[:8]}", name=name, email=None)
+    session.add(person)
+    session.flush()
+    return person.person_id, True
+
+
+def learn_voice(session: Session, meeting_id: str, voice: SpeakerVoice, person_id: str) -> int:
+    """The user said this voice is ``person_id``: store it as a confirmed
+    sample. Returns how many samples under another person were withdrawn."""
+    withdrawn = invalidate_contamination(session, meeting_id, voice.cluster_id, person_id)
+    write_sample(
+        session, person_id=person_id, meeting_id=meeting_id, cluster_id=voice.cluster_id,
+        embedding=voice_vector(voice), confirmed=True,
+    )
+    return withdrawn
 
 
 # ---------------------------------------------------------------------------

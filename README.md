@@ -339,13 +339,13 @@ A watchdog thread polls free disk space every 30 seconds while recording and tri
 
 ## Passive speaker identity (SPK-1)
 
-There is no separate "enroll your voice" step. Speaker centroids are learned from real meeting audio: each time you name a speaker (e.g. `SPEAKER_00 → Jon`) in the Transcript tab, the mean embedding for that cluster is saved as a voice sample for Jon. On subsequent meetings, every new cluster is scored against every known person's centroid via cosine similarity:
+There is no separate "enroll your voice" step. Speaker centroids are learned from real meeting audio: each time you name a speaker (e.g. `SPEAKER_00 → Jon`) in the Transcript tab, the mean embedding for that cluster is saved as a voice sample for Jon. (The embeddings are kept in the transcript file until you name the speaker. Names the app fills in by itself are learned only once you save them.) A voice you clearly pointed out with **Who's talking now?** during the recording is learned right away. On subsequent meetings, every new cluster is scored against every known person's centroid via cosine similarity:
 
 - **≥ 0.85** — the Transcript tab pre-fills the name with a green **suggested** badge
 - **0.70 – 0.85** — pre-fill with a yellow **? Name** badge; one click to accept, or type a different name to override
 - **below 0.70** — field is blank; if the cluster has more than 30 seconds of speech, an inline "Create new person" row appears (name + optional email, `POST /api/persons`) so you can name them without leaving the page
 
-Corrections are handled explicitly: relabeling a cluster from Jon to Sarah flips Jon's prior sample to `confirmed=false` so it stops contributing to his centroid. Clusters with less than 5 seconds of speech produce no sample at all (too noisy). Only the 20 most recent confirmed samples contribute to any given centroid, so representations stay current even as a voice changes over time. Samples live in `person_voice_samples` and are deleted by `ON DELETE CASCADE` when the person or meeting is removed — nothing extra to configure for retention.
+Corrections are handled explicitly: relabeling a cluster from Jon to Sarah flips Jon's prior sample to `confirmed=false` so it stops contributing to his centroid. Clusters with less than 5 seconds of speech produce no sample at all (too noisy). Only the 20 most recent confirmed samples contribute to any given centroid, so representations stay current even as a voice changes over time. Samples live in `person_voice_samples` and are deleted when the person or meeting is removed; merging two people keeps the samples of both — nothing extra to configure for retention.
 
 ## Recurring-meeting series (REC-1)
 

@@ -17,9 +17,14 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+# Held while a sidecar is read, changed and written: during a recording the
+# form and the speaker taps are saved at the same time.
+SIDECAR_LOCK = threading.RLock()
 
 # Multilingual model used when the configured model cannot handle the language.
 DEFAULT_MULTILINGUAL_MODEL = "large-v3"
@@ -88,9 +93,10 @@ def update_sidecar(data_dir: Path, meeting_id: str, **fields) -> dict:
     """Merge ``fields`` into the notes sidecar (never clobbers other keys)."""
     path = _sidecar_path(data_dir, meeting_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = read_sidecar(data_dir, meeting_id)
-    data.update(fields)
-    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    with SIDECAR_LOCK:
+        data = read_sidecar(data_dir, meeting_id)
+        data.update(fields)
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
     return data
 
 

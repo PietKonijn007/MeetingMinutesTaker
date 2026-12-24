@@ -21,6 +21,7 @@ from meeting_minutes.system3.db import (
     DecisionORM,
     MeetingORM,
     PersonORM,
+    VoiceSampleORM,
     meeting_attendees,
 )
 from meeting_minutes.system3.storage import NEWEST_FIRST
@@ -317,6 +318,7 @@ def merge_person(
       (deduplicated: if target was already on the meeting, source is just dropped).
     - If rename_actions=True, owner/made_by references to the source name
       are rewritten to the target's name in action_items and decisions.
+    - Voice samples move along, so the target is recognised by them.
     - The source person is deleted. The target keeps its name and email.
     """
     if person_id == body.target_id:
@@ -395,7 +397,22 @@ def merge_person(
     if source.email and not target.email:
         target.email = source.email
 
-    # Step 4: delete source
+    # Step 4: the target keeps the learned voice. Without this, deleting the
+    # source would delete its samples too.
+    known = {
+        (v.meeting_id, v.cluster_id): v
+        for v in session.query(VoiceSampleORM).filter_by(person_id=body.target_id)
+    }
+    for sample in session.query(VoiceSampleORM).filter_by(person_id=person_id).all():
+        same = known.get((sample.meeting_id, sample.cluster_id))
+        if same is None:
+            sample.person_id = body.target_id
+        else:
+            same.confirmed = same.confirmed or sample.confirmed
+    session.flush()
+    session.expire(source)
+
+    # Step 5: delete source
     session.delete(source)
     session.commit()
 

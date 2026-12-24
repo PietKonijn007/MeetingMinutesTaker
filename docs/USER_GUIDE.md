@@ -573,7 +573,7 @@ When you enter speaker names in the Record page's live note-taking field (e.g., 
 
 These names replace `SPEAKER_00`, `SPEAKER_01` everywhere — transcript segments, LLM prompt, generated minutes, and the Transcript tab display.
 
-**If you pasted the invite or participant list** on the Record page, its names are shown under "Who's in the meeting?" and saved with the meeting; you don't have to type them. After the recording, a voice gets one of these names only when the conversation makes clear who it is. Voices that stay `SPEAKER_XX` can be named on the Transcript tab with **Choose who is who**, which offers the names that are left. The meeting's **People** list shows everyone on the participant list, and marks people who were only invited as *invited*.
+**If you pasted the invite or participant list** on the Record page, its names are saved with the meeting and shown as **Who's talking now?** buttons while recording; you don't have to type them. After the recording, a voice gets one of these names only when the conversation makes clear who it is. Voices that stay `SPEAKER_XX` can be named on the Transcript tab with **Choose who is who**, which offers the names that are left. The meeting's **People** list shows everyone on the participant list, and marks people who were only invited as *invited*.
 
 **If you forgot to enter names or got the order wrong**, open the meeting in the web UI → Transcript tab → click **"✎ Name speakers"**. A small inline editor lets you assign names to each `SPEAKER_XX` label. Clicking **"Save & regenerate minutes"** rewrites the transcript JSON and regenerates the minutes with correct names (takes ~30s).
 
@@ -1790,7 +1790,7 @@ The app learns each person's voice from the meetings you actually record. There 
 
 ### How it works
 
-1. **First meeting for a person.** You map `SPEAKER_XX → Jon` in the usual Transcript-tab speaker rename UI. The pyannote embedding for that cluster is persisted to `person_voice_samples` as Jon's first confirmed sample.
+1. **First meeting for a person.** You map `SPEAKER_XX → Jon` in the usual Transcript-tab speaker rename UI. The pyannote embedding for that cluster, kept in the transcript file until then, is saved to `person_voice_samples` as Jon's first confirmed sample.
 2. **Subsequent meetings.** Each cluster's embedding is cosine-matched against every person's centroid (mean of their last 20 confirmed samples):
    - **≥ 0.85** — name is **pre-filled** with a green "suggested" badge.
    - **0.70 – 0.85** — name is pre-filled with a yellow "?" badge. Confirm with Save; correct by picking a different person.
@@ -1803,7 +1803,11 @@ If you relabel a cluster (say you accepted "Jon" but it was actually "Sarah"), t
 
 ### Cold start
 
-The first **~3 meetings** for a given person still need manual naming — you can't match against a centroid that doesn't exist yet.
+The **first meeting** with a person needs naming: by hand on the Transcript tab, or with a tap during the recording (see below). From then on the app can suggest them.
+
+### Tap who's talking
+
+While recording, the Record page shows the people from the invite, and the names you typed, as buttons under **Who's talking now?**. Tap a name while that person speaks; once or twice per person is enough, and **Undo** takes back the last tap. After the recording, each tap names the voice that was speaking around that moment. Taps go before the names typed in "Who's in the meeting?", which then go to the remaining voices in speaking order. A tap while several people talk, or just as the speaker changes, is ignored. When the taps for a voice all agree, the app also learns that voice.
 
 ### Clusters the system ignores
 
@@ -1813,8 +1817,8 @@ The first **~3 meetings** for a given person still need manual naming — you ca
 
 There is **no one-shot backfill command** yet. To seed centroids from meetings you recorded before SPK-1 shipped:
 
-1. `mm rediarize <meeting_id>` — re-runs pyannote on existing audio; SPK-1 now writes unconfirmed sample rows.
-2. Open the meeting in the web UI → Transcript tab → hit **Save** on the speaker names (they're pre-filled from the prior mapping). Save calls `PATCH /api/meetings/:id/transcript/speakers`, which confirms the samples.
+1. `mm rediarize <meeting_id>` — re-runs pyannote on existing audio and keeps the voices with the transcript. Meetings processed before 24 December 2026 need this; naming a speaker there does not teach the app anything otherwise.
+2. Open the meeting in the web UI → Transcript tab → hit **Save** on the speaker names (they're pre-filled from the prior mapping). Save calls `PATCH /api/meetings/:id/transcript/speakers`, which stores the voices.
 
 A dedicated `mm spk1 backfill` command is documented as a follow-up in `specs/07-implementation-plan-batch3.md`.
 

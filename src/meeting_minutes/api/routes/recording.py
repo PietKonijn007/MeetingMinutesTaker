@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from meeting_minutes.api.deps import get_config, get_db_session
@@ -273,6 +274,44 @@ def save_draft(
 
         _current_recording["language"] = normalize_language(body.language)
     return {"status": "saved"}
+
+
+class SpeakerTap(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
+@router.get("/api/recording/speaker-taps/{meeting_id}")
+def list_speaker_taps(meeting_id: str, config: Annotated[AppConfig, Depends(get_config)]):
+    from meeting_minutes.language import read_sidecar
+
+    saved = read_sidecar(Path(config.data_dir).expanduser(), meeting_id)
+    return {"taps": saved.get("speaker_taps") or []}
+
+
+@router.post("/api/recording/speaker-taps/{meeting_id}")
+def tap_speaker(
+    meeting_id: str, body: SpeakerTap, config: Annotated[AppConfig, Depends(get_config)],
+):
+    """This person is talking now."""
+    from meeting_minutes.system1.speaker_taps import add_tap
+
+    engine = _current_recording["engine"]
+    if active_recording_id() != meeting_id or engine is None:
+        raise HTTPException(status_code=409, detail="This recording has ended")
+    at = engine.recorded_seconds()
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="A name is needed")
+    return {"taps": add_tap(Path(config.data_dir).expanduser(), meeting_id, name, at)}
+
+
+@router.delete("/api/recording/speaker-taps/{meeting_id}/last")
+def undo_speaker_tap(meeting_id: str, config: Annotated[AppConfig, Depends(get_config)]):
+    from meeting_minutes.system1.speaker_taps import undo_tap
+
+    if active_recording_id() != meeting_id:
+        raise HTTPException(status_code=409, detail="This recording has ended")
+    return {"taps": undo_tap(Path(config.data_dir).expanduser(), meeting_id)}
 
 
 @router.post("/api/recording/keep")

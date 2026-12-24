@@ -596,10 +596,20 @@ def apply_speaker_mapping(
         spk = seg.get("speaker")
         if spk and spk not in seen_labels:
             seen_labels.append(spk)
+    # Speakers that weren't renamed keep their voice suggestion.
+    unchanged = {
+        sp["label"]: sp for sp in data.get("speakers", []) or []
+        if isinstance(sp, dict) and sp.get("label") and sp["label"] not in mapping
+    }
+    renamed_to = set(mapping.values())
     data["speakers"] = [
-        {"label": l, "name": None, "email": None, "confidence": 0.0}
+        unchanged[l] if l in unchanged and l not in renamed_to
+        else {"label": l, "name": None, "email": None, "confidence": 0.0}
         for l in seen_labels
     ]
+    # The voices follow their speaker, so naming them later still finds them.
+    for voice in data.get("voices") or []:
+        voice["label"] = mapping.get(voice["label"], voice["label"])
     data["transcript"]["segments"] = segments
 
     transcript_path.write_text(_json.dumps(data, indent=2, default=str))
@@ -615,9 +625,23 @@ def apply_speaker_mapping(
         except Exception:
             notes_data = {}
     notes_data["speakers"] = seen_labels
+    # Taps made during the recording name the voices again when the audio is
+    # transcribed again: a corrected name must hold for them too.
+    for tap in notes_data.get("speaker_taps") or []:
+        tap["name"] = mapping.get(tap["name"], tap["name"])
     notes_file.write_text(_json.dumps(notes_data, indent=2))
 
     return updated, seen_labels
+
+
+def _stored_voices(transcript_path: Path) -> list:
+    """The voices kept with a transcript; empty for older transcripts."""
+    import json as _json
+
+    from meeting_minutes.models import SpeakerVoice
+
+    data = _json.loads(transcript_path.read_text())
+    return [SpeakerVoice(**v) for v in data.get("voices") or []]
 
 
 @router.patch("/{meeting_id}/transcript/speakers")
@@ -662,11 +686,9 @@ async def update_transcript_speakers(
     ``regen_status`` to flip to ``ready`` (or ``error``).
     """
     import json as _json
-    import uuid as _uuid
 
     from meeting_minutes import external_notes as ext_mod
     from meeting_minutes import regen as regen_mod
-    from meeting_minutes.system3.db import PersonORM
 
     m = storage.get_meeting(meeting_id)
     if m is None:
@@ -706,6 +728,8 @@ async def update_transcript_speakers(
     if not mapping:
         return {"updated": 0, "mapping": {}}
 
+    # Read before the rename: ``mapping`` refers to the labels as they are now.
+    voices = _stored_voices(transcript_path)
     updated, seen_labels = apply_speaker_mapping(data_dir, meeting_id, mapping)
 
     # SPK-1: bind each cluster to a person and (in)validate voice samples.
@@ -729,26 +753,8 @@ async def update_transcript_speakers(
             continue
         person_id = explicit_person_mapping.get(cluster_id) or ""
         if not person_id:
-            # Try to resolve by case-insensitive name match.
-            existing = (
-                session.query(PersonORM)
-                .filter(PersonORM.name.ilike(name))
-                .first()
-            )
-            if existing is not None:
-                person_id = existing.person_id
-            else:
-                # Create a new person on the fly. Email is unknown — leaving
-                # it null is fine; the user can fill it in later from the
-                # People page.
-                created = PersonORM(
-                    person_id=f"p-{_uuid.uuid4().hex[:8]}",
-                    name=name,
-                    email=None,
-                )
-                session.add(created)
-                session.flush()  # we need created.person_id below
-                person_id = created.person_id
+            person_id, is_new = si.find_or_create_person(session, name)
+            if is_new:
                 spk1_result["created_persons"].append(
                     {"person_id": person_id, "name": name}
                 )
@@ -761,8 +767,17 @@ async def update_transcript_speakers(
         if not cluster_id:
             continue
 
-        # Demote any sample previously written for this cluster under a
-        # different person, then confirm the new pair.
+        # Store the voice(s) behind this label for the person. Two voices can
+        # share a label: diarization sometimes splits one person in two.
+        named_voices = [v for v in voices if v.label == cluster_id]
+        if named_voices:
+            for voice in named_voices:
+                spk1_result["invalidated"] += si.learn_voice(session, meeting_id, voice, person_id)
+                spk1_result["confirmed"] += 1
+            continue
+
+        # Transcripts from before voices were kept with them: only a sample
+        # that was written when the voice was recognised can be confirmed.
         invalidated = si.invalidate_contamination(
             session, meeting_id, cluster_id, person_id,
         )
