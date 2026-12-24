@@ -154,8 +154,10 @@ def test_list_audio_devices_default_never_terminates(client, monkeypatch):
         assert client.get("/api/audio-devices").status_code == 200
     assert terminate_calls == [], "default poll terminated PortAudio while idle"
 
-    # Default path with an active recording.
+    # Default path with an active recording. Start itself re-reads the
+    # device list once, before any stream is open; only the poll counts.
     assert client.post("/api/recording/start", json={}).status_code == 200
+    terminate_calls.clear()
     for _ in range(10):
         assert client.get("/api/audio-devices").status_code == 200
 
@@ -183,10 +185,12 @@ def test_list_audio_devices_refresh_triggers_rescan_when_idle(client, monkeypatc
     assert client.get("/api/audio-devices?refresh=true").status_code == 200
     assert len(terminate_calls) == 1, "refresh=true did not force a PortAudio re-scan"
 
-    # While recording: refresh=true must STILL not terminate.
+    # While recording: refresh=true must STILL not terminate. (Start
+    # re-reads the device list once itself, before any stream is open.)
     assert client.post("/api/recording/start", json={}).status_code == 200
+    terminate_calls.clear()
     assert client.get("/api/audio-devices?refresh=true").status_code == 200
-    assert len(terminate_calls) == 1, (
+    assert len(terminate_calls) == 0, (
         "refresh=true terminated PortAudio while recording — this would crash "
         "the live stream. The state check must gate the terminate."
     )
@@ -233,3 +237,36 @@ def test_start_recording_succeeds_under_concurrent_device_list(client):
         t.join(timeout=2)
 
     assert poll_count[0] > 0, "the poll thread didn't actually run — test harness broken"
+
+
+def test_start_recording_rereads_device_list_before_opening(client, monkeypatch):
+    """Start re-reads PortAudio's device list once, while idle, so a device
+    that came or went since the server started doesn't fail with -9986."""
+    events = []
+    fake_sd = type("sd", (), {
+        "_terminate": lambda: events.append("terminate"),
+        "_initialize": lambda: events.append("initialize"),
+        "query_devices": lambda: [],
+    })
+    monkeypatch.setitem(__import__("sys").modules, "sounddevice", fake_sd)
+
+    assert client.post("/api/recording/start", json={}).status_code == 200
+    assert events == ["terminate", "initialize"]
+
+
+def test_input_device_exists_detects_missing_microphone(monkeypatch):
+    """A configured mic that isn't on this Mac (e.g. 'MacBook Air Microphone'
+    on a MacBook Pro) is reported missing, so capture falls back."""
+    from meeting_minutes.system1 import capture
+
+    def query_devices(device=None, kind=None):
+        if device == "MacBook Pro Microphone":
+            return {"name": device, "max_input_channels": 1, "default_samplerate": 48000}
+        raise ValueError(f"No input device matching {device!r}")
+
+    fake_sd = type("sd", (), {"query_devices": staticmethod(query_devices)})
+    monkeypatch.setitem(__import__("sys").modules, "sounddevice", fake_sd)
+
+    assert capture._input_device_exists("MacBook Pro Microphone")
+    assert not capture._input_device_exists("MacBook Air Microphone")
+    assert capture._input_device_exists(None)

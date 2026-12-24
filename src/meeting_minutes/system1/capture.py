@@ -172,6 +172,19 @@ class CircularAudioBuffer:
             self._total_frames = 0
 
 
+def _input_device_exists(device) -> bool:
+    """Whether ``device`` (a name, index or None for the default) is an input that exists now."""
+    if device is None:
+        return True
+    try:
+        import sounddevice as sd
+
+        sd.query_devices(device, kind="input")
+        return True
+    except Exception:  # noqa: BLE001 - ValueError for an unknown name, PortAudioError otherwise
+        return False
+
+
 def auto_select_capture_device() -> str | None:
     """Auto-detect the best capture device for meeting recording.
 
@@ -381,6 +394,17 @@ class AudioCaptureEngine:
                     device = auto_device  # can be name or None (system default)
                 else:
                     device = self._config.audio_device
+                    if not _input_device_exists(device):
+                        # E.g. a microphone name from another Mac ("MacBook
+                        # Air Microphone" on a MacBook Pro), or a headset
+                        # that isn't connected. Use the input chosen in
+                        # macOS Sound settings: the auto picker can land on
+                        # BlackHole, which carries no microphone at all.
+                        logger.warning(
+                            "Audio device %r not found — using the system default input",
+                            device,
+                        )
+                        device = None
 
                 # Query native sample rate and channel count
                 try:
