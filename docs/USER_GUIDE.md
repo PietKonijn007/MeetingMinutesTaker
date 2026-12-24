@@ -573,6 +573,8 @@ When you enter speaker names in the Record page's live note-taking field (e.g., 
 
 These names replace `SPEAKER_00`, `SPEAKER_01` everywhere — transcript segments, LLM prompt, generated minutes, and the Transcript tab display.
 
+**If you pasted the invite or participant list** on the Record page, its names are shown under "Who's in the meeting?" and saved with the meeting; you don't have to type them. After the recording, a voice gets one of these names only when the conversation makes clear who it is. Voices that stay `SPEAKER_XX` can be named on the Transcript tab with **Choose who is who**, which offers the names that are left. The meeting's **People** list shows everyone on the participant list, and marks people who were only invited as *invited*.
+
 **If you forgot to enter names or got the order wrong**, open the meeting in the web UI → Transcript tab → click **"✎ Name speakers"**. A small inline editor lets you assign names to each `SPEAKER_XX` label. Clicking **"Save & regenerate minutes"** rewrites the transcript JSON and regenerates the minutes with correct names (takes ~30s).
 
 ### 5.4.2 Re-running diarization on existing meetings

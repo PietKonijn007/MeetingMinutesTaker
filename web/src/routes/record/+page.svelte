@@ -5,6 +5,7 @@
   import DOMPurify from 'dompurify';
   import { api } from '$lib/api.js';
   import { formToBody, loadForm, probablyComplete, splitNames, storeForm } from '$lib/recordForm.js';
+  import { rosterOf, storedFrom } from '$lib/roster.js';
   import { recording } from '$lib/stores/recording.js';
   import { addToast } from '$lib/stores/toasts.js';
   import { MEETING_TYPE_GROUPS } from '$lib/meetingTypes.js';
@@ -61,9 +62,10 @@
   let statusKnown = $derived($recording.known);
   let startRequested = $derived($recording.startRequested);
   // Invite / participant data pasted before the recording has a meeting ID.
-  // Applied as soon as recording starts.
+  // Applied as soon as recording starts; kept with the form until then.
   let pendingInvites = $state([]);
-  let appliedInvites = $state([]);   // short labels shown under the box
+  let storedInvite = $state(null);   // { invite, participants } of the running recording
+  let roster = $derived(rosterOf(activeId ? storedInvite : storedFrom(pendingInvites)));
 
   // When true, the editor sits side-by-side with a live rendered markdown
   // preview. When false, the textarea takes the full row (raw markdown only).
@@ -93,6 +95,7 @@
     if (typeof data.meetingNotes === 'string') meetingNotes = data.meetingNotes;
     if (typeof data.customInstructions === 'string') customInstructions = data.customInstructions;
     if (typeof data.selectedMeetingType === 'string') selectedMeetingType = data.selectedMeetingType;
+    pendingInvites = Array.isArray(data.pendingInvites) ? data.pendingInvites : [];
   }
 
   function restorePrefs() {
@@ -137,7 +140,7 @@
   function currentForm() {
     return {
       meetingTitle, speakerNames, speakersComplete, meetingNotes,
-      customInstructions, selectedMeetingType,
+      customInstructions, selectedMeetingType, pendingInvites,
     };
   }
 
@@ -194,6 +197,9 @@
     if (activeId !== id) return;
     savedBody = JSON.stringify(formData()); // nothing new to save yet
     formFor = id;
+    // Left the page before these were added
+    if (pendingInvites.length) await flushInvites(id);
+    else await loadStoredInvite(id);
   }
 
   function formatBytes(bytes) {
@@ -241,35 +247,41 @@
       : `Invite: ${inv.title || 'untitled'} (${n} invited)`;
   }
 
+  async function loadStoredInvite(id) {
+    try {
+      const stored = await api.getMeetingInvite(id);
+      if (activeId === id) storedInvite = stored;
+    } catch {
+      // Only for display; the meeting still has it.
+    }
+  }
+
   async function handleInvite(inv) {
     // The invite title pre-fills the Title field (still editable); it is sent
     // with the other fields when recording stops.
     if (inv.kind === 'invite' && inv.title && !meetingTitle.trim()) meetingTitle = inv.title;
     if (activeId) {
       try {
-        await api.applyInvite(activeId, inv, { useTitle: false });
-        appliedInvites = [...appliedInvites, inviteLabel(inv)];
+        storedInvite = await api.applyInvite(activeId, inv, { useTitle: false });
         addToast('Added to this meeting', 'success');
       } catch (e) {
         addToast(`Couldn't add it: ${e.message}`, 'error');
       }
     } else {
       pendingInvites = [...pendingInvites, inv];
-      appliedInvites = [...appliedInvites, inviteLabel(inv) + ' — added when recording starts'];
     }
   }
 
   async function flushInvites(meetingId) {
-    const queued = pendingInvites;
-    pendingInvites = [];
-    for (const inv of queued) {
+    for (const inv of pendingInvites) {
       try {
         await api.applyInvite(meetingId, inv, { useTitle: false });
       } catch (e) {
         addToast(`Couldn't add the invite: ${e.message}`, 'error');
       }
     }
-    appliedInvites = appliedInvites.map((l) => l.replace(' — added when recording starts', ''));
+    pendingInvites = [];
+    await loadStoredInvite(meetingId);
   }
 
   async function startRecordingActual() {
@@ -363,8 +375,8 @@
     savedBody = null;
     languageChangedWhileRecording = false;
     meetingTitle = '';
-    appliedInvites = [];
     pendingInvites = [];
+    storedInvite = null;
     meetingNotes = '';
     speakerNames = '';
     speakersComplete = true;
@@ -514,6 +526,37 @@
     notesPointerDownSize = null;
   }
 </script>
+
+{#snippet rosterNames()}
+  <ul class="flex flex-wrap gap-1.5">
+    {#each roster as person (person.name)}
+      <li class="px-2 py-0.5 rounded-full text-xs border border-[var(--border-subtle)] text-[var(--text-primary)]">
+        {person.name} <span class="text-[var(--text-muted)]">· {person.joined ? 'joined' : 'invited'}</span>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
+{#snippet addedInvites()}
+  {#if activeId}
+    {#if storedInvite?.invite}
+      <p class="text-xs text-[var(--success-text)] mt-2">✓ {inviteLabel({ ...storedInvite.invite, kind: 'invite' })}</p>
+    {/if}
+    {#if storedInvite?.participants?.length}
+      <p class="text-xs text-[var(--success-text)] mt-2">✓ {inviteLabel({ kind: 'participants', attendees: storedInvite.participants })}</p>
+    {/if}
+  {:else}
+    {#each pendingInvites as inv, i}
+      <p class="text-xs text-[var(--success-text)] mt-2">
+        ✓ {inviteLabel(inv)} — added when recording starts
+        <button type="button" onclick={() => (pendingInvites = pendingInvites.filter((_, j) => j !== i))}
+                class="ml-1 text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:underline">Remove</button>
+      </p>
+    {/each}
+    {#if roster.length}<div class="mt-2">{@render rosterNames()}</div>{/if}
+  {/if}
+{/snippet}
+
 
 <!--
   Idle view stays narrow (the record button + device picker look silly stretched);
@@ -722,9 +765,7 @@
         </summary>
         <div class="px-4 pb-4">
           <InviteBox applyLabel="Use for this meeting" onapply={handleInvite} />
-          {#each appliedInvites as label}
-            <p class="text-xs text-[var(--success-text)] mt-2">✓ {label}</p>
-          {/each}
+          {@render addedInvites()}
         </div>
       </details>
 
@@ -882,8 +923,17 @@
                      focus:border-transparent placeholder-[var(--text-muted)]"
             />
             <p class="text-xs text-[var(--text-muted)] mt-1">
-              Names separated by commas, to label who said what.
+              Names separated by commas, in the order they first speak, to label who said what.
             </p>
+            {#if roster.length}
+              <div class="mt-2 space-y-1.5">
+                <p class="text-xs text-[var(--text-secondary)]">From the invite</p>
+                {@render rosterNames()}
+                <p class="text-xs text-[var(--text-muted)]">
+                  Already saved, no need to type them. A voice gets one of these names when the conversation makes clear who it is; you can name the others afterwards.
+                </p>
+              </div>
+            {/if}
             <!--
               Speaker-count hint for diarization. When checked: pass
               num_speakers=N to pyannote (exact match). Unchecked: pass
@@ -968,9 +1018,7 @@
         </summary>
         <div class="px-4 pb-4">
           <InviteBox applyLabel="Use for this meeting" onapply={handleInvite} />
-          {#each appliedInvites as label}
-            <p class="text-xs text-[var(--success-text)] mt-2">✓ {label}</p>
-          {/each}
+          {@render addedInvites()}
         </div>
       </details>
 

@@ -294,6 +294,7 @@ The data comes from `MinutesResponse`. Fields are populated from `minutes.struct
 - **Search**: a field in the sticky row, under the tabs. It shows only the lines whose text or speaker matches, with the matches marked and a count, and ignores case and accents (`web/src/lib/textSearch.js`). "Show in transcript" clears the search and goes to that line. `Esc` clears it.
 - **Active segment highlighting**: The currently playing segment has a tinted background that follows playback.
 - **"✎ Name speakers" button** (top-right of legend bar): when any generic `SPEAKER_XX` labels are present, this button opens an inline editor with one text input per unique speaker. Saving calls `PATCH /api/meetings/:id/transcript/speakers` which rewrites segments and the speakers array in the transcript JSON, updates `data/notes/{id}.json` so reprocess/regenerate use the names, and optionally regenerates minutes with the new names. Use "Save only" to update transcript without regenerating.
+- **Names from the invite**: when generic labels remain and people from the pasted invite or participant list have no voice yet, a line above the transcript names them and opens the editor. The editor offers them as buttons under one row at a time: the focused one, else the first without a name. Nothing is assigned without a click.
 - **Click-to-seek**: Click any timestamp to jump audio to that point.
 
 #### 3.2.7 Actions Tab — Review Workflow
@@ -534,6 +535,8 @@ Controls for starting/stopping recording. Shows live status.
 ```
 
 - Notes come first and get most of the space. What the minutes need to know is beside them, below them in a narrow window
+- Names from a pasted invite or participant list are listed under "Who's in the meeting?", marked as invited or joined. They are not put in the field: typed names are assigned in speaking order and set the number of speakers
+- An invite pasted before recording is kept with the form in this tab until the recording starts, and can be removed
 - Pulsing red dot animation
 - Live elapsed time counter
 - Audio level visualizer (waveform or VU meter) using logarithmic dB-scaled levels

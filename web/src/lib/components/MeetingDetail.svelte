@@ -19,6 +19,7 @@
   import AssistantNotes from './AssistantNotes.svelte';
   import AttachmentsPanel from './AttachmentsPanel.svelte';
   import InviteBox from './InviteBox.svelte';
+  import { notIn, rosterOf } from '../roster.js';
   import { pageTitle } from '$lib/stores/title.js';
   import { addToast } from '$lib/stores/toasts.js';
   import { formatDuration } from '$lib/format.js';
@@ -125,6 +126,9 @@
 
   const hasNotes = $derived(!!meeting?.external_notes);
   const hasInvite = $derived(!!(storedInvite?.invite || storedInvite?.participants?.length));
+  const roster = $derived(rosterOf(storedInvite));
+  // On the invite or participant list, but not among the meeting's people
+  const otherPeople = $derived(notIn(roster, meeting?.attendees || []));
   const notesBusy = $derived(meeting?.external_notes_status === 'processing');
   const notesFailed = $derived(meeting?.external_notes_status === 'error');
 
@@ -222,6 +226,21 @@
   // segments with no speaker label."
   const UNKNOWN_CLUSTER = '__unknown__';
 
+  // People from the invite who have no voice yet. The editor offers them
+  // under one row: the one being edited, else the first without a name.
+  const unnamedPeople = $derived(notIn(roster, [...new Set((transcript?.segments || []).map(s => s.speaker))]));
+  const editorPeople = $derived(notIn(roster, Object.values(speakerEdits)));
+  let focusedSpeaker = $state(null);
+  const suggestFor = $derived.by(() => {
+    const empty = Object.keys(speakerEdits).filter((label) => !speakerEdits[label]?.trim());
+    return empty.includes(focusedSpeaker) ? focusedSpeaker : empty.find((label) => label !== UNKNOWN_CLUSTER);
+  });
+
+  function setSpeakerName(label, name) {
+    speakerEdits = { ...speakerEdits, [label]: name };
+    speakerPersonIds = { ...speakerPersonIds, [label]: resolveTypedName(name)?.person_id || '' };
+  }
+
   async function openSpeakerEditor() {
     const segments = transcript?.segments || [];
     const realLabels = [...new Set(segments.map(s => s.speaker).filter(Boolean))];
@@ -252,6 +271,7 @@
     speakerEdits = edits;
     speakerPersonIds = personIds;
     newPersonForms = {};
+    focusedSpeaker = null;
     showSpeakerEditor = true;
     // Load people in the background for autocomplete. Don't block opening
     // the editor on this — the <datalist> is purely additive, the editor is
@@ -1466,6 +1486,13 @@
             </div>
           {/if}
 
+          {#if hasGenericLabels && unnamedPeople.length && !showSpeakerEditor}
+            <p class="mb-3 text-xs text-[var(--text-secondary)]">
+              From the invite, not matched to a voice: {nameList(unnamedPeople.map(p => p.name), 5)}.
+              <button onclick={openSpeakerEditor} class="text-[var(--accent)] hover:underline">Choose who is who</button>
+            </p>
+          {/if}
+
           <!-- Speaker rename editor -->
           {#if showSpeakerEditor}
             <!--
@@ -1483,8 +1510,8 @@
                 handles the autocomplete dropdown for free.
               -->
               <datalist id="known-people">
-                {#each knownPeople as p}
-                  <option value={p.name}></option>
+                {#each [...new Set([...roster, ...knownPeople].map(p => p.name))] as name}
+                  <option value={name}></option>
                 {/each}
               </datalist>
               <h4 class="text-sm font-semibold text-[var(--text-primary)] mb-1">Rename speakers</h4>
@@ -1509,6 +1536,7 @@
                         type="text"
                         list="known-people"
                         bind:value={speakerEdits[label]}
+                        onfocus={() => (focusedSpeaker = label)}
                         oninput={() => {
                           // Keep speakerPersonIds in sync with what was typed
                           // so person_mapping is sent for matched names. The
@@ -1537,6 +1565,18 @@
                         </span>
                       {/if}
                     </div>
+                    {#if label === suggestFor && editorPeople.length}
+                      <div class="ml-[9px] pl-6 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)]">
+                        From the invite:
+                        {#each editorPeople as person (person.name)}
+                          <button
+                            type="button"
+                            onclick={() => setSpeakerName(label, person.name)}
+                            class="px-2 py-0.5 rounded-full border border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
+                          >{person.name}</button>
+                        {/each}
+                      </div>
+                    {/if}
                     <!--
                       Below-input ambient feedback. Three states:
                         - Typed name matches a known person  → "Will link to <name>"
@@ -1870,22 +1910,25 @@
       {@render property('Tags', tags)}
     </dl>
 
-    {#if meeting.attendees?.length}
-      {@const people = showAllAttendees ? meeting.attendees : meeting.attendees.slice(0, 8)}
+    {#if meeting.attendees?.length || otherPeople.length}
+      {@const everyone = [...(meeting.attendees || []).map(name => ({ name })), ...otherPeople]}
+      {@const people = showAllAttendees ? everyone : everyone.slice(0, 8)}
       <section class="px-[18px] py-4 space-y-2.5 border-b border-[var(--border-soft)]">
-        <h3 class="text-sm font-semibold text-[var(--text-primary)]">People<span class="ml-2 font-normal text-[var(--text-muted)]">{meeting.attendees.length}</span></h3>
-        {#each people as attendee}
+        <h3 class="text-sm font-semibold text-[var(--text-primary)]">People<span class="ml-2 font-normal text-[var(--text-muted)]">{everyone.length}</span></h3>
+        {#each people as { name: attendee, joined }}
           <div class="flex items-center gap-2.5 text-[0.8125rem] text-[var(--text-primary)]">
             <PersonAvatar name={attendee} size="xs" />
             <span class="flex-1 min-w-0 truncate" title={attendee}>{attendee}</span>
             {#if meeting.participant_sentiments?.[attendee]}
               <span class="text-[var(--text-muted)]">{sentimentLabel(meeting.participant_sentiments[attendee]).toLowerCase()}</span>
+            {:else if joined !== undefined}
+              <span class="text-[var(--text-muted)]">{joined ? 'joined' : 'invited'}</span>
             {/if}
           </div>
         {/each}
-        {#if meeting.attendees.length > 8}
+        {#if everyone.length > 8}
           <button onclick={() => showAllAttendees = !showAllAttendees} class="text-[0.8125rem] text-[var(--accent)] hover:underline">
-            {showAllAttendees ? 'Show fewer' : `Show all ${meeting.attendees.length}`}
+            {showAllAttendees ? 'Show fewer' : `Show all ${everyone.length}`}
           </button>
         {/if}
       </section>

@@ -18,6 +18,7 @@ from meeting_minutes.invite import (
     apply_to_meeting,
     candidate_names,
     extract_invite,
+    merge_attendees,
     normalize_name,
     parse_attendee_list,
     render_prompt_block,
@@ -298,6 +299,10 @@ async def test_pipeline_uses_the_pasted_invite(tmp_path, monkeypatch):
     assert sent["calendar_title"] == "Zoom Interview for SE - 1234"
     assert "Chen Li" in sent["rename_context"] and "Alice Martin" in sent["rename_context"]
     assert "## Meeting Invite" in sent["prompt"] and "Pipeline review" in sent["prompt"]
+    # Nobody could be matched to a voice: who joined is still a participant,
+    # who was only invited is not.
+    minutes = json.loads((tmp_path / "minutes" / "m1.json").read_text())
+    assert minutes["metadata"]["attendees"] == ["Chen Li"]
 
 
 def test_apply_participants_replace_overwrites_stored_list(tmp_path):
@@ -340,3 +345,20 @@ def test_roster_alone_reaches_the_rename_prompt():
     assert mapping == {"SPEAKER_00": "Jurgen Hofkens", "SPEAKER_01": "Rodney"}
     assert "D. Who was in the meeting" in calls[0]
     assert "recorded by Jurgen Hofkens" in calls[0]
+
+
+@pytest.mark.parametrize("known,joined,expected", [
+    (["SPEAKER_00", "SPEAKER_01"], [], ["SPEAKER_00", "SPEAKER_01"]),
+    (["SPEAKER_00", "SPEAKER_01"], ["Alice Martin", "Bob Stone"], ["Alice Martin", "Bob Stone"]),
+    (["Alice", "SPEAKER_01"], ["Alice Martin", "Bob Stone"], ["Alice", "Bob Stone"]),
+    (["Alice"], ["Alice Martin", "Alice Jones"], ["Alice", "Alice Jones"]),
+    (["Alice Martin"], ["Alice", "Alice Martin"], ["Alice Martin", "Alice"]),
+    (["alice martin"], ["Alice Martin", "Alice Jones"], ["alice martin", "Alice Jones"]),
+])
+def test_joined_people_become_attendees(known, joined, expected):
+    assert merge_attendees(known, {"participants": joined}) == expected
+
+
+def test_invited_people_do_not_become_attendees(tmp_path):
+    side = apply_to_meeting(tmp_path, "m1", _invite())
+    assert merge_attendees(["SPEAKER_00"], side) == ["SPEAKER_00"]
