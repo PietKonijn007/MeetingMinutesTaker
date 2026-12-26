@@ -714,7 +714,7 @@ The search engine uses parameterized SQL bind parameters everywhere — includin
 
 ### Data sent to external providers
 
-Meeting transcripts, attendee names, and attachment contents are sent to cloud LLM providers (Anthropic, OpenAI, OpenRouter) for minutes generation, chat, and attachment summarization. Audio may be sent to pyannoteAI if cloud diarization is enabled. Transcription and embeddings run locally. See `SECURITY_AUDIT.md` for the full data flow analysis.
+Meeting transcripts, attendee names, and attachment contents are sent to cloud LLM providers (Anthropic, OpenAI, OpenRouter) for minutes generation, chat, and attachment summarization. Audio may be sent to pyannoteAI if cloud diarization is enabled. Transcription and embeddings run locally. See [docs/SECURITY.md](docs/SECURITY.md) for the security assessment, with the open findings and the full data flow.
 
 ## Project Structure
 
