@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import shutil
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -275,21 +274,6 @@ def update_status(
     row.error = error if status == "error" else None
     row.updated_at = datetime.now(timezone.utc)
     session.flush()
-
-
-def delete_meeting_directory(data_dir: Path, meeting_id: str) -> None:
-    """Remove the entire ``data/attachments/{meeting_id}/`` tree.
-
-    Called when a meeting is deleted. Best-effort; logs and swallows on
-    failure so meeting deletion never blocks on a stuck file handle.
-    """
-    target = attachment_dir(data_dir, meeting_id)
-    if not target.exists():
-        return
-    try:
-        shutil.rmtree(target)
-    except OSError as exc:
-        _LOG.warning("Failed to remove %s: %s", target, exc)
 
 
 # ---------------------------------------------------------------------------

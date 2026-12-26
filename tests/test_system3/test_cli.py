@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from typer.testing import CliRunner
 
+from meeting_minutes.config import AppConfig
 from meeting_minutes.models import (
     ActionItem,
     ActionItemProposalState,
@@ -142,12 +143,15 @@ def test_show_valid_meeting(populated_db):
     assert meeting_id in result.output
 
 
-def test_delete_valid_meeting(populated_db):
+def test_delete_valid_meeting(populated_db, tmp_path):
     """mm delete removes the meeting."""
     db_session, meetings = populated_db
     meeting_id = meetings[0].minutes_json.meeting_id
 
-    with patch("meeting_minutes.system3.cli._get_db_session", return_value=db_session):
+    # Its own data_dir: this command deletes files.
+    config = AppConfig(data_dir=str(tmp_path))
+    with patch("meeting_minutes.system3.cli._get_db_session", return_value=db_session), \
+         patch("meeting_minutes.system3.cli._load_config", return_value=config):
         result = runner.invoke(app, ["delete", meeting_id, "--yes"])
 
     assert result.exit_code == 0

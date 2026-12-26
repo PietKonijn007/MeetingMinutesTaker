@@ -5,7 +5,7 @@
   import { api } from '$lib/api.js';
   import { formatDay } from '$lib/format.js';
   import { dateKey, toMeeting } from '$lib/meetings.js';
-  import { addToast } from '$lib/stores/toasts.js';
+  import { addToast, toastDeleted } from '$lib/stores/toasts.js';
   import CalendarMonth from '$lib/components/CalendarMonth.svelte';
   import ConfirmModal from '$lib/components/ConfirmModal.svelte';
   import DayMeetingList from '$lib/components/DayMeetingList.svelte';
@@ -290,9 +290,9 @@
   async function confirmDelete() {
     const { id } = pendingDelete;
     try {
-      await api.deleteMeeting(id);
+      const result = await api.deleteMeeting(id);
       handleMeetingDeleted(id);
-      addToast('Meeting deleted', 'success');
+      toastDeleted(result);
     } catch (e) {
       addToast(`Failed to delete meeting: ${e.message}`, 'error');
     }

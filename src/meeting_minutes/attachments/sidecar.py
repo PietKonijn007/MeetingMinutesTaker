@@ -122,6 +122,8 @@ def update_summary(
     whole file so the operation is atomic — the alternative (in-place edit
     of just the summary section) is fragile and harder to make atomic.
     """
+    if not path.exists():
+        return  # deleted while the summary was being made
     sidecar = parse_attachment_sidecar(path)
     fm = dict(sidecar.frontmatter)
     fm["summary_status"] = summary_status

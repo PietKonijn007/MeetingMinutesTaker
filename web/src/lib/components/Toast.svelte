@@ -35,7 +35,7 @@
       }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={typeIcons[toast.type] || typeIcons.info}/>
       </svg>
-      <p class="text-sm text-[var(--text-primary)] flex-1">{toast.message}</p>
+      <p class="text-sm text-[var(--text-primary)] flex-1 min-w-0 [overflow-wrap:anywhere]">{toast.message}</p>
       <button
         onclick={() => removeToast(toast.id)}
         class="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors shrink-0"

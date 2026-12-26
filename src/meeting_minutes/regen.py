@@ -24,6 +24,7 @@ import logging
 from pathlib import Path
 
 from meeting_minutes.config import AppConfig
+from meeting_minutes.deletion import MeetingDeletedError, MeetingWatch
 
 _LOG = logging.getLogger(__name__)
 
@@ -84,6 +85,7 @@ async def run_background_regen(
     from meeting_minutes.pipeline import PipelineOrchestrator
 
     data_dir = Path(config.data_dir).expanduser()
+    watch = MeetingWatch(config, meeting_id)
     try:
         orchestrator = PipelineOrchestrator(config)
         if retranscribe is not None:
@@ -120,11 +122,15 @@ async def run_background_regen(
 
         set_status(data_dir, meeting_id, STATUS_READY)
         _LOG.info("Background regen: complete for %s", meeting_id)
+    except MeetingDeletedError:
+        pass
     except Exception as exc:
         # Catch-all so the asyncio task never surfaces an unhandled
         # exception. Record the error on the sidecar for the UI.
         _LOG.exception("Background regen: failed for %s", meeting_id)
         set_status(data_dir, meeting_id, STATUS_ERROR, error=str(exc))
+    finally:
+        watch.clean_up()
 
 
 def schedule_background_regen(
