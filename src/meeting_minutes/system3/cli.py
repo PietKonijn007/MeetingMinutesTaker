@@ -1198,7 +1198,12 @@ def init_cmd():
             from meeting_minutes.backup import backup_database
 
             backup_dir = Path(config.backup.backup_dir)
-            backup_file = backup_database(db_path, backup_dir, prefix="pre_init")
+            backup_file = backup_database(
+                db_path,
+                backup_dir,
+                prefix="pre_init",
+                encryption_key=config.security.active_encryption_key(),
+            )
             console.print(f"[dim]Backed up existing database before initialization: {backup_file.name}[/dim]")
         except Exception as exc:
             console.print(f"[yellow]Warning: Could not backup database: {exc}[/yellow]")

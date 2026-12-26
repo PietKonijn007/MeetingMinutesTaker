@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -15,6 +16,7 @@ from meeting_minutes.config import AppConfig, ConfigLoader, EncryptionKeyError
 from meeting_minutes.doctor import check_encryption_key
 from meeting_minutes.encryption import decrypt_file, decrypt_file_text, is_encrypted
 from meeting_minutes.external_notes import append_section_to_local_files
+from meeting_minutes.pipeline import PipelineOrchestrator
 from meeting_minutes.pipeline_jobs import is_permanent_error
 from meeting_minutes.system2.ingest import TranscriptIngester
 from meeting_minutes.system3.db import get_session_factory
@@ -127,6 +129,39 @@ def test_making_minutes_stops_with_that_error(config, tmp_path, monkeypatch):
     monkeypatch.setattr(ConfigLoader, "load_default", staticmethod(lambda: config))
     with pytest.raises(EncryptionKeyError):
         TranscriptIngester().ingest(tmp_path / "transcripts" / "m-1.json")
+
+
+@pytest.mark.parametrize("key", [WRONG, ""], ids=["wrong", "missing"])
+def test_regenerating_keeps_the_old_minutes(config, tmp_path, key):
+    config.security.encryption_key = key
+    before = {f: f.read_bytes() for f in (tmp_path / "minutes").iterdir()}
+    with pytest.raises(EncryptionKeyError):
+        asyncio.run(PipelineOrchestrator(config).reprocess("m-1"))
+    assert {f: f.read_bytes() for f in (tmp_path / "minutes").iterdir()} == before
+
+
+def test_external_notes_change_both_files_or_neither(config, tmp_path):
+    md = tmp_path / "minutes" / "m-1.md"
+    md.write_text(MARKDOWN)  # Readable, unlike the JSON.
+    config.security.encryption_key = WRONG
+    with pytest.raises(EncryptionKeyError):
+        append_section_to_local_files(tmp_path, "m-1", "Pasted notes", config.security)
+    assert md.read_text() == MARKDOWN
+
+
+def test_init_encrypts_its_backup(config, tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from meeting_minutes.system3 import cli
+
+    config.storage.sqlite_path = str(tmp_path / "live.db")
+    config.backup.backup_dir = str(tmp_path / "backups")
+    get_session_factory(f"sqlite:///{config.storage.sqlite_path}")
+    monkeypatch.setattr(cli, "_load_config", lambda *_: config)
+    monkeypatch.chdir(tmp_path)
+    CliRunner().invoke(cli.app, ["init"])
+    (backup,) = (tmp_path / "backups").glob("pre_init_*.db")
+    assert is_encrypted(backup)
 
 
 def test_restoring_a_backup_says_so(tmp_path):

@@ -1894,6 +1894,15 @@ class PipelineOrchestrator:
         _console(f"  REPROCESS — Meeting {meeting_id[:12]}...", "bold yellow")
         _console(f"{'='*60}\n")
 
+        # First make sure that new minutes can be made and saved: without the
+        # right key the old ones would be gone and nothing would replace them.
+        from meeting_minutes.encryption import decrypt_file
+
+        self._config.security.active_encryption_key()
+        transcript_path = self._transcripts_dir / f"{meeting_id}.json"
+        if transcript_path.exists():
+            decrypt_file(transcript_path, self._config.security.encryption_key)
+
         # Delete old minutes if they exist
         minutes_path = self._minutes_dir / f"{meeting_id}.json"
         if minutes_path.exists():

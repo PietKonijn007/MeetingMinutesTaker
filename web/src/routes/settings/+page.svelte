@@ -113,6 +113,7 @@
   let security_encryption_key_set = $state(false);
   let security_encryption_key_visible = $state(false);
   let saving_encryption_key = $state(false);
+  let replaceKeyOpen = $state(false);
   let security_api_key_input = $state('');
   let security_api_key_status = $state({ is_set: false, preview: null });
   let saving_api_key = $state(false);
@@ -2315,7 +2316,7 @@
               />
               <button
                 type="button"
-                onclick={saveEncryptionKey}
+                onclick={() => security_encryption_key_set ? (replaceKeyOpen = true) : saveEncryptionKey()}
                 disabled={saving_encryption_key || !security_encryption_key_input.trim()}
                 class="px-3 py-2 bg-fill text-on-fill rounded-lg text-sm font-medium disabled:opacity-50"
               >{saving_encryption_key ? 'Saving...' : 'Save key'}</button>
@@ -2701,4 +2702,13 @@
   danger={true}
   onConfirm={() => goto(leavingTo)}
   onCancel={() => { leavingTo = null; }}
+/>
+
+<ConfirmModal
+  bind:open={replaceKeyOpen}
+  title="Replace the encryption key?"
+  message="The current key is erased and can't be shown again. Files and backups encrypted with it can't be opened without it. Continue only if you have a copy (it is in .env as MM_ENCRYPTION_KEY)."
+  confirmLabel="Replace key"
+  danger={true}
+  onConfirm={saveEncryptionKey}
 />

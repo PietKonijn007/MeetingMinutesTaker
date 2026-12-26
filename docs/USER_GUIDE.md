@@ -1501,15 +1501,7 @@ Or add to your `.env` file:
 MM_API_KEY=your-secret-key-here
 ```
 
-3. **Via config file:**
-
-```yaml
-# config/config.yaml
-security:
-  api_key: "your-secret-key-here"
-```
-
-Environment variables take priority over config file values.
+Don't put the key in `config.yaml`: git tracks that file. A key that is already there still works, but one in `.env` takes priority.
 
 **How it works:**
 

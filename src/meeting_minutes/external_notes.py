@@ -206,6 +206,10 @@ def append_section_to_local_files(
     json_path = data_dir / "minutes" / f"{meeting_id}.json"
 
     base_md = decrypt_file_text(md_path, security.encryption_key) if md_path.exists() else ""
+    # Both are opened before either is written, so they stay in sync.
+    json_text = (
+        decrypt_file_text(json_path, security.encryption_key) if json_path.exists() else None
+    )
     cleaned = _strip_existing_section(base_md)
     final_md = cleaned.rstrip() + _format_section(text)
 
@@ -215,9 +219,9 @@ def append_section_to_local_files(
     # Keep the JSON's embedded markdown aligned so anything reading from the
     # JSON (e.g. Obsidian export fallback at pipeline.py:1354) sees the same
     # content as the .md file.
-    if json_path.exists():
+    if json_text is not None:
         try:
-            data = json.loads(decrypt_file_text(json_path, security.encryption_key))
+            data = json.loads(json_text)
             data["minutes_markdown"] = final_md
             replace_file_text(json_path, json.dumps(data, indent=2, default=str), security)
         except Exception as exc:
