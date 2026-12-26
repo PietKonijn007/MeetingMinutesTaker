@@ -84,7 +84,6 @@ retention:
   backup_days: 30
 security:
   encryption_enabled: false
-  encryption_key: ''
 mcp:
   read_only: false
 performance:

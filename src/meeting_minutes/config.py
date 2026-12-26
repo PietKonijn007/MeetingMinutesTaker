@@ -233,9 +233,16 @@ class ObsidianConfig(BaseModel):
     vault_path: str = ""  # e.g., "~/Documents/Obsidian Vault"
 
 
+class EncryptionKeyError(RuntimeError):
+    """Encryption is on, but there is no key it can work with."""
+
+
 class SecurityConfig(BaseModel):
     encryption_enabled: bool = False
-    encryption_key: str = ""  # Prefer setting MM_ENCRYPTION_KEY env var over storing key here
+    # Set MM_ENCRYPTION_KEY (in .env) instead: config.yaml is tracked by git.
+    # Still read from here for existing installs. Use active_encryption_key()
+    # when writing files, so a missing key is an error and not plain text.
+    encryption_key: str = ""
     # API key for authenticating REST requests. When empty (default), no
     # authentication is required — existing installations keep working.
     # Set via MM_API_KEY env var or this field to require an X-Api-Key header.
@@ -250,6 +257,33 @@ class SecurityConfig(BaseModel):
         if env_api_key:
             self.api_key = env_api_key
         return self
+
+    def active_encryption_key(self) -> str:
+        """The key to encrypt new files with, or "" when encryption is off.
+
+        Raises EncryptionKeyError when encryption is on without a usable key.
+        """
+        if not self.encryption_enabled:
+            return ""
+        if not is_encryption_key(self.encryption_key):
+            problem = "is not valid" if self.encryption_key else "is missing"
+            raise EncryptionKeyError(
+                f"Encryption is on, but the encryption key {problem}. Set it under "
+                "Settings → Security or as MM_ENCRYPTION_KEY in .env, or turn "
+                "encryption off."
+            )
+        return self.encryption_key
+
+
+def is_encryption_key(value: str) -> bool:
+    """Whether ``value`` is a key that Fernet accepts."""
+    from cryptography.fernet import Fernet
+
+    try:
+        Fernet(value.encode())
+    except ValueError:
+        return False
+    return True
 
 
 class McpConfig(BaseModel):
@@ -483,7 +517,9 @@ class AppConfig(BaseModel):
     obsidian: ObsidianConfig = ObsidianConfig()
     api: APIConfig = APIConfig()
     retention: RetentionConfig = RetentionConfig()
-    security: SecurityConfig = SecurityConfig()
+    # A factory: a shared default would be made on import, before .env is read,
+    # and miss the keys when config.yaml has no security section.
+    security: SecurityConfig = Field(default_factory=SecurityConfig)
     mcp: McpConfig = McpConfig()
     performance: PerformanceConfig = PerformanceConfig()
     disk: DiskConfig = DiskConfig()

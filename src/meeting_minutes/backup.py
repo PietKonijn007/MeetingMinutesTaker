@@ -284,7 +284,12 @@ def run_backup(
     ``force`` takes the snapshots even when nothing changed. A failing off-site
     copy does not undo the local snapshot: it is reported in ``offsite_error``.
     """
-    from meeting_minutes.config import resolve_db_path
+    from meeting_minutes.config import EncryptionKeyError, resolve_db_path
+
+    try:
+        key = config.security.active_encryption_key()
+    except EncryptionKeyError as exc:
+        raise BackupError(f"No backup was made. {exc}") from exc
 
     db_path = resolve_db_path(config.storage.sqlite_path)
     if not db_path.exists():
@@ -293,7 +298,6 @@ def run_backup(
     report = BackupReport()
     backup_dir = Path(config.backup.backup_dir).expanduser()
     if force or snapshot_due(db_path, backup_dir, config.backup.interval_hours):
-        key = config.security.encryption_key if config.security.encryption_enabled else ""
         report.snapshot = backup_database(db_path, backup_dir, encryption_key=key)
         report.rotated = rotate_backups(backup_dir)
 

@@ -108,7 +108,11 @@
   // Security settings
   let security_mcp_read_only = $state(false);
   let security_encryption_enabled = $state(false);
-  let security_encryption_key = $state('');
+  // Write-only, like the API key: the server only tells whether one is set.
+  let security_encryption_key_input = $state('');
+  let security_encryption_key_set = $state(false);
+  let security_encryption_key_visible = $state(false);
+  let saving_encryption_key = $state(false);
   let security_api_key_input = $state('');
   let security_api_key_status = $state({ is_set: false, preview: null });
   let saving_api_key = $state(false);
@@ -375,7 +379,7 @@
 
         const sec = c.security || {};
         security_encryption_enabled = sec.encryption_enabled === true;
-        security_encryption_key = sec.encryption_key || '';
+        security_encryption_key_set = config.keys_set?.encryption_key === true;
         security_mcp_read_only = c.mcp?.read_only === true;
 
         const ob = c.obsidian || {};
@@ -606,8 +610,7 @@
         cors_origins: lines(api_cors_text)
       },
       security: {
-        encryption_enabled: security_encryption_enabled,
-        encryption_key: security_encryption_key
+        encryption_enabled: security_encryption_enabled
       },
       mcp: {
         read_only: security_mcp_read_only
@@ -741,6 +744,23 @@
       addToast(`Failed to save API key: ${e.message}`, 'error');
     } finally {
       saving_api_key = false;
+    }
+  }
+
+  async function saveEncryptionKey() {
+    const key = security_encryption_key_input.trim();
+    if (!key) return;
+    saving_encryption_key = true;
+    try {
+      await api.setSecret('MM_ENCRYPTION_KEY', key);
+      security_encryption_key_input = '';
+      security_encryption_key_visible = false;
+      security_encryption_key_set = true;
+      addToast('Encryption key saved', 'success');
+    } catch (e) {
+      addToast(`Failed to save encryption key: ${e.message}`, 'error');
+    } finally {
+      saving_encryption_key = false;
     }
   }
 
@@ -2279,21 +2299,35 @@
 
           <div>
             <label for="security-encryption-key" class="block text-sm font-medium text-[var(--text-primary)] mb-1">Encryption Key</label>
+            {#if security_encryption_key_set}
+              <p class="mb-2">
+                <span class="text-xs px-2 py-1 rounded bg-[color-mix(in_srgb,var(--accent)_15%,transparent)] text-[var(--accent)]">&#x2713; Key set</span>
+              </p>
+            {/if}
             <div class="flex gap-2">
               <input id="security-encryption-key"
-                type="password"
-                bind:value={security_encryption_key}
-                placeholder="Fernet encryption key"
+                type={security_encryption_key_visible ? 'text' : 'password'}
+                bind:value={security_encryption_key_input}
+                placeholder={security_encryption_key_set ? 'Replace key...' : 'Paste or generate a key'}
+                autocomplete="off"
                 class="flex-1 px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm text-[var(--text-primary)] font-mono
                        focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
               />
               <button
+                type="button"
+                onclick={saveEncryptionKey}
+                disabled={saving_encryption_key || !security_encryption_key_input.trim()}
+                class="px-3 py-2 bg-fill text-on-fill rounded-lg text-sm font-medium disabled:opacity-50"
+              >{saving_encryption_key ? 'Saving...' : 'Save key'}</button>
+              <button
+                type="button"
                 onclick={async () => {
                   generating_key = true;
                   try {
                     const result = await api.generateEncryptionKey();
-                    security_encryption_key = result.key;
-                    addToast('Encryption key generated. Save settings to apply.', 'success');
+                    security_encryption_key_input = result.key;
+                    security_encryption_key_visible = true;
+                    addToast('Copy the key to a safe place, then click Save key.', 'info');
                   } catch (e) {
                     addToast(`Key generation failed: ${e.message}`, 'error');
                   } finally {
@@ -2301,22 +2335,20 @@
                   }
                 }}
                 disabled={generating_key}
-                class="px-4 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm font-medium text-[var(--text-primary)]
+                class="px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg text-sm font-medium text-[var(--text-primary)]
                        hover:bg-[var(--bg-surface-hover)] disabled:opacity-50 transition-colors duration-150 whitespace-nowrap"
-              >
-                {generating_key ? 'Generating...' : 'Generate Key'}
-              </button>
+              >{generating_key ? 'Generating...' : 'Generate'}</button>
             </div>
             <p class="text-xs text-[var(--text-muted)] mt-1">
-              A Fernet symmetric encryption key. Use the Generate button or run: <code>mm generate-key</code>
+              Save a key before you turn encryption on. It is stored in <code class="text-xs bg-[var(--bg-surface)] px-1 py-0.5 rounded">.env</code> as <code class="text-xs bg-[var(--bg-surface)] px-1 py-0.5 rounded">MM_ENCRYPTION_KEY</code> and not shown here again.
             </p>
           </div>
 
-          {#if security_encryption_enabled}
+          {#if security_encryption_enabled || security_encryption_key_input}
             <div class="p-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg">
               <p class="text-sm text-[var(--warning-text)] font-medium">Warning</p>
               <p class="text-xs text-[var(--warning-text)] mt-1">
-                Losing the encryption key means losing access to all encrypted data. Store the key securely and keep a backup.
+                Keep a copy of the key in a password manager. Files encrypted with a key can only be read with that same key, so after replacing it, older files and backups still need the old one.
               </p>
             </div>
           {/if}

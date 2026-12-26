@@ -15,11 +15,11 @@
 | 1.4 Backups unencrypted and unauthenticated | Partly fixed: owner-only; encrypted and behind a key when those are turned on | H-3, C-1 |
 | 1.5 SQL injection in search | Fixed in search; one similar query in the statistics | N-10 |
 | 1.6 Insecure file deletion | Open; some files are not deleted at all | N-4 |
-| 2.1 Configuration and API key manipulation | Partly fixed: optional API key, other websites refused | C-1, C-3 |
+| 2.1 Configuration and API key manipulation | Partly fixed: optional API key, other websites refused; keys are no longer returned | C-1 |
 | 2.2 Recording control without authentication | Partly fixed: as 2.1; state file moved out of `/tmp` | C-1 |
 | 2.3 Information disclosure via health and doctor | Partly fixed: optional API key; `/api/health` stays open | C-1 |
 | 2.4 MCP server full database access | Partly fixed: optional read-only mode; no log of calls | N-8 |
-| 2.5 Encryption key in `config.yaml` | Open | C-3 |
+| 2.5 Encryption key in `config.yaml` | Fixed: set in `.env`; an existing key has to be moved by hand | C-3 |
 | 3.1 Transcripts sent without PII scrubbing | Open | D-1, N-2 |
 | 3.2 Audio uploaded to pyannoteAI | Closed: local by default, cloud only when chosen | — |
 | 3.3 No data residency controls | Open | N-2 |

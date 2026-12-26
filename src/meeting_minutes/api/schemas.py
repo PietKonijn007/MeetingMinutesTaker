@@ -389,8 +389,10 @@ class AudioDeviceResponse(BaseModel):
 
 
 class ConfigResponse(BaseModel):
-    """Entire config as a dict."""
+    """Entire config as a dict, with the keys in ``security`` left empty."""
     config: dict[str, Any]
+    # Whether security.encryption_key and security.api_key have a value.
+    keys_set: dict[str, bool] = {}
 
 
 class ConfigUpdate(BaseModel):

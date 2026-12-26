@@ -13,7 +13,7 @@ from meeting_minutes.api.auth import ApiKeyMiddleware
 from meeting_minutes.api.rate_limit import RateLimitMiddleware
 from meeting_minutes.api.request_guard import RequestGuardMiddleware
 from meeting_minutes.api.static_files import resolve_static_file
-from meeting_minutes.config import ConfigLoader, resolve_db_path
+from meeting_minutes.config import ConfigLoader, EncryptionKeyError, resolve_db_path
 from meeting_minutes.env import load_dotenv
 from meeting_minutes.system3.db import get_session_factory
 
@@ -36,6 +36,12 @@ async def lifespan(app: FastAPI):
             db_path.parent.chmod(0o700)
         except OSError:
             pass
+
+    # The server still starts, so the key can be set in the UI.
+    try:
+        config.security.active_encryption_key()
+    except EncryptionKeyError as exc:
+        logging.getLogger("meeting_minutes").error("%s", exc)
 
     session = app.state.session_factory()
     try:
