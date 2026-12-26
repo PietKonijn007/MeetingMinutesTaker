@@ -409,15 +409,26 @@ def delete_cmd(
             console.print("Aborted.")
             return
 
-    storage, search = _get_storage_and_search()
-    search.remove_from_index(meeting_id)
-    ok = storage.delete_meeting(meeting_id)
+    from meeting_minutes.deletion import delete_meeting
 
-    if not ok:
+    config = _load_config()
+    report = delete_meeting(config, _get_db_session(config), meeting_id)
+
+    if report is None:
         err_console.print(f"[red]Meeting not found: {meeting_id}[/red]")
         raise typer.Exit(code=1)
 
-    console.print(f"[green]Meeting {meeting_id} deleted.[/green]")
+    console.print(
+        f"[green]Meeting {meeting_id} deleted, with {len(report.removed)} files.[/green]"
+    )
+    console.print(
+        "Database backups made before now still contain it until newer ones replace them."
+    )
+    if report.failed:
+        err_console.print("[red]These could not be deleted. Remove them yourself:[/red]")
+        for item in report.failed:
+            err_console.print(f"  {item}", markup=False)
+        raise typer.Exit(code=1)
 
 
 # ---------------------------------------------------------------------------

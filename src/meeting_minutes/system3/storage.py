@@ -265,16 +265,18 @@ class StorageEngine:
             {"mid": meeting_id},
         )
 
-        # SQLite doesn't enforce the table's ON DELETE CASCADE here.
-        self._session.execute(
-            text("DELETE FROM person_voice_samples WHERE meeting_id = :mid"),
-            {"mid": meeting_id},
-        )
-
-        self._session.execute(
-            text("DELETE FROM annotations WHERE meeting_id = :mid"),
-            {"mid": meeting_id},
-        )
+        # SQLite doesn't enforce these tables' ON DELETE CASCADE here.
+        for table in (
+            "person_voice_samples",
+            "annotations",
+            "pipeline_stages",
+            "meeting_series_members",
+            "topic_clusters_cache",
+        ):
+            self._session.execute(
+                text(f"DELETE FROM {table} WHERE meeting_id = :mid"),
+                {"mid": meeting_id},
+            )
 
         # Remove from FTS index
         self._session.execute(

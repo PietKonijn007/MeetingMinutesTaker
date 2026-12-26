@@ -170,6 +170,14 @@ def _run_extraction(
             )
             return None
 
+        # A column, not the row: the session would return its own copy of that.
+        still_there = session.query(AttachmentORM.attachment_id).filter_by(
+            attachment_id=attachment_id
+        )
+        if still_there.first() is None:
+            _LOG.info("Attachment %s was deleted during extraction", attachment_id)
+            return None
+
         sidecar_mod.write_attachment_sidecar(
             storage_mod.sidecar_path(data_dir, meeting_id, attachment_id),
             frontmatter={

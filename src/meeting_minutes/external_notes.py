@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from meeting_minutes.config import AppConfig, SecurityConfig, resolve_db_path
+from meeting_minutes.deletion import MeetingDeletedError, MeetingWatch
 
 _LOG = logging.getLogger(__name__)
 
@@ -299,6 +300,7 @@ async def run_background_update(
     )
 
     data_dir = Path(config.data_dir).expanduser()
+    watch = MeetingWatch(config, meeting_id)
     try:
         # ---- 1. Speaker inference ---------------------------------------
         transcript_path = data_dir / "transcripts" / f"{meeting_id}.json"
@@ -371,11 +373,15 @@ async def run_background_update(
 
         set_status(data_dir, meeting_id, STATUS_READY)
         _LOG.info("External-notes: update complete for %s", meeting_id)
+    except MeetingDeletedError:
+        pass
     except Exception as exc:
         # Catch-all so the asyncio task never surfaces an unhandled
         # exception. Record the error on the sidecar for the UI.
         _LOG.exception("External-notes: background update failed for %s", meeting_id)
         set_status(data_dir, meeting_id, STATUS_ERROR, error=str(exc))
+    finally:
+        watch.clean_up()
 
 
 def schedule_background_update(

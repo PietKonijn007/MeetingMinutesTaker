@@ -1,6 +1,6 @@
 # Security Assessment — Meeting Minutes Taker
 
-**Last reviewed:** 26 December 2026, at commit `1a76248`, plus the fixes for C-3, L-2, N-1 and part of N-5 (first version: April 2026)
+**Last reviewed:** 26 December 2026, at commit `1a76248`, plus the fixes for C-3, L-2, N-1, N-4 and part of N-5 (first version: April 2026)
 **Scope:** FastAPI backend, SvelteKit frontend, SQLite storage, AI pipeline, MCP server, backups, dependencies
 **Threat model:** one user, one computer, server on `127.0.0.1`. The risk rises sharply if the server is reachable from a network.
 **Method:** code review of every earlier finding, the security tests, and a lookup of installed package versions in the [OSV](https://osv.dev) database. No penetration test was done.
@@ -19,9 +19,9 @@ What remains is mostly about **data on disk** and **data sent to AI providers**:
 |---|---|---|
 | Critical | 0 | — |
 | High | 3 | H-3, N-2, D-1 |
-| Medium | 9 | C-1, M-3, S-1, N-3, N-4, N-5, N-6, D-2, D-3 |
+| Medium | 8 | C-1, M-3, S-1, N-3, N-5, N-6, D-2, D-3 |
 | Low | 11 | M-1, M-4, M-5, L-3, S-3, S-4, N-7, N-8, N-9, N-10, N-11 |
-| **Total** | **23** | 10 of the original 19, and 13 of the 14 added in this review |
+| **Total** | **22** | 10 of the original 19, and 12 of the 14 added in this review |
 
 Nine of the original 19 findings are closed: C-2, C-3, H-1, H-2, H-4, L-1, L-2, M-2 and S-2.
 
@@ -32,6 +32,7 @@ Nine of the original 19 findings are closed: C-2, C-3, H-1, H-2, H-4, L-1, L-2, 
 - **C-1** went from critical to medium: an API key can be required, and requests from other websites are refused.
 - **C-3** was marked resolved but was not: the encryption key could still end up in `config.yaml`. Now fixed.
 - **N-1** was found and fixed in this review: encryption could be on without encrypting anything.
+- **N-4** is fixed: deleting a meeting now removes its files too.
 - **S-2** is withdrawn: the CVE it cited is about Undici, a Node.js library, not PyYAML.
 - Findings from the May audit that were still open, and new ones, are added as **N** (application) and **D** (data and privacy).
 
@@ -117,20 +118,6 @@ Adding a link makes the server fetch it and follow redirects, including to `loca
 
 **File:** `attachments/extractors.py`
 
-### N-4: Deleting a meeting leaves files behind
-
-Deletion removes the database record, voice samples, recording, transcript and minutes. These stay on disk:
-
-- attachments (`delete_meeting_directory` exists but is never called)
-- notes in `data/notes` and `data/external_notes`
-- earlier transcripts kept by re-transcribing, in `data/transcripts/backup`
-- the Obsidian note, when encryption is on, because the encrypted minutes cannot be read for its title
-- database backups, until they rotate out
-
-Files are removed normally, not overwritten. On SSDs overwriting is not reliable, so full-disk encryption is the practical answer to recovery.
-
-**Fix:** remove these files with the meeting, as the off-site copy already does.
-
 ### N-5: Some dependency versions with known vulnerabilities are accepted
 
 `pyproject.toml` sets low minimum versions, and pip keeps an installed version that meets them. An environment installed earlier in 2026 was checked on 26 December 2026: 178 Python and 176 npm packages.
@@ -200,6 +187,7 @@ Naming a speaker stores a voice sample to recognise that person later. This is b
 | M-2 | Subprocess arguments | No call uses a shell; arguments are passed as lists |
 | S-2 | PyYAML version | Withdrawn: the cited CVE-2024-24758 is about Undici. No known issue in PyYAML 6.0 or 6.0.3. |
 | N-1 | Encryption on without a valid key wrote readable files | The pipeline and backups stop with a clear error, Settings refuses to turn encryption on without a key, and `mm doctor` reports it. The user guide is corrected. |
+| N-4 | Deleting a meeting left files behind, and `mm delete` removed no files at all | The web UI and `mm delete` share one routine that removes every file, the Obsidian note, saved briefings that quote the meeting and the off-site copy. It lists what could not be deleted. A job that is still running stops before it saves its result, and removes files it wrote after the deletion. See [What deletion does not remove](#what-deletion-does-not-remove). |
 
 Also fixed since April, without an ID here:
 
@@ -209,6 +197,15 @@ Also fixed since April, without an ID here:
 - Keys in `.env`, including the API key, were ignored when `config.yaml` had no `security:` section (fixed together with C-3)
 - Read-only mode for AI assistants ([PR 112](https://github.com/PietKonijn007/MeetingMinutesTaker/pull/112))
 - Text put into SQL in search, readable database and backup files, and recording state in `/tmp` (May 2026)
+
+### What deletion does not remove
+
+- Database backups made earlier, until newer ones replace them
+- Files exported by the user, and answers in saved chats that quote the meeting
+- Files of meetings deleted before this fix: these have to be removed by hand
+- Data already sent to an AI provider
+
+Files are removed normally, not overwritten. On SSDs overwriting is not reliable, so full-disk encryption is the practical answer to recovery.
 
 ---
 
@@ -240,11 +237,10 @@ Transcripts, email addresses and voice samples are personal data, and voice samp
 1. **N-2** — a `local_only` setting, which also reduces D-1
 2. **C-1** — refuse a non-local address without an API key
 3. **N-11** — make every feature work with encryption on
-4. **N-4** — remove all files with a meeting
-5. **N-3**, **M-3** — check addresses before connecting
-6. **N-5**, **S-1** — the remaining packages, Dependabot alerts and the lockfile
-7. **H-3**, **N-6** — explain what is not encrypted, then decide on SQLCipher
-8. The rest
+4. **N-3**, **M-3** — check addresses before connecting
+5. **N-5**, **S-1** — the remaining packages, Dependabot alerts and the lockfile
+6. **H-3**, **N-6** — explain what is not encrypted, then decide on SQLCipher
+7. The rest
 
 ### Before exposing the server
 

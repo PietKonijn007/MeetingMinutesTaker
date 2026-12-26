@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from meeting_minutes.config import AppConfig, resolve_db_path
+from meeting_minutes.deletion import MeetingWatch
 from meeting_minutes.logging import get_logger
 from meeting_minutes.pipeline_state import (
     Stage,
@@ -161,6 +162,7 @@ class PipelineOrchestrator:
         )
         lease.acquire()
         self._lease = lease
+        watch = MeetingWatch(self._config, meeting_id)
         try:
             with keep_awake(self._config.pipeline.prevent_sleep):
                 yield
@@ -180,6 +182,7 @@ class PipelineOrchestrator:
         finally:
             lease.stop()
             self._lease = None
+            watch.clean_up()
 
     def _report_progress(self, note: str, stall_after_seconds: float | None = None) -> None:
         from meeting_minutes.pipeline_jobs import DEFAULT_STALL_SECONDS
@@ -1827,6 +1830,7 @@ class PipelineOrchestrator:
         _console(f"  RETRANSCRIBE — Meeting {meeting_id[:12]}...", "bold yellow")
         _console(f"{'='*60}\n")
 
+        watch = MeetingWatch(self._config, meeting_id)
         transcript_path = self._transcripts_dir / f"{meeting_id}.json"
         backup_path: Path | None = None
         if transcript_path.exists():
@@ -1851,6 +1855,7 @@ class PipelineOrchestrator:
                 _console("  Restored the previous transcript.", "yellow")
             raise
 
+        watch.check()
         if backup_path is not None:
             self._carry_over_recording_metadata(backup_path, path)
 
@@ -1903,6 +1908,8 @@ class PipelineOrchestrator:
         if transcript_path.exists():
             decrypt_file(transcript_path, self._config.security.encryption_key)
 
+        watch = MeetingWatch(self._config, meeting_id)
+
         # Delete old minutes if they exist
         minutes_path = self._minutes_dir / f"{meeting_id}.json"
         if minutes_path.exists():
@@ -1916,6 +1923,8 @@ class PipelineOrchestrator:
         t0 = time.time()
         _console(f"\n[1/2] Re-generating minutes...", "bold cyan")
         await self.run_generation(meeting_id)
+        # Saving the new minutes would bring a deleted meeting back.
+        watch.check()
         _console(f"\n[2/2] Re-ingesting into database...", "bold cyan")
         await self.run_ingestion(meeting_id)
 

@@ -223,7 +223,7 @@ mm actions complete <action_id>                   # Mark done
 | `mm stats rebuild` | Rebuild the topic-clusters cache used by the Stats → Topics panel (ANA-1) |
 | `mm export <id>` | Export a meeting to PDF / DOCX / Markdown (supports `--format`, `--with-transcript`, `--out`) |
 | `mm export --series=<id>` | Bulk-export every meeting in a series as a ZIP bundle |
-| `mm delete <id>` | Delete meeting and all associated data |
+| `mm delete <id>` | Delete a meeting and all its files, its Obsidian note and its off-site copy |
 | `mm cleanup` | Run retention policy cleanup (delete expired data) |
 | `mm backup` | Back up now: a verified database snapshot, plus the cloud copy when `backup.offsite_dir` is set |
 | `mm backup list` | List the database snapshots and show the state of the cloud copy |
@@ -310,7 +310,7 @@ What the cloud copy does and does not do:
 
 - The live database is never placed in the synced folder, only finished snapshots, and files are written under a temporary name first. A sync client therefore never sees a half-written file.
 - API keys (`.env`) and the encryption key are **not** copied. Keep them in a password manager.
-- A file leaves the copy only when retention removed it locally or its meeting was deleted in the web UI. A file that went missing locally stays in the copy.
+- A file leaves the copy only when retention removed it locally or its meeting was deleted. A file that went missing locally stays in the copy.
 - If the database suddenly holds less than half the meetings of the last backup (for example because `storage.sqlite_path` points at a new, empty file), nothing is removed from the copy and a warning is shown. Run `mm backup --accept-smaller` if the smaller database is intended.
 - Snapshots taken before a meeting was deleted still contain it until they rotate out.
 

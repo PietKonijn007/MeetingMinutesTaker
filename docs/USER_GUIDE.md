@@ -1451,11 +1451,18 @@ Templates that include a vendor-feedback block render one sub-heading per vendor
 
 ### 11.2 Deleting a meeting
 
-To completely remove a meeting and all its data (audio, transcript, minutes, database records, search index):
+Delete it in the web UI, or with:
 
 ```bash
 mm delete <meeting_id>
 ```
+
+Both remove the same things: database records, search index, recording, transcripts (including earlier ones kept by re-transcribing), minutes, notes, attachments, the Obsidian note, saved briefings that quote the meeting, and the off-site copy. If a file cannot be deleted, you are told which one.
+
+Not removed:
+
+- Database backups made earlier still contain the meeting until newer ones replace them.
+- Files you exported yourself, and answers in saved chats that quote the meeting.
 
 ### 11.3 Exporting meetings
 

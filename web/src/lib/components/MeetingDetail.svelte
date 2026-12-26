@@ -21,7 +21,7 @@
   import InviteBox from './InviteBox.svelte';
   import { notIn, rosterOf } from '../roster.js';
   import { pageTitle } from '$lib/stores/title.js';
-  import { addToast } from '$lib/stores/toasts.js';
+  import { addToast, toastDeleted } from '$lib/stores/toasts.js';
   import { formatDuration } from '$lib/format.js';
   import { isShortcut } from '$lib/keys.js';
   import { dayLabel, nameList, timeOf } from '$lib/meetings.js';
@@ -809,8 +809,8 @@
 
   async function handleDelete() {
     try {
-      await api.deleteMeeting(meetingId);
-      addToast('Meeting deleted', 'success');
+      const result = await api.deleteMeeting(meetingId);
+      toastDeleted(result);
       if (onDelete) {
         onDelete(meetingId);
       } else {

@@ -317,7 +317,7 @@ GET    /api/meetings/:id/transcript      # Get transcript
 GET    /api/meetings/:id/minutes         # Get minutes (markdown or JSON)
 GET    /api/meetings/:id/audio           # Stream audio file
 PATCH  /api/meetings/:id                 # Update metadata, tags, status
-DELETE /api/meetings/:id                 # Delete meeting and associated data
+DELETE /api/meetings/:id                 # Delete meeting, all its files, Obsidian note and off-site copy; not_deleted lists failures
 
 GET    /api/search?q=...                 # Full-text search
 GET    /api/search/semantic?q=...        # Semantic search

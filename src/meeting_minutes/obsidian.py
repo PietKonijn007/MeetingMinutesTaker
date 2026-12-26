@@ -5,6 +5,33 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
+NOTES_FOLDER = "Meeting Minutes"
+
+
+def note_path(vault_path: Path, title: str, date: datetime) -> Path:
+    """``{vault}/Meeting Minutes/{year}/{year-month}/{date} {title}.md``"""
+    safe_title = "".join(c if c.isalnum() or c in " -_" else "_" for c in title)
+    return (
+        vault_path / NOTES_FOLDER / date.strftime("%Y") / date.strftime("%Y-%m")
+        / f"{date.strftime('%Y-%m-%d')} {safe_title.strip()[:80]}.md"
+    )
+
+
+def note_meeting_id(path: Path) -> str | None:
+    """The ``meeting_id`` in a note's frontmatter, or None."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.readline().strip() != "---":
+                return None
+            for line in f:
+                if line.strip() == "---":
+                    return None
+                if line.startswith("meeting_id:"):
+                    return line.split(":", 1)[1].strip()
+    except (OSError, UnicodeDecodeError):
+        pass
+    return None
+
 
 def export_to_obsidian(
     vault_path: str | Path,
@@ -38,22 +65,10 @@ def export_to_obsidian(
     except (ValueError, IndexError):
         date_obj = datetime.now()
 
-    year = date_obj.strftime("%Y")
-    year_month = date_obj.strftime("%Y-%m")
     date_str = date_obj.strftime("%Y-%m-%d")
 
-    # Folder layout: {vault}/Meeting Minutes/{year}/{year-month}/
-    # The "Meeting Minutes" prefix is the canonical location — see the delete
-    # handler in api/routes/meetings.py which uses the same path. Keeping them
-    # aligned so regeneration + deletion both target the same file.
-    folder = vault_path / "Meeting Minutes" / year / year_month
-    folder.mkdir(parents=True, exist_ok=True)
-
-    # Clean title for filename
-    safe_title = "".join(c if c.isalnum() or c in " -_" else "_" for c in title)
-    safe_title = safe_title.strip()[:80]
-    filename = f"{date_str} {safe_title}.md"
-    filepath = folder / filename
+    filepath = note_path(vault_path, title, date_obj)
+    filepath.parent.mkdir(parents=True, exist_ok=True)
 
     # Build YAML frontmatter
     frontmatter_lines = [
