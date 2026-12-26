@@ -3,9 +3,14 @@
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 
+from meeting_minutes.config import EncryptionKeyError, SecurityConfig
+
 logger = logging.getLogger(__name__)
+
+_MAGIC = b"gAAAAA"  # How every Fernet token starts
 
 
 def get_fernet(key: str):
@@ -32,30 +37,61 @@ def encrypt_file(file_path: Path, key: str) -> None:
 
 
 def decrypt_file(file_path: Path, key: str) -> bytes:
-    """Decrypt a file and return the decrypted bytes."""
+    """The contents of a file, decrypted when it is encrypted.
+
+    Files written before encryption was turned on are returned as they are.
+    Raises EncryptionKeyError when ``key`` can't open an encrypted file, so
+    encrypted bytes are never taken for the contents.
+    """
+    data = file_path.read_bytes()
+    if not data.startswith(_MAGIC):
+        return data
     if not key:
-        return file_path.read_bytes()
-    f = get_fernet(key)
-    encrypted = file_path.read_bytes()
-    try:
-        return f.decrypt(encrypted)
-    except Exception:
-        # File might not be encrypted (pre-encryption data)
-        logger.debug(
-            "File not encrypted or wrong key, returning raw: %s", file_path.name
+        raise EncryptionKeyError(
+            f"{file_path.name} is encrypted, but no encryption key is set. Set the "
+            "key it was encrypted with as MM_ENCRYPTION_KEY."
         )
-        return encrypted
+    from cryptography.fernet import InvalidToken
+
+    try:
+        return get_fernet(key).decrypt(data)
+    except (InvalidToken, ValueError) as exc:
+        raise EncryptionKeyError(
+            f"{file_path.name} can't be opened with the current encryption key. "
+            "It is damaged or was encrypted with another key; if you replaced the "
+            "key, set the old one again."
+        ) from exc
 
 
 def decrypt_file_text(file_path: Path, key: str, encoding: str = "utf-8") -> str:
-    """Decrypt a file and return as text."""
+    """Like :func:`decrypt_file`, as text."""
     return decrypt_file(file_path, key).decode(encoding)
+
+
+def replace_file_text(file_path: Path, text: str, security: SecurityConfig) -> None:
+    """Write ``text``, encrypted when encryption is on or the file already was.
+
+    The file is swapped in one step: if anything fails, the old one is intact,
+    and a readable version never touches the disk when it should be encrypted.
+    """
+    key = security.active_encryption_key()
+    if not key and file_path.exists() and is_encrypted(file_path):
+        key = security.encryption_key
+    data = text.encode("utf-8")
+    if key:
+        data = get_fernet(key).encrypt(data)
+    partial = file_path.with_name(file_path.name + ".tmp")
+    try:
+        partial.write_bytes(data)
+        os.replace(partial, file_path)
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 def is_encrypted(file_path: Path) -> bool:
     """Check if a file appears to be Fernet-encrypted (starts with gAAAAA)."""
     try:
-        header = file_path.read_bytes()[:6]
-        return header.startswith(b"gAAAAA")
-    except Exception:
+        with open(file_path, "rb") as f:
+            return f.read(len(_MAGIC)) == _MAGIC
+    except OSError:
         return False

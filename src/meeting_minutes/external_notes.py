@@ -28,7 +28,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from meeting_minutes.config import AppConfig, resolve_db_path
+from meeting_minutes.config import AppConfig, SecurityConfig, resolve_db_path
 
 _LOG = logging.getLogger(__name__)
 
@@ -184,6 +184,7 @@ def append_section_to_local_files(
     data_dir: Path,
     meeting_id: str,
     text: str,
+    security: SecurityConfig,
 ) -> str:
     """Append ``## External notes`` to the on-disk minutes markdown and JSON.
 
@@ -195,28 +196,30 @@ def append_section_to_local_files(
     is stripped before the new one is appended. That matters on repeat
     submissions — the old paste lives in the current ``.md`` and we want the
     new paste to fully replace it.
+
+    Encrypted files stay encrypted. Raises EncryptionKeyError, and changes
+    nothing, when they can't be opened.
     """
+    from meeting_minutes.encryption import decrypt_file_text, replace_file_text
+
     md_path = data_dir / "minutes" / f"{meeting_id}.md"
     json_path = data_dir / "minutes" / f"{meeting_id}.json"
 
-    base_md = md_path.read_text(encoding="utf-8") if md_path.exists() else ""
+    base_md = decrypt_file_text(md_path, security.encryption_key) if md_path.exists() else ""
     cleaned = _strip_existing_section(base_md)
     final_md = cleaned.rstrip() + _format_section(text)
 
     md_path.parent.mkdir(parents=True, exist_ok=True)
-    md_path.write_text(final_md, encoding="utf-8")
+    replace_file_text(md_path, final_md, security)
 
     # Keep the JSON's embedded markdown aligned so anything reading from the
     # JSON (e.g. Obsidian export fallback at pipeline.py:1354) sees the same
     # content as the .md file.
     if json_path.exists():
         try:
-            data = json.loads(json_path.read_text(encoding="utf-8"))
+            data = json.loads(decrypt_file_text(json_path, security.encryption_key))
             data["minutes_markdown"] = final_md
-            json_path.write_text(
-                json.dumps(data, indent=2, default=str),
-                encoding="utf-8",
-            )
+            replace_file_text(json_path, json.dumps(data, indent=2, default=str), security)
         except Exception as exc:
             _LOG.warning("Could not update minutes JSON for %s: %s", meeting_id, exc)
 
@@ -344,7 +347,9 @@ async def run_background_update(
         await orchestrator.reprocess(meeting_id)
 
         # ---- 3. Post-append ## External notes ---------------------------
-        final_md = append_section_to_local_files(data_dir, meeting_id, external_text)
+        final_md = append_section_to_local_files(
+            data_dir, meeting_id, external_text, config.security
+        )
 
         # ---- 4. Sync DB + Obsidian --------------------------------------
         update_db_markdown(config, meeting_id, final_md)

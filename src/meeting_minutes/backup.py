@@ -222,6 +222,7 @@ def restore_backup(
     current database is kept as ``<name>.pre_restore``. A Fernet-encrypted
     backup is decrypted with *encryption_key* first.
     """
+    from meeting_minutes.config import EncryptionKeyError
     from meeting_minutes.encryption import decrypt_file, is_encrypted
 
     backup_file = Path(backup_file)
@@ -242,7 +243,10 @@ def restore_backup(
         # Next to the live database, never next to the backup: the backup may
         # sit in a cloud folder, where a readable copy would be uploaded.
         decrypted = db_path.with_name(db_path.name + ".restore.tmp")
-        decrypted.write_bytes(decrypt_file(backup_file, encryption_key))
+        try:
+            decrypted.write_bytes(decrypt_file(backup_file, encryption_key))
+        except EncryptionKeyError as exc:
+            raise BackupError(str(exc)) from exc
         source_path = decrypted
 
     try:

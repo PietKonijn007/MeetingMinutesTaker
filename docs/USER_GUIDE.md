@@ -1560,7 +1560,7 @@ New files are encrypted from then on; existing files are not. Restoring a backup
 
 **If the key is missing or not valid** while encryption is on, no transcripts, minutes or backups are written. The meeting shows the error, the recording is kept, and `mm doctor` reports it. Set the key, then resume the meeting.
 
-**Keep the key.** Files encrypted with a key can only be read with that same key. After replacing it, older files and backups still need the old one.
+**Keep the key.** Files encrypted with a key can only be read with that same key. After replacing it, older files and backups still need the old one. A file that the current key cannot open is left as it is, and `mm doctor` tells you about it.
 
 **Is there a key in your `config.yaml`?** It still works, but git tracks that file. Move it to `.env` as `MM_ENCRYPTION_KEY`.
 

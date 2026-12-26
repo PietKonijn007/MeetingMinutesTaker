@@ -104,7 +104,7 @@ async def run_background_regen(
         external_text = (sidecar.get("external_notes") or "").strip()
         if external_text:
             final_md = ext.append_section_to_local_files(
-                data_dir, meeting_id, external_text,
+                data_dir, meeting_id, external_text, config.security,
             )
             ext.update_db_markdown(config, meeting_id, final_md)
 

@@ -383,6 +383,22 @@ def check_storage_paths(config: AppConfig) -> CheckResult:
     )
 
 
+def _unreadable_file(config: AppConfig) -> str:
+    """Why the newest encrypted transcript or minutes can't be opened, or ""."""
+    from meeting_minutes.encryption import decrypt_file, is_encrypted
+
+    data_dir = Path(config.data_dir).expanduser()
+    files = [f for name in ("transcripts", "minutes") for f in (data_dir / name).glob("*.json")]
+    for path in sorted(files, key=lambda f: f.stat().st_mtime, reverse=True):
+        if is_encrypted(path):
+            try:
+                decrypt_file(path, config.security.encryption_key)
+            except EncryptionKeyError as exc:
+                return str(exc)
+            break
+    return ""
+
+
 def check_encryption_key(config: AppConfig) -> CheckResult:
     """Encryption without a usable key stops the pipeline and the backups."""
     try:
@@ -393,6 +409,13 @@ def check_encryption_key(config: AppConfig) -> CheckResult:
             status="fail",
             detail=str(exc),
             fix_hint="New transcripts, minutes and backups are not written until this is fixed.",
+        )
+    if problem := _unreadable_file(config):
+        return CheckResult(
+            name="encryption_key",
+            status="fail",
+            detail=problem,
+            fix_hint="Set the key these files were encrypted with as MM_ENCRYPTION_KEY.",
         )
     return CheckResult(
         name="encryption_key",

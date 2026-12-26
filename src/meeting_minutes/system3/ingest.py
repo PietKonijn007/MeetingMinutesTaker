@@ -23,6 +23,7 @@ class MinutesIngester:
             raise FileNotFoundError(f"Minutes file not found: {minutes_path}")
 
         # Decrypt if the file is encrypted
+        from meeting_minutes.config import EncryptionKeyError
         from meeting_minutes.encryption import is_encrypted, decrypt_file_text
 
         if is_encrypted(minutes_path):
@@ -55,6 +56,8 @@ class MinutesIngester:
                 else:
                     with open(transcript_path, "r", encoding="utf-8") as tf:
                         transcript_json = TranscriptJSON(**json.load(tf))
+            except EncryptionKeyError:
+                raise  # Storing the meeting without its transcript would hide this
             except Exception:
                 pass  # Non-fatal — minutes work without transcript
 
