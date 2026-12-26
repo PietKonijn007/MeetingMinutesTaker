@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Annotated
 
@@ -18,7 +19,7 @@ from meeting_minutes.api.secrets import (
     is_valid_secret_name,
     set_secret,
 )
-from meeting_minutes.config import AppConfig, resolve_db_path
+from meeting_minutes.config import AppConfig, EncryptionKeyError, is_encryption_key, resolve_db_path
 
 # ---------------------------------------------------------------------------
 # Secret management — env-var values stored in .env (gitignored).
@@ -37,7 +38,12 @@ _WRITABLE_SECRETS = {
     "OPENAI_API_KEY",
     "OPENROUTER_API_KEY",
     "MM_API_KEY",
+    "MM_ENCRYPTION_KEY",
 }
+
+# Fields of ``security`` that this API never returns and never writes to
+# config.yaml, which is tracked by git, with the secret to set instead.
+_KEY_FIELDS = {"encryption_key": "MM_ENCRYPTION_KEY", "api_key": "MM_API_KEY"}
 
 
 class SecretBody(BaseModel):
@@ -84,6 +90,35 @@ def _validate_path_value(value: str, field: str) -> None:
         )
 
 
+def _config_response(config: AppConfig) -> ConfigResponse:
+    """The config without its keys, also when they come from the environment."""
+    data = config.model_dump()
+    keys_set = {field: bool(data["security"][field]) for field in _KEY_FIELDS}
+    data["security"].update(dict.fromkeys(_KEY_FIELDS, ""))
+    return ConfigResponse(config=data, keys_set=keys_set)
+
+
+def _without_keys(patch: dict) -> dict:
+    """``patch`` without the key fields; refuses one that tries to set a key.
+
+    An empty key is dropped, not stored: clients get it back empty from GET, so
+    sending it again must not erase a key that is still in config.yaml.
+    """
+    security = patch.get("security")
+    if not isinstance(security, dict):
+        return patch
+    for field, secret in _KEY_FIELDS.items():
+        if security.get(field):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"security.{field} is not stored in config.yaml. "
+                    f"Use PUT /api/config/secrets/{secret}."
+                ),
+            )
+    return {**patch, "security": {k: v for k, v in security.items() if k not in _KEY_FIELDS}}
+
+
 def _deep_merge(base: dict, override: dict) -> dict:
     """Recursively merge override into base (returns a new dict)."""
     merged = dict(base)
@@ -100,7 +135,7 @@ def get_current_config(
     config: Annotated[AppConfig, Depends(get_config)],
 ):
     """Get the current configuration as JSON."""
-    return ConfigResponse(config=config.model_dump())
+    return _config_response(config)
 
 
 @router.patch("", response_model=ConfigResponse)
@@ -119,6 +154,7 @@ def update_config(
     if isinstance(backup_patch, dict) and backup_patch.get("offsite_dir"):
         _validate_path_value(backup_patch["offsite_dir"], "backup.offsite_dir")
 
+    patch = _without_keys(body.config)
     config_path = _find_config_path()
 
     # Load existing YAML (or empty dict)
@@ -128,7 +164,7 @@ def update_config(
             existing = yaml.safe_load(f) or {}
 
     # Merge
-    merged = _deep_merge(existing, body.config)
+    merged = _deep_merge(existing, patch)
 
     # Validate that the merged config is still valid
     try:
@@ -136,12 +172,20 @@ def update_config(
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"Invalid configuration: {exc}")
 
+    # Only when it is being turned on or changed, so that an install that is
+    # already in this state can still save its other settings.
+    if "security" in patch:
+        try:
+            new_config.security.active_encryption_key()
+        except EncryptionKeyError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+
     # Write back
     config_path.parent.mkdir(parents=True, exist_ok=True)
     with open(config_path, "w", encoding="utf-8") as f:
         yaml.dump(merged, f, default_flow_style=False, sort_keys=False)
 
-    return ConfigResponse(config=new_config.model_dump())
+    return _config_response(new_config)
 
 
 @router.get("/resolved-paths")
@@ -223,22 +267,37 @@ def set_secret_endpoint(name: str, body: SecretBody):
     Restart required: env vars are loaded at process start, so an in-flight
     pyannote/openai client won't pick up the new value until the next server
     launch. The response includes ``restart_required: true`` so the UI can
-    surface that to the user.
+    surface that to the user. The encryption key is the exception: it is read
+    from the environment on every use, so it applies at once.
     """
     if not is_valid_secret_name(name) or name not in _WRITABLE_SECRETS:
         raise HTTPException(status_code=400, detail=f"Unknown or invalid secret: {name}")
+    value = body.value.strip()
+    if name == "MM_ENCRYPTION_KEY" and not is_encryption_key(value):
+        raise HTTPException(
+            status_code=422,
+            detail="This is not a valid encryption key. Generate one in Settings or with `mm generate-key`.",
+        )
     try:
-        set_secret(name, body.value.strip())
+        set_secret(name, value)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    if name == "MM_ENCRYPTION_KEY":
+        os.environ[name] = value
+        return {"is_set": True, "restart_required": False}
     return {"is_set": True, "restart_required": True}
 
 
 @router.delete("/secrets/{name}")
-def delete_secret_endpoint(name: str):
+def delete_secret_endpoint(
+    name: str,
+    config: Annotated[AppConfig, Depends(get_config)],
+):
     """Remove ``name`` from ``.env``. Restart still required to take effect."""
     if not is_valid_secret_name(name) or name not in _WRITABLE_SECRETS:
         raise HTTPException(status_code=400, detail=f"Unknown or invalid secret: {name}")
+    if name == "MM_ENCRYPTION_KEY" and config.security.encryption_enabled:
+        raise HTTPException(status_code=409, detail="Turn encryption off before removing its key.")
     removed = clear_secret(name)
     return {"is_set": False, "removed": removed, "restart_required": removed}
 

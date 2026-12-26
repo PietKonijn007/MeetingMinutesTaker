@@ -138,21 +138,12 @@ def resync_action_items_artifacts(
     json_path = minutes_dir / f"{meeting_id}.json"
     md_path = minutes_dir / f"{meeting_id}.md"
 
-    enc_key = (
-        config.security.encryption_key
-        if config.security.encryption_enabled
-        else None
-    )
+    from meeting_minutes.encryption import decrypt_file_text, replace_file_text
 
     # 1. Mirror DB action_items into the on-disk minutes JSON.
     if json_path.exists():
         try:
-            if enc_key:
-                from meeting_minutes.encryption import decrypt_file_text, encrypt_file
-                raw = decrypt_file_text(json_path, enc_key)
-            else:
-                raw = json_path.read_text(encoding="utf-8")
-            data = _json.loads(raw)
+            data = _json.loads(decrypt_file_text(json_path, config.security.encryption_key))
 
             ai_dump = []
             for ai in items:
@@ -173,10 +164,9 @@ def resync_action_items_artifacts(
                 sd["action_items"] = ai_dump
                 data["structured_data"] = sd
 
-            json_path.write_text(_json.dumps(data, indent=2, default=str), encoding="utf-8")
-            if enc_key:
-                from meeting_minutes.encryption import encrypt_file
-                encrypt_file(json_path, enc_key)
+            replace_file_text(
+                json_path, _json.dumps(data, indent=2, default=str), config.security
+            )
         except Exception as exc:  # noqa: BLE001
             print(f"  ⚠ action-review: failed to update minutes JSON for {meeting_id}: {exc}")
 
@@ -184,15 +174,10 @@ def resync_action_items_artifacts(
     new_md: str | None = None
     if md_path.exists():
         try:
-            if enc_key:
-                from meeting_minutes.encryption import decrypt_file_text, encrypt_file
-                content = decrypt_file_text(md_path, enc_key)
-            else:
-                content = md_path.read_text(encoding="utf-8")
-            new_md = _replace_action_items_in_markdown(content, new_section)
-            md_path.write_text(new_md, encoding="utf-8")
-            if enc_key:
-                encrypt_file(md_path, enc_key)
+            content = decrypt_file_text(md_path, config.security.encryption_key)
+            updated = _replace_action_items_in_markdown(content, new_section)
+            replace_file_text(md_path, updated, config.security)
+            new_md = updated
         except Exception as exc:  # noqa: BLE001
             print(f"  ⚠ action-review: failed to update markdown for {meeting_id}: {exc}")
 

@@ -154,6 +154,7 @@ HF_TOKEN=hf_...
 OPENAI_API_KEY=sk-...
 OPENROUTER_API_KEY=sk-or-...
 MM_API_KEY=your-secret-key               # Optional — protects the REST API
+MM_ENCRYPTION_KEY=your-fernet-key        # Optional — for encryption at rest (mm generate-key)
 OLLAMA_BASE_URL=http://localhost:11434   # Optional, defaults to localhost
 ```
 
@@ -612,8 +613,7 @@ backup:
 
 security:
   encryption_enabled: false
-  encryption_key: ""              # Fernet key (prefer MM_ENCRYPTION_KEY env var)
-  api_key: ""                     # API key for REST auth (prefer MM_API_KEY env var)
+  # Keys belong in .env, not here: MM_ENCRYPTION_KEY and MM_API_KEY
 
 api:
   cors_origins:
@@ -694,7 +694,7 @@ security:
   encryption_enabled: true
 ```
 
-Set the key via `MM_ENCRYPTION_KEY` env var (preferred) or generate one in the Settings UI. When enabled, **database backup files are also Fernet-encrypted** on creation; `restore_backup` decrypts them transparently.
+Save a key first: generate one in the Settings UI, or run `mm generate-key` and set `MM_ENCRYPTION_KEY` in `.env`. Without a valid key, no transcripts, minutes or backups are written while encryption is on. The database, recordings, attachments and notes are not encrypted, so also use full-disk encryption. When enabled, **database backup files are also Fernet-encrypted** on creation; `restore_backup` decrypts them transparently.
 
 ### Rate limiting
 
@@ -714,7 +714,7 @@ The search engine uses parameterized SQL bind parameters everywhere — includin
 
 ### Data sent to external providers
 
-Meeting transcripts, attendee names, and attachment contents are sent to cloud LLM providers (Anthropic, OpenAI, OpenRouter) for minutes generation, chat, and attachment summarization. Audio may be sent to pyannoteAI if cloud diarization is enabled. Transcription and embeddings run locally. See `SECURITY_AUDIT.md` for the full data flow analysis.
+Meeting transcripts, attendee names, and attachment contents are sent to cloud LLM providers (Anthropic, OpenAI, OpenRouter) for minutes generation, chat, and attachment summarization. Audio may be sent to pyannoteAI if cloud diarization is enabled. Transcription and embeddings run locally. See [docs/SECURITY.md](docs/SECURITY.md) for the security assessment, with the open findings and the full data flow.
 
 ## Project Structure
 

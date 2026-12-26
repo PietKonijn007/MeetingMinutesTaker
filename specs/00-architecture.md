@@ -417,7 +417,7 @@ storage:
 ### 5.4 Privacy & Security
 
 - **Principle**: Local-first, data stays on user's machine by default
-- **Encryption at rest**: Optional Fernet symmetric encryption for audio, transcripts, and minutes files. Configured via `security.encryption_enabled` and `security.encryption_key_path`. Key generation via `mm generate-key` CLI command or web UI.
+- **Encryption at rest**: Optional Fernet symmetric encryption for transcripts, minutes files and database backups. Configured via `security.encryption_enabled`, with the key in `MM_ENCRYPTION_KEY`. Key generation via `mm generate-key` CLI command or web UI.
 - **Retention policies**: Configurable automatic deletion of old data based on age. Audio, transcripts, and minutes each have independent retention periods. Cleanup via `mm cleanup` CLI command or web UI.
 - **Cloud data**: When using cloud APIs, data is transmitted over TLS; check provider data retention policies
 - **Access control**: Single-user local deployment; no multi-user access control needed

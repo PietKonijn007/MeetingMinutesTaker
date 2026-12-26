@@ -265,8 +265,9 @@ def _sync(
 
     snapshots = folder / "db"
     if force_snapshot or snapshot_due(db_path, snapshots, config.backup.interval_hours):
-        key = config.security.encryption_key if config.security.encryption_enabled else ""
-        report.snapshot = backup_database(db_path, snapshots, encryption_key=key).name
+        report.snapshot = backup_database(
+            db_path, snapshots, encryption_key=config.security.active_encryption_key()
+        ).name
 
     if shrunk:
         # The app may be pointed at a new, empty database. Until someone says

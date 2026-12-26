@@ -1011,11 +1011,7 @@ def _sync_meeting_title_files(
     md_path = minutes_dir / f"{meeting_id}.md"
     notes_path = data_dir / "notes" / f"{meeting_id}.json"
 
-    enc_key = (
-        config.security.encryption_key
-        if config.security.encryption_enabled
-        else None
-    )
+    from meeting_minutes.encryption import decrypt_file_text, replace_file_text
 
     minutes_date: str | None = None
     new_md_content: str | None = None
@@ -1023,40 +1019,27 @@ def _sync_meeting_title_files(
     # 1. Minutes JSON: bump metadata.title in place.
     if json_path.exists():
         try:
-            if enc_key:
-                from meeting_minutes.encryption import decrypt_file_text, encrypt_file
-                raw = decrypt_file_text(json_path, enc_key)
-            else:
-                raw = json_path.read_text(encoding="utf-8")
-            data = _json.loads(raw)
+            data = _json.loads(decrypt_file_text(json_path, config.security.encryption_key))
             metadata = data.get("metadata") or {}
             metadata["title"] = new_title
             data["metadata"] = metadata
             minutes_date = metadata.get("date")
-            json_path.write_text(_json.dumps(data, indent=2), encoding="utf-8")
-            if enc_key:
-                from meeting_minutes.encryption import encrypt_file
-                encrypt_file(json_path, enc_key)
+            replace_file_text(json_path, _json.dumps(data, indent=2), config.security)
         except Exception as exc:
             print(f"  ⚠ Failed to update minutes JSON title for {meeting_id}: {exc}")
 
     # 2. Minutes Markdown: replace the first `# ...` heading.
     if md_path.exists():
         try:
-            if enc_key:
-                from meeting_minutes.encryption import decrypt_file_text, encrypt_file
-                content = decrypt_file_text(md_path, enc_key)
-            else:
-                content = md_path.read_text(encoding="utf-8")
+            content = decrypt_file_text(md_path, config.security.encryption_key)
             lines = content.split("\n")
             for i, line in enumerate(lines):
                 if line.startswith("# "):
                     lines[i] = f"# {new_title}"
                     break
-            new_md_content = "\n".join(lines)
-            md_path.write_text(new_md_content, encoding="utf-8")
-            if enc_key:
-                encrypt_file(md_path, enc_key)
+            updated = "\n".join(lines)
+            replace_file_text(md_path, updated, config.security)
+            new_md_content = updated
         except Exception as exc:
             print(f"  ⚠ Failed to update minutes MD title for {meeting_id}: {exc}")
 

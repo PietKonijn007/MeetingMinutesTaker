@@ -1198,7 +1198,12 @@ def init_cmd():
             from meeting_minutes.backup import backup_database
 
             backup_dir = Path(config.backup.backup_dir)
-            backup_file = backup_database(db_path, backup_dir, prefix="pre_init")
+            backup_file = backup_database(
+                db_path,
+                backup_dir,
+                prefix="pre_init",
+                encryption_key=config.security.active_encryption_key(),
+            )
             console.print(f"[dim]Backed up existing database before initialization: {backup_file.name}[/dim]")
         except Exception as exc:
             console.print(f"[yellow]Warning: Could not backup database: {exc}[/yellow]")
@@ -1727,10 +1732,12 @@ def generate_key_cmd():
     key = Fernet.generate_key().decode()
     console.print(f"[green]Generated encryption key:[/green]")
     console.print(f"[bold]{key}[/bold]")
-    console.print(f"\n[dim]Add this to config.yaml:[/dim]")
-    console.print(f"[dim]security:[/dim]")
-    console.print(f"[dim]  encryption_enabled: true[/dim]")
-    console.print(f'[dim]  encryption_key: "{key}"[/dim]')
+    console.print("\n[dim]1. Keep a copy in a password manager. Without it, encrypted files are lost.[/dim]")
+    console.print("[dim]2. Add this line to .env (not to config.yaml, which git tracks):[/dim]")
+    console.print(f"[dim]   MM_ENCRYPTION_KEY={key}[/dim]", soft_wrap=True)
+    console.print("[dim]3. Turn encryption on under Settings → Security, or in config.yaml:[/dim]")
+    console.print("[dim]   security:[/dim]")
+    console.print("[dim]     encryption_enabled: true[/dim]")
 
 
 # ---------------------------------------------------------------------------

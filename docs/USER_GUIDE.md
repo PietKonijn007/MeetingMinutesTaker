@@ -1501,15 +1501,7 @@ Or add to your `.env` file:
 MM_API_KEY=your-secret-key-here
 ```
 
-3. **Via config file:**
-
-```yaml
-# config/config.yaml
-security:
-  api_key: "your-secret-key-here"
-```
-
-Environment variables take priority over config file values.
+Don't put the key in `config.yaml`: git tracks that file. A key that is already there still works, but one in `.env` takes priority.
 
 **How it works:**
 
@@ -1537,28 +1529,32 @@ These permissions are applied automatically at startup and during backup creatio
 
 ### 12.3 Encryption at Rest
 
-Meeting Minutes Taker supports optional encryption at rest for audio files, transcripts, and minutes using Fernet symmetric encryption.
+Transcript files, minutes files and database backups can be encrypted with Fernet symmetric encryption. The database itself, recordings, attachments and notes are **not** encrypted. Use full-disk encryption (FileVault, BitLocker, LUKS) to protect those.
 
-**Generating an encryption key:**
+**Turning it on:**
 
-```bash
-mm generate-key
+1. Open Settings > Security, click **Generate** next to *Encryption Key*, copy the key to a password manager, and click **Save key**. The key is stored in `.env` and not shown again.
+2. Tick **Enable encryption at rest** and save.
+
+Without the web UI, run `mm generate-key`, add the key to `.env`, turn encryption on in `config.yaml`, and restart the server:
+
 ```
-
-Or use the **Generate Key** button in Settings > Security. The key is saved to the path specified in `security.encryption_key_path` in your config.
-
-**Enabling encryption:**
+MM_ENCRYPTION_KEY=your-generated-key
+```
 
 ```yaml
 # config/config.yaml
 security:
   encryption_enabled: true
-  encryption_key_path: config/encryption.key
 ```
 
-Once enabled, new files written by the pipeline (audio, transcripts, minutes) are encrypted. Existing files are not retroactively encrypted. **Database backup files are also Fernet-encrypted** on creation when encryption is enabled — `mm restore` (and the Settings UI restore flow) automatically decrypts them.
+New files are encrypted from then on; existing files are not. Restoring a backup decrypts it automatically.
 
-**Warning**: If you lose your encryption key, encrypted data cannot be recovered. Back up the key file separately from the data it protects.
+**If the key is missing or not valid** while encryption is on, no transcripts, minutes or backups are written. The meeting shows the error, the recording is kept, and `mm doctor` reports it. Set the key, then resume the meeting.
+
+**Keep the key.** Files encrypted with a key can only be read with that same key. After replacing it, older files and backups still need the old one. A file that the current key cannot open is left as it is, and `mm doctor` tells you about it.
+
+**Is there a key in your `config.yaml`?** It still works, but git tracks that file. Move it to `.env` as `MM_ENCRYPTION_KEY`.
 
 ### 12.4 Rate Limiting
 

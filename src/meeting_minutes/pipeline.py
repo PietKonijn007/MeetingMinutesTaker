@@ -520,6 +520,8 @@ class PipelineOrchestrator:
 
         Normally runs in a child process (``pipeline.isolate_transcription``).
         """
+        # Before the work, not after it: without a key nothing may be written.
+        self._config.security.active_encryption_key()
         transcript_path = self._transcripts_dir / f"{meeting_id}.json"
         if transcript_path.exists() or not self._config.pipeline.isolate_transcription:
             return await self.transcribe_here(meeting_id, language, model)
@@ -774,9 +776,9 @@ class PipelineOrchestrator:
         _console(f"  ✓ Transcript saved: {transcript_path.name}", "green")
 
         # Encrypt transcript if configured
-        if self._config.security.encryption_enabled and self._config.security.encryption_key:
+        if encryption_key := self._config.security.active_encryption_key():
             from meeting_minutes.encryption import encrypt_file
-            encrypt_file(transcript_path, self._config.security.encryption_key)
+            encrypt_file(transcript_path, encryption_key)
             _console(f"  🔒 Transcript encrypted", "dim")
 
         return transcript_path
@@ -792,6 +794,7 @@ class PipelineOrchestrator:
         from meeting_minutes.system2.quality import QualityChecker
         from meeting_minutes.system2.router import PromptRouter
 
+        encryption_key = self._config.security.active_encryption_key()
         self._minutes_dir.mkdir(parents=True, exist_ok=True)
 
         transcript_path = self._transcripts_dir / f"{meeting_id}.json"
@@ -1383,10 +1386,10 @@ class PipelineOrchestrator:
         _record_successful_model(llm_response.provider, llm_response.model)
 
         # Encrypt minutes files if configured
-        if self._config.security.encryption_enabled and self._config.security.encryption_key:
+        if encryption_key:
             from meeting_minutes.encryption import encrypt_file
-            encrypt_file(json_path, self._config.security.encryption_key)
-            encrypt_file(md_path, self._config.security.encryption_key)
+            encrypt_file(json_path, encryption_key)
+            encrypt_file(md_path, encryption_key)
             _console(f"  🔒 Minutes encrypted", "dim")
 
         return json_path
@@ -1890,6 +1893,15 @@ class PipelineOrchestrator:
         _console(f"\n{'='*60}", "bold")
         _console(f"  REPROCESS — Meeting {meeting_id[:12]}...", "bold yellow")
         _console(f"{'='*60}\n")
+
+        # First make sure that new minutes can be made and saved: without the
+        # right key the old ones would be gone and nothing would replace them.
+        from meeting_minutes.encryption import decrypt_file
+
+        self._config.security.active_encryption_key()
+        transcript_path = self._transcripts_dir / f"{meeting_id}.json"
+        if transcript_path.exists():
+            decrypt_file(transcript_path, self._config.security.encryption_key)
 
         # Delete old minutes if they exist
         minutes_path = self._minutes_dir / f"{meeting_id}.json"
