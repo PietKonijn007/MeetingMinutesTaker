@@ -13,12 +13,15 @@
   import SearchBar from '$lib/components/SearchBar.svelte';
   import RecordingBar from '$lib/components/RecordingBar.svelte';
   import Toast from '$lib/components/Toast.svelte';
+  import ResizeHandle from '$lib/components/ResizeHandle.svelte';
+  import { paneWidths } from '$lib/stores/panes.js';
   import { toasts } from '$lib/stores/toasts.js';
   import { afterNavigate, goto } from '$app/navigation';
 
   let { children } = $props();
 
   let sidebarOpen = $state(true);
+  let sidebarEl = $state();
   let isMobile = $state(false);
 
   const navItems = [
@@ -187,9 +190,12 @@
       ></div>
     {/if}
 
-    <aside class="
+    <aside
+      bind:this={sidebarEl}
+      style={!isMobile && $paneWidths.sidebar ? `width: ${$paneWidths.sidebar}px` : undefined}
+      class="
       {isMobile ? 'fixed inset-y-0 left-0 z-40 border-r border-[var(--border-soft)]' : 'relative'}
-      w-[212px] pl-3 pr-2.5 pt-3.5 pb-3 gap-3.5 bg-app flex flex-col shrink-0 overflow-y-auto
+      w-[212px] pl-3 pr-2.5 pt-3.5 pb-3 gap-3.5 bg-app flex flex-col shrink-0 overflow-y-auto overflow-x-hidden
     ">
       <div class="flex items-center justify-between pl-2">
         <a href="/" class="flex items-center gap-2.5 text-sm font-semibold text-[var(--text-primary)]">
@@ -258,6 +264,19 @@
         {/if}
       </div>
     </aside>
+    {#if !isMobile}
+      <div class="relative w-0 shrink-0">
+        <ResizeHandle
+          class="-left-[9px]"
+          label="Resize sidebar"
+          width={() => sidebarEl?.offsetWidth ?? 212}
+          min={180}
+          max={360}
+          onresize={(w) => paneWidths.set('sidebar', w)}
+          onreset={() => paneWidths.reset('sidebar')}
+        />
+      </div>
+    {/if}
   {/if}
 
   <!-- The page -->
